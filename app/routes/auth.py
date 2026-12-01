@@ -113,22 +113,27 @@ async def upsert_entra_user(db, info: dict) -> dict:
         cur = await db.execute("SELECT 1 FROM users WHERE lower(username) = ?", (info["username"].lower(),))
         if await cur.fetchone():
             raise HTTPException(status_code=409, detail="這個帳號名稱已被本機帳號使用")
-        cur = await db.execute("""INSERT INTO users (username, source, display_name, email, department, role, last_login)
-                                  VALUES (?, 'entra', ?, ?, ?, 'guest', CURRENT_TIMESTAMP)""",
-                               (info["username"], info["display_name"], info["email"], info["department"]))
+        cur = await db.execute("""INSERT INTO users (username, source, display_name, email, department, ad_department, role, last_login)
+                                  VALUES (?, 'entra', ?, ?, ?, ?, 'guest', CURRENT_TIMESTAMP)""",
+                               (info["username"], info["display_name"], info["email"], info["department"], info["department"]))
         uid = cur.lastrowid
     else:
         uid = row["id"]
         if sysconfig.entra().sync_profile:
             await db.execute("""UPDATE users SET display_name = ?, email = COALESCE(NULLIF(?, ''), email),
-                                department = COALESCE(NULLIF(?, ''), department), last_login = CURRENT_TIMESTAMP WHERE id = ?""",
-                             (info["display_name"], info["email"], info["department"], uid))
+                                ad_department = COALESCE(NULLIF(?, ''), ad_department),
+                                department = CASE WHEN unit_id IS NULL THEN COALESCE(NULLIF(?, ''), department) ELSE department END,
+                                last_login = CURRENT_TIMESTAMP WHERE id = ?""",
+                             (info["display_name"], info["email"], info["department"], info["department"], uid))
         else:
             await db.execute("UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?", (uid,))
+    if sysconfig.entra().sync_profile:
+        from .. import org
+        await org.place_from_ad(db, uid, info.get("department"))
     cur = await db.execute("SELECT * FROM users WHERE id = ?", (uid,))
     user = dict(await cur.fetchone())
     m = info.get("manager")
-    if m and sysconfig.entra().sync_profile and user.get("manager_source") != "manual":
+    if m and sysconfig.entra().sync_profile and user.get("manager_source") not in ("manual", "org"):
         cur = await db.execute("""SELECT id FROM users WHERE source IN ('ldap', 'entra') AND (lower(username) IN (?, ?) OR lower(email) = ?)""",
                                (m.get("sam") or "-", m.get("upn") or "-", (m.get("email") or "-").lower()))
         mr = await cur.fetchone()
@@ -192,23 +197,26 @@ async def upsert_ldap_user(db, info: dict, login: bool = False) -> dict:
         raise HTTPException(status_code=409, detail="這個帳號名稱已被本機帳號使用")
     if row:
         await db.execute(
-            f"""UPDATE users SET display_name = ?, email = ?, department = ?{", last_login = CURRENT_TIMESTAMP" if login else ""}
-                WHERE id = ?""", (info["display_name"], info["email"], info["department"], row["id"]))
+            f"""UPDATE users SET display_name = ?, email = ?, ad_department = ?,
+                department = CASE WHEN unit_id IS NULL THEN ? ELSE department END{", last_login = CURRENT_TIMESTAMP" if login else ""}
+                WHERE id = ?""", (info["display_name"], info["email"], info["department"], info["department"], row["id"]))
         uid = row["id"]
     else:
         cur = await db.execute(
-            f"""INSERT INTO users (username, source, display_name, email, department, role{", last_login" if login else ""})
-                VALUES (?, 'ldap', ?, ?, ?, 'guest'{", CURRENT_TIMESTAMP" if login else ""})""",
-            (info["username"], info["display_name"], info["email"], info["department"]))
+            f"""INSERT INTO users (username, source, display_name, email, department, ad_department, role{", last_login" if login else ""})
+                VALUES (?, 'ldap', ?, ?, ?, ?, 'guest'{", CURRENT_TIMESTAMP" if login else ""})""",
+            (info["username"], info["display_name"], info["email"], info["department"], info["department"]))
         uid = cur.lastrowid
+    from .. import org                                   # 組織架構: placed in the department of the same name
+    await org.place_from_ad(db, uid, info.get("department"))
     cur = await db.execute("SELECT * FROM users WHERE id = ?", (uid,))
     return dict(await cur.fetchone())
 
 
 async def sync_manager(db, user: dict, info: dict):
-    """上級 from AD's manager attribute (AD: manager = DN). An admin's manual choice is kept."""
+    """上級 from AD's manager attribute (AD: manager = DN). An admin's manual choice, and 組織架構, are kept."""
     cfg = sysconfig.ldap()
-    if not cfg.sync_manager or user.get("manager_source") == "manual":
+    if not cfg.sync_manager or user.get("manager_source") in ("manual", "org"):
         return
     dn = info.get("manager_dn") or ""
     manager_id = None
@@ -231,6 +239,8 @@ async def sync_manager(db, user: dict, info: dict):
         await db.execute("UPDATE users SET manager_id = ?, manager_source = ? WHERE id = ?",
                          (manager_id, "ad" if manager_id else None, user["id"]))
         await db.commit()
+        from .. import org
+        org.bump()
 
 
 async def authenticate(db, username: str, password: str, ip: str) -> dict:
@@ -412,6 +422,8 @@ async def list_users(_: dict = Depends(require_admin)):
             u["reports"] = sum(1 for x in rows if x.get("manager_id") == u["id"])
         cur = await db.execute("SELECT DISTINCT department FROM users WHERE department IS NOT NULL AND department != '' ORDER BY department")
         departments = [r["department"] for r in await cur.fetchall()]
+        from .. import org                                   # every department of 組織架構, also the empty ones
+        departments += [d for d in await org.labels(db) if d not in departments]
         from .. import entra
         return {"users": rows, "ad_admins": await ad_admin_count(db), "directory": ldapauth.directory_enabled() or entra.directory_enabled(),
                 "entra": entra.enabled(),
@@ -482,7 +494,7 @@ async def update_user(user_id: int, body: UserUpdate, request: Request, me_: dic
         request.state.audit_detail = "；".join(what)
         if body.manager is not None:
             from ..team import would_cycle
-            if body.manager == "@ad":                       # follow AD again (applied at the next sign-in)
+            if body.manager == "@ad":                       # automatic again: 組織架構 now, or AD at the next sign-in
                 await db.execute("UPDATE users SET manager_source = NULL WHERE id = ?", (user_id,))
             elif body.manager == "":
                 await db.execute("UPDATE users SET manager_id = NULL, manager_source = 'manual' WHERE id = ?", (user_id,))
@@ -497,6 +509,9 @@ async def update_user(user_id: int, body: UserUpdate, request: Request, me_: dic
                 if await would_cycle(db, user_id, m["id"]):
                     raise HTTPException(status_code=400, detail="不能把自己或自己的下級設為上級")
                 await db.execute("UPDATE users SET manager_id = ?, manager_source = 'manual' WHERE id = ?", (m["id"], user_id))
+        if body.manager is not None or active != row["active"]:
+            from .. import org                               # a head switched off / an exception changed: re-derive
+            await org.apply(db)
         if not active or role != row["role"] or scope != row["scope_departments"]:
             await db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))   # takes effect immediately
         await db.commit()

@@ -223,6 +223,35 @@ async def init_db():
         if "manager_id" not in user_cols:                 # 上級 (reporting line); from AD "manager" or set by an admin
             await db.execute("ALTER TABLE users ADD COLUMN manager_id INTEGER REFERENCES users(id) ON DELETE SET NULL")
             await db.execute("ALTER TABLE users ADD COLUMN manager_source TEXT")   # ad | manual
+        # 組織架構: departments as a tree; a person's 上級 is worked out from it (app/org.py)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS org_units (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                parent_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL,
+                head_id INTEGER REFERENCES users(id) ON DELETE SET NULL,      -- 主管
+                sort_order INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS org_members (
+                unit_id INTEGER NOT NULL REFERENCES org_units(id) ON DELETE CASCADE,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                role TEXT NOT NULL,                            -- concurrent (兼任) | acting (代理主管)
+                date_from TEXT,                                -- YYYY-MM-DD; NULL = open
+                date_to TEXT,
+                note TEXT,
+                PRIMARY KEY (unit_id, user_id, role)
+            )
+        """)
+        if "unit_id" not in user_cols:                    # the person's own department in 組織架構
+            await db.execute("ALTER TABLE users ADD COLUMN unit_id INTEGER REFERENCES org_units(id) ON DELETE SET NULL")
+            await db.execute("ALTER TABLE users ADD COLUMN unit_source TEXT")        # ad (matched by name) | manual (placed by hand)
+        if "ad_department" not in user_cols:              # the department AD / Entra says; department itself follows 組織架構
+            await db.execute("ALTER TABLE users ADD COLUMN ad_department TEXT")
+            await db.execute("UPDATE users SET ad_department = department")
         await db.execute("UPDATE users SET role = 'sysadmin' WHERE role = 'admin'")   # older two-role model
         if "sys_admin" not in user_cols:
             # 系統管理 is now an extra identity on top of a level (app/roles.py). The former 系統管理者 level had

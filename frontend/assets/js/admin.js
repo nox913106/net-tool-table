@@ -1,7 +1,7 @@
 /* =============================================================================
    IPMS — admin
    Panels (hash): 入口網站 #content #home #quick #icons #settings
-                  系統設定 (same tabs as CFXD_DailyReportDocSys) #status #auth #users #audit #backup #tls #delivery #ai #sysinfo #versions
+                  系統設定 (same tabs as CFXD_DailyReportDocSys) #status #auth #org #users #audit #backup #tls #delivery #ai #sysinfo #versions
    ============================================================================= */
 'use strict';
 
@@ -21,6 +21,7 @@
     { id: 'settings', icon: 'palette', label: _t('外觀與設定'), desc: _t('品牌、配色、頁首元件、導覽與卡片。') },
     { id: 'status', group: 'system', icon: 'zap', label: _t('系統狀態'), desc: _t('健康檢查、最近的維護工作與安裝時決定的項目。所有設定都在後台完成，儲存後立即套用，不需要登入主機；每一項變更都記錄在「稽核紀錄」。') },
     { id: 'auth', icon: 'lock', label: _t('AD 驗證'), desc: _t('AD（LDAP）登入、Microsoft Entra ID 登入與登入安全。'), auth: true },
+    { id: 'org', icon: 'users', label: _t('組織架構'), desc: _t('部門的上下層、主管、成員、兼任與代理主管。拖曳調整，立即生效：每個人的上級由部門主管推算，部門管理員也管得到底下的部門。'), auth: true },
     { id: 'users', icon: 'users', label: _t('帳號管理'), desc: _t('AD 帳號第一次登入後會出現在這裡，預設是「訪客」（只能看入口連結）；在這裡開通為「使用者」或指定管理員。'), auth: true },
     { id: 'audit', icon: 'list', label: _t('稽核紀錄'), desc: _t('誰在什麼時候做了什麼：登入、帳號權限、系統設定、備份還原、憑證、匯入匯出、刪除卡片。不能在畫面上修改或刪除。') },
     { id: 'backup', icon: 'database', label: _t('備份還原'), desc: _t('自動與手動備份、下載、還原；入口內容匯出成 JSON 或從 JSON 匯入；示範資料。') },
@@ -267,6 +268,7 @@
     stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter');
 
     ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
+       org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
        status: renderStatus, auth: () => renderSystem('auth'), tls: () => renderSystem('tls'), delivery: () => renderSystem('delivery'),
        audit: renderAudit, sysinfo: renderSysinfo, versions: renderVersions, ai: renderAI })[panel.id]();
   }
@@ -1579,7 +1581,7 @@
             if (local) { boss.replaceChildren(el('span', { class: 'muted', text: '—' })); return; }
             const pick = el('button', { class: 'boss-btn', type: 'button', title: _t('設定上級') },
               u.manager ? TT.avatar({ ...u.manager }, 20) : null, el('span', { text: u.manager ? u.manager.name : _t('（無）') }),
-              u.manager_source ? el('small', { class: 'boss-src', text: u.manager_source === 'manual' ? _t('手動') : 'AD' }) : null);
+              u.manager_source ? el('small', { class: 'boss-src', text: u.manager_source === 'manual' ? _t('手動') : u.manager_source === 'org' ? _t('組織') : 'AD' }) : null);
             pick.addEventListener('click', () => {
               const inp = TT.mentionInput(el('input', { class: 'input input-sm', placeholder: _t('輸入上級的姓名或帳號…') }), {
                 onPick: async p => {
@@ -1589,9 +1591,9 @@
               const none = el('button', { class: 'kb-link-btn', type: 'button', text: _t('無上級') });
               none.addEventListener('mousedown', e => e.preventDefault());
               none.addEventListener('click', async () => { try { await api(`/api/users/${u.id}`, { method: 'PUT', body: { manager: '' } }); data = { ...data, ...(await api('/api/users')) }; paint(); } catch (e) { toast(e.message, true); } });
-              const ad = u.manager_source === 'manual' && data.sync_manager ? el('button', { class: 'kb-link-btn', type: 'button', text: _t('改回依 AD') }) : null;
+              const ad = u.manager_source === 'manual' ? el('button', { class: 'kb-link-btn', type: 'button', text: u.unit_id ? _t('改回依組織架構') : _t('改回依 AD') }) : null;
               ad?.addEventListener('mousedown', e => e.preventDefault());
-              ad?.addEventListener('click', async () => { try { await api(`/api/users/${u.id}`, { method: 'PUT', body: { manager: '@ad' } }); toast(_t('下次登入時依 AD 更新')); data = { ...data, ...(await api('/api/users')) }; paint(); } catch (e) { toast(e.message, true); } });
+              ad?.addEventListener('click', async () => { try { await api(`/api/users/${u.id}`, { method: 'PUT', body: { manager: '@ad' } }); toast(u.unit_id ? _t('已改回依組織架構') : _t('下次登入時依 AD 更新')); data = { ...data, ...(await api('/api/users')) }; paint(); } catch (e) { toast(e.message, true); } });
               inp.addEventListener('keydown', e => { if (e.key === 'Escape') paintBoss(); });
               inp.addEventListener('blur', () => setTimeout(() => boss.isConnected && boss.contains(inp) && paintBoss(), 250));
               boss.replaceChildren(...[inp, none, ad].filter(Boolean));

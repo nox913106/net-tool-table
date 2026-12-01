@@ -61,6 +61,8 @@ def scope_departments(user: dict) -> List[str]:
             raw = json.loads(raw)
         except ValueError:
             raw = None
+    if isinstance(user.get("scope_expanded"), list):     # with the departments under them (auth.full_user, app/org.py)
+        return user["scope_expanded"]
     depts = [d for d in (raw or []) if isinstance(d, str) and d.strip()]
     return depts or ([user["department"]] if user.get("department") else [])
 

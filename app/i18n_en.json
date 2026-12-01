@@ -621,5 +621,15 @@
  "追問的對象無效": "Nothing to follow up on",
  "這個範圍沒有任何工作": "There is no work in this scope",
  "請至少回答一個問題": "Answer at least one question",
- "這個問題不屬於這個專案": "This question does not belong to this project"
+ "這個問題不屬於這個專案": "This question does not belong to this project",
+ "組織架構只在伺服器版設定": "The org chart is set up on the server edition",
+ "部門名稱不能是空的": "The department name cannot be empty",
+ "部門名稱最多 60 個字": "A department name can be at most 60 characters",
+ "同一層已經有「{0}」": "“{0}” already exists at this level",
+ "找不到這個部門": "Department not found",
+ "不能把部門移到自己或自己的下層底下": "A department cannot be moved under itself or one of its sub-departments",
+ "身分無效": "Invalid role",
+ "結束日不能早於開始日": "The end date cannot be before the start date",
+ "這個人已經在這個部門": "This person is already in this department",
+ "主管不需要代理自己": "The head does not need to stand in for themselves"
 }

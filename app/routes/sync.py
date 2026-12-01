@@ -669,6 +669,8 @@ async def pull(request: Request):
         cur = await db.execute("SELECT * FROM users WHERE id = ?", (user["id"],))
         me = public_user(await cur.fetchone())
         me["supervisor"] = user.get("supervisor")
+        if isinstance(user.get("scope_expanded"), list):     # 組織架構: with the departments under them
+            me["scope_departments"] = user["scope_expanded"]
         if me.get("manager_id"):
             cur = await db.execute("SELECT username FROM users WHERE id = ?", (me["manager_id"],))
             m = await cur.fetchone()

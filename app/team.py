@@ -13,31 +13,21 @@ MAX_DEPTH = 15
 
 
 async def team_ids(db, uid) -> List[int]:
-    """Everyone below uid (direct and indirect reports), uid itself excluded."""
+    """Everyone below uid (direct and indirect reports, 兼任 people of the departments they lead, and the
+    department below while they are 代理主管), uid itself excluded. A switched-off account in between is passed
+    through: the people under a manager who left stay with the manager above (app/org.py)."""
     if uid is None:
         return []
-    cur = await db.execute(f"""
-        WITH RECURSIVE below(id, depth) AS (
-            SELECT id, 1 FROM users WHERE manager_id = ? AND active = 1
-            UNION
-            SELECT u.id, b.depth + 1 FROM users u JOIN below b ON u.manager_id = b.id WHERE b.depth < {MAX_DEPTH} AND u.active = 1
-        ) SELECT DISTINCT id FROM below WHERE id != ?""", (uid, uid))
-    return [r[0] for r in await cur.fetchall()]
+    from . import org
+    return org.below(await org.graph(db), uid)
 
 
 async def chain_up(db, uid) -> List[int]:
     """uid's 上級, their 上級, … (nearest first)."""
-    out, seen = [], {uid}
-    cur_id = uid
-    for _ in range(MAX_DEPTH):
-        cur = await db.execute("SELECT manager_id FROM users WHERE id = ?", (cur_id,))
-        row = await cur.fetchone()
-        if not row or not row[0] or row[0] in seen:
-            break
-        out.append(row[0])
-        seen.add(row[0])
-        cur_id = row[0]
-    return out
+    if uid is None:
+        return []
+    from . import org
+    return org.above(await org.graph(db), uid)
 
 
 async def would_cycle(db, uid: int, manager_id: Optional[int]) -> bool:

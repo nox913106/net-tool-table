@@ -137,6 +137,10 @@ async def full_user(db, row) -> dict:
     s = await cur.fetchone()
     mode = (s[0] or '"rw"').strip('"') if s else "rw"
     user["supervisor"] = mode if mode in ("rw", "ro", "off") else "rw"
+    if user.get("role") in ("dept_admin", "dept_viewer"):   # 組織架構: a department includes the ones under it
+        from .roles import scope_departments
+        from .org import expand_departments
+        user["scope_expanded"] = await expand_departments(db, scope_departments(user))
     return user
 
 
@@ -183,7 +187,7 @@ async def end_session(token: Optional[str]):
 
 def public_user(row) -> dict:
     keys = ("id", "username", "source", "display_name", "email", "department", "role", "active", "last_login", "created_at",
-            "must_change_password", "scope_departments", "manager_id", "manager_source", "lang", "sys_admin")
+            "must_change_password", "scope_departments", "manager_id", "manager_source", "lang", "sys_admin", "unit_id")
     out = {k: row[k] for k in keys if k in row.keys()}
     if isinstance(out.get("scope_departments"), str):
         import json
