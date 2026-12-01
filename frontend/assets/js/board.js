@@ -2021,7 +2021,7 @@ const TTBoard = window.TTBoard = (() => {
     function paintAssignees() {
       assignBox.replaceChildren(...assignees.map(p => el('span', { class: 'kb-person' }, TT.avatar(p, 22), el('span', { text: TT.nameOf(p) }),
         canAssign ? (() => { const x = el('button', { type: 'button', class: 'kb-person-x', 'aria-label': _t('移除'), html: svg('x') }); x.addEventListener('click', () => { assignees = assignees.filter(a => a.username !== p.username); paintAssignees(); }); return x; })() : null)),
-        ...(assignInput ? [assignInput] : assignees.length ? [] : [el('span', { class: 'hint', text: task ? _t('未指派（只有管理員可以指派）') : _t('新卡片會指派給你自己') })]));
+        ...(assignInput ? [assignInput] : assignees.length ? [] : [el('span', { class: 'hint', text: task ? _t('未指派（只有建立者、管理員或上級可以指派）') : _t('新卡片會指派給你自己') })]));
     }
     paintAssignees();
     const status = el('select', { class: 'select' }, STATUSES.map(s => el('option', { value: s.key, text: stName(s) })));

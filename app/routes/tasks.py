@@ -705,7 +705,7 @@ async def _enrich(db, rows: List[dict], user: dict) -> List[dict]:
         r["mine"] = involved
         r["can_edit"] = in_scope or involved
         r["can_delete"] = in_scope or (me is not None and r.get("owner_id") == me)
-        r["can_assign"] = in_scope or (acc["team_edit"] and involved)
+        r["can_assign"] = in_scope or (acc["team_edit"] and involved) or (me is not None and r.get("owner_id") == me)   # the creator too
         r["can_comment"] = True                   # only visible cards are ever returned
         r["history"] = bool(r.get("status") in CLOSED and r.get("closed_at") and
                             (_utcnow() - _ts(r["closed_at"])).total_seconds() >= hist_hours * 3600)
@@ -1167,7 +1167,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                     # someone this system does not know (a file from another site): the row is still imported, unassigned
                     (out["errors"] if it["kind"] == "collab" else out["warnings"]).append(str(e) + ("" if it["kind"] == "collab" else "，這一列不指派負責人"))
             if it["kind"] == "card":
-                ctx = {"row": it["row"], "id": None, "error": False, "subs": {}, "members": {}, "edit": True, "summary": False,
+                ctx = {"row": it["row"], "id": None, "error": False, "subs": {}, "members": {}, "edit": True, "summary": False, "mine": True,
                        "index": len(plan) - 1}
                 if it["id"]:
                     try:
@@ -1176,7 +1176,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                         out["errors"].append(f"找不到卡片 T{it['id']}，或你沒有權限看")
                         t = None
                     if t:
-                        ctx.update(id=t["id"], edit=await _can_edit(db, t["id"], user))
+                        ctx.update(id=t["id"], edit=await _can_edit(db, t["id"], user), mine=t.get("owner_id") == me)
                         cur = await db.execute("""SELECT id, title, status, priority, start_at, due_at, assignee_id, estimate_minutes, milestone
                                                   FROM task_comments WHERE task_id = ? AND is_task = 1 AND parent_id IS NULL""", (t["id"],))
                         ctx["subs"] = {r["id"]: dict(r) for r in await cur.fetchall()}
@@ -1240,12 +1240,9 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                             out["warnings"].append("有子任務的卡片狀態依子任務自動計算")
                         else:
                             fields["status"] = it["status"]
-                    if person:
-                        if can_assign:
-                            fields["assignees"] = [person["username"]]
-                            out["changes"].append(f"負責人：{people.name(person['id'])}")
-                        elif person["id"] != me:
-                            out["warnings"].append("你沒有指派權限，卡片會指派給你自己")
+                    if person:                                         # a new card: its creator assigns anyone
+                        fields["assignees"] = [person["username"]]
+                        out["changes"].append(f"負責人：{people.name(person['id'])}")
                     out["action"], out["_op"] = "create", ("card_create", fields)
                     out["changes"][:0] = [f"{ZH.get(fields.get('status', 'new'))}" + (f"，到期 {fields['due_at']}" if fields.get("due_at") else "")]
                 if out["errors"]:
@@ -1324,7 +1321,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
             elif it["id"] and ctx["id"]:
                 out["errors"].append(f"C{it['id']} 不是這張卡片的協作人")
             else:
-                if not can_assign:
+                if not (can_assign or ctx.get("mine")):
                     out["errors"].append("你沒有指派權限，無法加入協作人（可在卡片說明用 @帳號）")
                     continue
                 out["action"], out["_op"] = "create", ("collab_add", people.by_id[uid]["username"], uid, bool(it.get("done")))
@@ -1958,8 +1955,8 @@ async def create_task(t: TaskIn, request: Request):
             await db.execute(f"UPDATE tasks SET {', '.join(k + ' = ?' for k in extra)} WHERE id = ?", (*extra.values(), task_id))
         if user.get("id") is not None:
             acc_c = board_access(user)
-            if t.assignees is not None and (acc_c["edit"] in ("all", "dept") or acc_c["team_edit"]):
-                await _check_assignees(db, user, None, await _resolve_people(db, t.assignees))
+            if t.assignees is not None and (acc_c["edit"] in ("all", "dept") or acc_c["team_edit"] or t.assignees):
+                # the creator assigns their own card to anyone (a hand-over); admins as before (an empty list = nobody)
                 await set_assignees(db, task_id, t.assignees, user, t.title)
             elif user.get("source") in ("ldap", "entra"):
                 # a user's own card is assigned to them (counts on the dashboard under their name)
@@ -1993,7 +1990,8 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
         await _project_fields(db, task_id, cur_task, changes, user)
         if changes.get("milestone") or (cur_task.get("milestone") and "start_at" in changes):
             changes["start_at"] = None                 # a milestone is one date: its due date
-        if assignees is not None:
+        if assignees is not None and not (user.get("id") is not None and cur_task.get("owner_id") == user.get("id")):
+            # someone else's card: within the departments / people one manages (the creator assigns anyone)
             acc = board_access(user)
             if acc["edit"] != "all":
                 checks = []

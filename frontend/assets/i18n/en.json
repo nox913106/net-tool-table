@@ -471,7 +471,6 @@
  "各部門、各帳號的卡片狀態統計（不含週期工作）": "Card status counts by department and account (recurring work excluded)",
  "同一來源 IP 最多錯幾次": "Max failures from one IP",
  "同一帳號連續錯幾次就鎖定": "Lock an account after this many failures in a row",
- "同左（不能指派）": "Same as left (cannot assign)",
  "同時可容納幾個專案": "How many projects can use it at once",
  "同步中…": "Syncing…",
  "同步完成": "Sync complete",
@@ -842,7 +841,6 @@
  "未使用": "Unused",
  "未分{0}": "No {0}",
  "未指派": "Unassigned",
- "未指派（只有管理員可以指派）": "Unassigned (only administrators can assign)",
  "未排日期": "Not scheduled",
  "未設到期日": "No due date",
  "未設定": "Not set",
@@ -2274,5 +2272,7 @@
  "；上次 {0}：檢查 {1} 人，變動 {2} 人": "; last {0}: {1} checked, {2} changed",
  "（還沒執行過）": " (not run yet)",
  "正在從 AD 讀取最新資料…": "Reading the latest from AD…",
- "開始日自動開工：從巡檢時間起（之後每 10 分鐘檢查），開始日已到、還是「新建」的工作自動改為「進行中」（可復原，通知負責人；硬性規則唯一的例外；不需要 AI 服務也會執行）": "Start on the start date: from the patrol time on (then checked every 10 minutes), work still “New” whose start date has come moves to “On going” (can be undone, the people on it are told; the one exception to the hard rules; runs without an AI service too)"
+ "同左；自己建立的卡片可以指派給任何人（交接）": "Same as left; cards they created can be assigned to anyone (hand-over)",
+ "未指派（只有建立者、管理員或上級可以指派）": "Unassigned (only the creator, admins or managers can assign)",
+ "開始日自動開工：還是「新建」的工作在開始時間到了時自動改為「進行中」——有填時間的到那個時間、只填日期的在當天巡檢時間（每 10 分鐘檢查；可復原，通知負責人；硬性規則唯一的例外；不需要 AI 服務也會執行）": "Start on time: work still “New” moves to “On going” when its start comes — at the time if one is given, else at that day's patrol time (checked every 10 minutes; can be undone, the people on it are told; the one exception to the hard rules; runs without an AI service too)"
 }

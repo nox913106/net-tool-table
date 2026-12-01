@@ -740,7 +740,7 @@ AUTOSTART_KEY = "_aipm_autostart"
 AUTOSTART_DAYS = 7                     # a start date up to this many days back still counts (a missed run, a card made late)
 
 
-async def autostart(today: date) -> int:
+async def autostart(now: datetime, patrol_due: bool = True) -> int:
     """From the 巡檢 time on (checked every 10 minutes, all day): work whose start date has come and is still
     「新建」 moves to 「進行中」, so nothing sits unstarted because nobody moved it — also a card made later in the
     day with today's start date. This is the one change AiPM makes on its own (a setting, on by default, and it
@@ -752,22 +752,29 @@ async def autostart(today: date) -> int:
     from .routes import tasks as T
     if not ai.settings().get("aipm_autostart", True):
         return 0
+    today = now.date()
     t = today.isoformat()
     since = (today - timedelta(days=AUTOSTART_DAYS)).isoformat()
+    # a start with a time (YYYY-MM-DDTHH:MM) is due at that minute, any time of day; a start date only, from the
+    # 巡檢 time on that day
+    hm = now.strftime("%Y-%m-%dT%H:%M")
+    due = lambda col: (f"(CASE WHEN length({col}) > 10 THEN replace(substr({col}, 1, 16), ' ', 'T') <= :hm "
+                       f"ELSE :patrol AND substr({col}, 1, 10) <= :t END)")
+    args = {"since": since, "t": t, "hm": hm, "patrol": 1 if patrol_due else 0}
     db = await get_db()
     try:
         cards = await _rows(db, """SELECT t.id, t.title, t.owner_id FROM tasks t
                                    WHERE t.status = 'new' AND t.kind != 'project' AND t.start_at IS NOT NULL
-                                     AND substr(t.start_at, 1, 10) > ? AND substr(t.start_at, 1, 10) <= ?
+                                     AND substr(t.start_at, 1, 10) > :since AND """ + due("t.start_at") + """
                                      AND NOT EXISTS (SELECT 1 FROM task_comments c WHERE c.task_id = t.id AND c.is_task = 1)
                                      AND NOT EXISTS (SELECT 1 FROM aipm_items a WHERE a.source = 'autostart'
-                                                     AND a.target_card = t.id AND a.target_sub IS NULL)""", (since, t))
+                                                     AND a.target_card = t.id AND a.target_sub IS NULL)""", args)
         subs = await _rows(db, """SELECT c.id, c.task_id, c.title, c.assignee_id, p.owner_id FROM task_comments c JOIN tasks p ON p.id = c.task_id
                                   WHERE c.is_task = 1 AND c.status = 'new' AND c.start_at IS NOT NULL
-                                    AND substr(c.start_at, 1, 10) > ? AND substr(c.start_at, 1, 10) <= ?
+                                    AND substr(c.start_at, 1, 10) > :since AND """ + due("c.start_at") + """
                                     AND p.status NOT IN ('complete', 'canceled')
                                     AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_parent_id = c.id AND k.is_task = 1)
-                                    AND NOT EXISTS (SELECT 1 FROM aipm_items a WHERE a.source = 'autostart' AND a.target_sub = c.id)""", (since, t))
+                                    AND NOT EXISTS (SELECT 1 FROM aipm_items a WHERE a.source = 'autostart' AND a.target_sub = c.id)""", args)
     finally:
         await db.close()
     req, done = sys_request(), 0
@@ -782,7 +789,7 @@ async def autostart(today: date) -> int:
         db = await get_db()
         try:
             root = (await _root(db, card))["id"]
-            title = f"「{x['title']}」今天開始：新建 → 進行中"
+            title = f"「{x['title']}」開始時間到了：新建 → 進行中"
             await db.execute("""INSERT INTO aipm_items (card_id, kind, risk, status, title, detail, target_card, target_sub, action, undo,
                                 source, done_at) VALUES (?, 'proposal', 'low', 'auto', ?, ?, ?, ?, ?, ?, 'autostart',
                                 strftime('%Y-%m-%d %H:%M:%S', 'now', 'localtime'))""",
@@ -823,11 +830,10 @@ async def tick():
     s = ai.settings()
     hh, mm = (s.get("aipm_patrol") or "08:30").split(":")
     patrol_due = now.hour * 60 + now.minute >= int(hh) * 60 + int(mm)
-    if patrol_due:
-        try:
-            await autostart(now.date())
-        except Exception:  # noqa: BLE001
-            log.exception("aipm autostart")
+    try:                                        # every tick: a start time is due at its minute, a start date at the 巡檢 time
+        await autostart(now, patrol_due)
+    except Exception:  # noqa: BLE001
+        log.exception("aipm autostart")
     if not enabled():
         return
     try:

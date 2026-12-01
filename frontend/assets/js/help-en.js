@@ -188,7 +188,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'Assignees', b: `<ul>
         <li>Type a name or account and pick from the list; several people can share a card. × next to an avatar removes them.</li>
-        <li>Only people allowed to assign (board admins, department admins, managers) see the box; otherwise it says “Unassigned (only admins can assign)”.</li>
+        <li>People allowed to assign see the box: the card\'s <b>creator</b> (a card you created can be assigned or handed over to anyone; they are notified), board admins, department admins and managers; otherwise it says “Unassigned (only the creator, admins or managers can assign)”.</li>
         <li>A new card with nobody assigned is assigned to you.</li>
       </ul>` },
       { h: 'Status', b: `Eight choices: <table>
@@ -460,7 +460,7 @@ window.TT_HELP_EN = [
       { h: 'Notifications only for those concerned (no exceptions)', b: 'AiPM notifies only the person a notice is for: a question only the person asked, “changes waiting for your approval” only the project\'s approvers — and only if that account can already see the card. In the AiPM panel everyone sees only the messages and items about cards they can see.' },
       { h: 'Suggested changes (hard rule: approval required)', b: `<ul>
         <li>AiPM <b>never changes anything by itself</b>. Added notes (completion criteria, screenshot lists, cautions), new work, dates, status, owner, priority and marking blocked are all listed under “Suggested changes (awaiting approval)”.</li>
-        <li><b>The one exception: starting work on its start date</b> (can be turned off in admin; on by default). From the daily patrol time (08:30 by default) on, checked every 10 minutes: work still “New” whose start date has come (today, or missed within the last 7 days) moves to “Ongoing”, so nothing is left unstarted; a card made later in the day with today\'s start date moves within 10 minutes too. It runs without an AI service as well. Each item is moved only once: undone, or set back to “New” by hand, it stays. Only New → Ongoing; an item with subtasks follows its subtasks and is not changed directly; projects themselves and closed work are left alone. Each one is listed under “Approved changes (can be undone)”, the people on it are notified, and “Undo” puts it back.</li>
+        <li><b>The one exception: starting work on its start date</b> (can be turned off in admin; on by default). Checked every 10 minutes: work still “New” moves to “Ongoing” when its start has come, so nothing is left unstarted — a start <b>with a time</b> (e.g. 14:00) at that time (within 10 minutes), a start <b>date only</b> at that day\'s patrol time (08:30 by default). Starts missed within the last 7 days are caught up, and cards made later in the day too. It runs without an AI service as well. Each item is moved only once: undone, or set back to “New” by hand, it stays. Only New → Ongoing; an item with subtasks follows its subtasks and is not changed directly; projects themselves and closed work are left alone. Each one is listed under “Approved changes (can be undone)”, the people on it are notified, and “Undo” puts it back.</li>
         <li>Only the <b>project lead</b> (the project card\'s owner) or a <b>board administrator</b> (board administrator RW, or a department board administrator RW of the project\'s departments) can “Approve”, “Skip” or later “Undo”; others see “awaiting approval”. Approvers are notified of new suggestions.</li>
         <li>AiPM never suggests or applies changes to items that are complete or canceled.</li>
         <li>Notes are added at the end of the description (marked 【AiPM】 with the date, nothing overwritten) and cannot be undone once the description has been edited again. Approved changes run with the approver\'s permissions.</li>
@@ -520,7 +520,7 @@ window.TT_HELP_EN = [
         <tr><td>Board admin RO</td><td>Can see every card; changes only their own, comments on others</td></tr>
         <tr><td>Department admin RW</td><td>Manages their departments\' cards + their own (assigns only within the department)</td></tr>
         <tr><td>Department admin RO</td><td>Sees their departments\' cards + their own; changes only their own, comments on others</td></tr>
-        <tr><td>User</td><td>Cards they created, are assigned or are @mentioned on (cannot assign)</td></tr>
+        <tr><td>User</td><td>Cards they created, are assigned or are @mentioned on; can assign the cards they created to anyone</td></tr>
         <tr><td>Guest</td><td>Only the public portal links, waiting for an administrator</td></tr>
               <tr><td>+ System admin</td><td>An extra identity any level except guest can be given: the admin console only (settings and queries), no extra board rights — e.g. “User + System admin” still sees just their own cards on the board</td></tr>
       </table>A card belongs to the departments of its creator and assignees (AD “department”).` },
