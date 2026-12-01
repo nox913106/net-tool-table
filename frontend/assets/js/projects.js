@@ -176,10 +176,12 @@
   async function renderProjects(view) {
     const add = el('button', { class: 'btn btn-primary', type: 'button', html: svg('plus') + _t('新增專案') });
     add.addEventListener('click', () => TTBoard.openEditor(null, { kind: 'project' }));
+    const imp = el('button', { class: 'btn', type: 'button', title: _t('匯入 Excel 工作進度報告（類型為「專案」的列會建立專案），先預覽再套用'), html: svg('upload') + _t('匯入 Excel') });
+    imp.addEventListener('click', () => TTBoard.importXlsx());
     const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title' },
       el('span', { class: 'page-icon', html: svg('layout') }),
       el('div', {}, el('h1', { text: _t('專案總覽') }), el('p', { class: 'page-desc', text: _t('所有專案一列一個，依主管排序；一般（維運）卡片不會混進來。') }))),
-      el('div', { class: 'board-tools' }, add));
+      el('div', { class: 'board-tools' }, imp, add));
     const body = el('div', { class: 'pj-over' }, el('p', { class: 'hint', text: _t('載入中…') }));
     let tab = TT.store.get('projects-tab', 'list');
     const tabs = el('div', { class: 'pj-tabs', role: 'tablist' });

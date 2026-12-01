@@ -482,7 +482,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'Export by person', b: 'Tick people or a whole department, optionally limit by status and ops / projects, and export every card they take part in; by default only their own subtasks are listed (cards they own or co-own are listed in full).' },
       { h: 'Import report', b: `<ul>
-        <li>“Import report…” takes an exported Excel file: change status, dates, assignees, estimates, milestones (◆ / yes to set, no to clear) and predecessors in Excel, or insert rows (empty system ID = new, its parent found from its number — the parent of A2-3 is A2; files with old 1.2.3 numbers import too).</li>
+        <li>“<b>Import Excel</b>” at the top of the board or Projects (or “Import report…” in selection mode) takes an exported Excel file: change status, dates, assignees, estimates, milestones (◆ / yes to set, no to clear) and predecessors in Excel, or insert rows (empty system ID = new, its parent found from its number — the parent of A2-3 is A2; files with old 1.2.3 numbers import too).</li>
         <li>A preview shows each row as new, updated, unchanged or error, with the changes; click “Apply” to confirm.</li>
         <li>Empty cells never clear existing values; rows with errors are not imported. History cases cannot be changed by import.</li>
       </ul>` },

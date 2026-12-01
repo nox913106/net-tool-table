@@ -752,6 +752,8 @@
     const paintLayout = () => layout.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === mode)));
     paintLayout();
     pick.addEventListener('click', () => TTBoard.setSelecting(!TTBoard.selecting));
+    const imp = el('button', { class: 'btn', type: 'button', title: _t('匯入 Excel 工作進度報告（看板或專案匯出的格式，可新增或更新卡片、專案與子任務），先預覽再套用'), html: svg('upload') + _t('匯入 Excel') });
+    imp.addEventListener('click', () => TTBoard.importXlsx());
     // whose cards: everyone I can see / mine / (admins) one person
     let filter = auth ? store.get('board-filter', state.me.is_admin ? 'all' : 'all') : 'all';
     if (params.get('user')) filter = `user:${params.get('user')}`;
@@ -808,7 +810,7 @@
       title: _t('待辦看板'),
       desc: _t('拖曳卡片換狀態；設定開始日與到期日，時間到會在右上角 🔔 提醒。'),
       meta: ' ',
-      tools: el('div', { class: 'board-tools' }, auth ? who : null, kindSeg, layout, toggle, pick, add),
+      tools: el('div', { class: 'board-tools' }, auth ? who : null, kindSeg, layout, toggle, pick, imp, add),
     }));
     const box = el('div');
     const board = TTBoard.mount(box, { hideClosed: params.get('status') ? false : hideClosed, full: true, filter, lanes, kind: kindF });
