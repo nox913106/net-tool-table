@@ -2754,8 +2754,14 @@ const TTBoard = window.TTBoard = (() => {
     cancel.addEventListener('click', close);
     title.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) submit(); });
     del?.addEventListener('click', async () => {
-      if (!confirm(_t("刪除「{0}」？", task.title))) return;
-      try { await remove(task.id); close(); toast(_t('已刪除')); } catch (err) { toast(err.message, true); }
+      const n = task.subtasks?.total || 0;
+      const more = [n ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '', isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : '']
+        .filter(Boolean).join('\n');
+      if (!confirm(_t("刪除「{0}」？", task.title) + (more ? '\n\n' + more : '') + '\n\n' + _t('刪除後無法復原。'))) return;
+      try {
+        await remove(task.id); close(); toast(_t('已刪除'));
+        if (location.hash === `#/project/${task.id}`) location.hash = '#/projects';     // its page is gone
+      } catch (err) { toast(err.message, true); }
     });
 
     // paste / drop images: into the comment box → comment; anywhere else → the card
