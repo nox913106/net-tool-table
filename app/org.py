@@ -207,6 +207,15 @@ async def place_from_ad(db, uid: int, ad_department: Optional[str], now: bool = 
     return False
 
 
+async def place_by_name(db, unit_id: int, name: str) -> int:
+    """A department just made or renamed: people not yet placed whose AD department has this name go in."""
+    cur = await db.execute(
+        "UPDATE users SET unit_id = ?, unit_source = 'ad' WHERE unit_id IS NULL AND source != 'local' "
+        "AND COALESCE(unit_source, '') != 'manual' AND COALESCE(ad_department, department) = ? "
+        "AND (SELECT COUNT(*) FROM org_units WHERE name = ?) = 1", (unit_id, name, name))
+    return cur.rowcount or 0
+
+
 # ------------------------------------------------------------------ who is below whom
 async def graph(db) -> dict:
     """uid → the people they lead directly (上級 line, 兼任, 代理主管), and active flags. Cached briefly."""

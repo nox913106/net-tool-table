@@ -405,7 +405,7 @@ async def set_lang(body: LangIn, user: dict = Depends(current_user)):
 
 # ------------------------------------------------------------- user management
 @router.get("/api/users")
-async def list_users(_: dict = Depends(require_admin)):
+async def list_users(me_: dict = Depends(require_admin)):
     db = await get_db()
     try:
         cur = await db.execute("""
@@ -430,18 +430,41 @@ async def list_users(_: dict = Depends(require_admin)):
                 "ldap": ldapauth.enabled(), "roles": [{"key": k, "label": LABELS[k]} for k in ASSIGNABLE],
                 "sys_admin_label": SYS_ADMIN_LABEL,
                 "departments": departments, "sync_manager": sysconfig.ldap().sync_manager,
-                "dirsync": {"available": dirsync.available(), "last": await dirsync.last(db), "every_hours": dirsync.EVERY_HOURS}}
+                "dirsync": {"available": dirsync.available(), "with_password": dirsync.with_password(), "last": await dirsync.last(db),
+                            "every_hours": dirsync.EVERY_HOURS, "me": me_.get("username") if me_.get("source") == "ldap" else ""}}
     finally:
         await db.close()
 
 
+class RefreshIn(BaseModel):
+    username: Optional[str] = None                    # without a service account: an AD account to read with, once
+    password: Optional[str] = None
+
+
 @router.post("/api/users/refresh")
-async def refresh_directory(request: Request, _: dict = Depends(require_admin)):
-    """「立即從 AD 更新」: read every AD / Entra account again (name, e-mail, department, 上級)."""
-    if not dirsync.available():
+async def refresh_directory(request: Request, body: Optional[RefreshIn] = None, me_: dict = Depends(require_admin)):
+    """「立即從 AD 更新」: read every AD / Entra account again (name, e-mail, department, 上級).
+    Without an AD service account the administrator's own AD account and password are used for this one read
+    (never stored or logged)."""
+    bind = None
+    if body and body.password:
+        if not ldapauth.enabled():
+            raise HTTPException(status_code=400, detail="尚未設定 AD 連線")
+        who = (body.username or me_.get("username") or "").strip()
+        ip = client_ip(request)
+        if too_many(ip, who):
+            raise HTTPException(status_code=429, detail="嘗試次數過多，請 15 分鐘後再試")
+        bind = (who, body.password)
+    elif not dirsync.available():
+        if dirsync.with_password():
+            raise HTTPException(status_code=400, detail="沒有設定 AD 服務帳號：請輸入你的 AD 帳號與密碼，用你的權限讀取一次")
         raise HTTPException(status_code=400, detail="需要先設定 AD 服務帳號（或 Microsoft Entra 目錄查詢）才能從 AD 更新")
-    res = await dirsync.refresh("manual")
-    request.state.audit_detail = f"檢查 {res.get('checked', 0)} 人，變動 {res.get('changed', 0)} 人" + (f"；{res['error']}" if res.get("error") else "")
+    try:
+        res = await dirsync.refresh("manual", bind=bind)
+    except PermissionError:
+        record_failure(client_ip(request), bind[0] if bind else "")
+        raise HTTPException(status_code=400, detail="AD 帳號或密碼錯誤")
+    request.state.audit_detail = (f"以 {bind[0]} 的 AD 帳號讀取；" if bind else "") + f"檢查 {res.get('checked', 0)} 人，變動 {res.get('changed', 0)} 人" + (f"；{res['error']}" if res.get("error") else "")
     return res
 
 

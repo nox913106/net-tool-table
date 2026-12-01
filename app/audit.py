@@ -74,6 +74,7 @@ LABELS = {
     "org_member_add": ("設定兼任／代理", "Concurrent / acting set"),
     "org_member_remove": ("移除兼任／代理", "Concurrent / acting removed"),
     "org_seed": ("從 AD 建立組織架構", "Org chart from AD"),
+    "org_auto_managers": ("上級改回依組織架構", "Managers follow the org chart again"),
     "directory_refresh": ("從 AD 更新帳號資料", "Accounts refreshed from AD"),
 }
 
@@ -90,6 +91,7 @@ ROUTES = {
     ("POST", "/api/org/units/{unit_id}/members"): "org_member_add",
     ("DELETE", "/api/org/units/{unit_id}/members/{user_id}/{role}"): "org_member_remove",
     ("POST", "/api/org/seed"): "org_seed",
+    ("POST", "/api/org/auto-managers"): "org_auto_managers",
     ("POST", "/api/users/refresh"): "directory_refresh",
     ("PUT", "/api/system/ldap"): "ldap",
     ("PUT", "/api/system/entra"): "entra",

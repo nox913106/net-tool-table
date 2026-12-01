@@ -57,8 +57,14 @@ async def _manager_id(db, uid: int, login: Optional[str], ad_people: dict) -> Op
     return cur.lastrowid
 
 
-async def refresh(reason: str = "auto") -> dict:
-    """Read every active AD / Entra account again. Returns a summary (also kept for the admin page)."""
+def with_password() -> bool:
+    """No service account, but AD sign-in is on: an administrator can read AD once with their own account."""
+    return ldapauth.enabled() and not ldapauth.directory_enabled()
+
+
+async def refresh(reason: str = "auto", bind: Optional[tuple] = None) -> dict:
+    """Read every active AD / Entra account again. Returns a summary (also kept for the admin page).
+    bind = (account, password) of the administrator, when there is no service account (used once, not kept)."""
     if _running.locked():
         return {"error": "目錄同步正在執行中"}
     async with _running:
@@ -74,8 +80,8 @@ async def refresh(reason: str = "auto") -> dict:
             from .team import would_cycle
             loop = asyncio.get_running_loop()
             ad = None
-            if ldapauth.directory_enabled() and any(p["source"] == "ldap" for p in people):
-                ad = await loop.run_in_executor(None, ldapauth.lookup_many, [p["username"] for p in people if p["source"] == "ldap"])
+            if (bind or ldapauth.directory_enabled()) and any(p["source"] == "ldap" for p in people):
+                ad = await loop.run_in_executor(None, lambda: ldapauth.lookup_many([p["username"] for p in people if p["source"] == "ldap"], bind=bind))
                 if ad is None:
                     out["error"] = "連不到 AD（或服務帳號無法查詢）"
             sync_mgr = sysconfig.ldap().sync_manager

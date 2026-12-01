@@ -635,5 +635,8 @@
  "目錄同步正在執行中": "A directory refresh is already running",
  "連不到 AD（或服務帳號無法查詢）": "Cannot reach AD (or the service account cannot search)",
  "需要先設定 AD 服務帳號（或 Microsoft Entra 目錄查詢）才能從 AD 更新": "Set an AD service account (or Microsoft Entra directory search) first to refresh from AD",
- "Microsoft Entra：{0}": "Microsoft Entra: {0}"
+ "Microsoft Entra：{0}": "Microsoft Entra: {0}",
+ "沒有設定 AD 服務帳號：請輸入你的 AD 帳號與密碼，用你的權限讀取一次": "No AD service account: enter your AD account and password to read AD once with your rights",
+ "AD 帳號或密碼錯誤": "Wrong AD account or password",
+ "尚未設定 AD 連線": "AD is not set up"
 }

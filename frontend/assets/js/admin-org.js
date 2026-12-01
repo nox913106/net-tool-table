@@ -33,6 +33,7 @@
     const allShut = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('全部收合') });
     actions.replaceChildren(seedBtn, addTop);
     const syncHost = el('div');
+    const exceptions = el('div');
     api('/api/users').then(d => syncHost.replaceChildren(TT.dirsyncBar(d.dirsync, async () => { S = await api('/api/org'); paint(); }))).catch(() => {});
     const tree = el('div', { class: 'org-tree', role: 'tree' });
     const rootDrop = el('div', { class: 'org-root-drop', text: _t('拖到這裡：移到最上層') });
@@ -41,7 +42,7 @@
     const stats = el('div', { class: 'org-stats' });
     body.append(
       el('div', { class: 'org-tools' }, search, allOpen, allShut, stats),
-      syncHost,
+      syncHost, exceptions,
       el('p', { class: 'hint org-how', html: _t('拖曳<b>部門</b>可以換上層或調整順序（放在部門上半＝前面、中間＝底下、下半＝後面）；拖曳<b>人員</b>到部門＝換部門，按住 <kbd>Ctrl</kbd> 再放＝<b>兼任</b>；拖到部門的<b>主管格</b>＝設為主管。每個變動立即儲存，所有人的上級會跟著重新推算。') }),
       el('div', { class: 'org-grid' },
         el('section', { class: 'panel org-main' }, tree, rootDrop),
@@ -321,6 +322,15 @@
       if (q && !tree.querySelector('.org-node')) tree.append(el('p', { class: 'hint', text: _t('沒有符合的部門或人員') }));
       tree.scrollTop = scroll;
       const placed = S.people.filter(p => homeOf(p) != null).length;
+      const manual = S.people.filter(p => p.manager_source === 'manual' && homeOf(p) != null);
+      if (manual.length) {
+        const fix = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('全部改回依組織架構') });
+        fix.addEventListener('click', async () => {
+          if (await confirmDialog(_t('{0} 人的上級改回依組織架構？', manual.length), _t('這些人的上級是之前在「帳號管理」手動指定的（標示「例外」），所以不跟著組織架構。改回後，上級一律由部門主管推算。'), _t('全部改回'), false))
+            call('/api/org/auto-managers', { method: 'POST' }, _t('已改回依組織架構'));
+        });
+        exceptions.replaceChildren(el('div', { class: 'org-notice' }, el('span', { text: _t('{0} 人的上級是在「帳號管理」手動指定的（例外），不依組織架構推算。', manual.length) }), fix));
+      } else exceptions.replaceChildren();
       stats.replaceChildren(el('span', { class: 'badge', text: _t('{0} 個部門', S.units.length) }), el('span', { class: 'badge', text: _t('已分配 {0} / {1} 人', placed, S.people.length) }),
         ...(S.units.some(u => !u.working_head) ? [el('span', { class: 'badge badge-warn', text: _t('{0} 個部門主管出缺', S.units.filter(u => !u.working_head).length) })] : []));
       paintDetail(); paintLoose();

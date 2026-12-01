@@ -203,17 +203,28 @@ def lookup(username: str, cfg=None) -> Optional[dict]:
         return None
 
 
-def lookup_many(usernames: List[str], cfg=None) -> Optional[dict]:
-    """login → account for many accounts at once (service account; one connection). None when AD cannot be reached.
-    Also maps the DNs it saw to logins under the key "__dn__" (for the manager attribute)."""
+def bind_name(username: str, cfg=None) -> str:
+    """How a person's own account binds without a service account: name@UPN suffix (as at sign-in)."""
     c = _cfg(cfg)
-    if not directory_enabled(c):
+    raw = (username or "").strip()
+    if "\\" in raw or ("@" in raw and USERNAME_RE.match(raw.split("@", 1)[0].lower())):
+        return raw
+    return f"{normalize(raw)}@{c.domain}" if c.domain else raw
+
+
+def lookup_many(usernames: List[str], cfg=None, bind: Optional[tuple] = None) -> Optional[dict]:
+    """login → account for many accounts at once (one connection). None when AD cannot be reached.
+    Also maps the DNs it saw to logins under the key "__dn__" (for the manager attribute).
+    bind = (account, password): read with a person's own account instead of the service account (not kept);
+    a wrong password raises PermissionError."""
+    c = _cfg(cfg)
+    if not (enabled(c) if bind else directory_enabled(c)):
         return None
     from ldap3.utils.conv import escape_filter_chars
     names = [normalize(u) for u in usernames if u and USERNAME_RE.match(normalize(u))]
     out: dict = {"__dn__": {}}
     try:
-        conn = _connect(c.bind_dn, c.bind_password, c)
+        conn = _connect(bind_name(bind[0], c), bind[1], c) if bind else _connect(c.bind_dn, c.bind_password, c)
         try:
             for i in range(0, len(names), 40):
                 part = names[i:i + 40]
@@ -234,6 +245,11 @@ def lookup_many(usernames: List[str], cfg=None) -> Optional[dict]:
                     out["__dn__"][dn.lower()] = _first(conn.entries[0], c.login_attr).lower()
         finally:
             conn.unbind()
+    except PermissionError:
+        if bind:
+            raise
+        log.warning("LDAP directory refresh: service account rejected")
+        return None
     except Exception as e:
         log.warning("LDAP directory refresh failed: %s", e)
         return None

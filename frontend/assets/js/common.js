@@ -714,23 +714,47 @@ const TT = (() => {
   function dirsyncBar(info, after) {
     if (!info) return el('span');
     const L = info.last;
-    const btn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('refresh') + _t('立即從 AD 更新'), disabled: !info.available,
-      title: info.available ? _t('重新讀取所有 AD／Entra 帳號的姓名、信箱、部門與上級（只讀取，不寫回 AD）') : _t('需要先在「AD 驗證」設定服務帳號（或 Microsoft Entra 目錄查詢）') });
+    const usable = info.available || info.with_password;
+    const btn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('refresh') + _t('立即從 AD 更新'), disabled: !usable,
+      title: usable ? _t('重新讀取所有 AD／Entra 帳號的姓名、信箱、部門與上級（只讀取，不寫回 AD）') : _t('需要先在「AD 驗證」設定服務帳號（或 Microsoft Entra 目錄查詢）') });
     const text = el('span', { class: 'hint' });
     const paintText = l => {
-      text.textContent = !info.available ? _t('沒有設定 AD 服務帳號：姓名、部門與上級只在本人登入時更新。')
+      text.textContent = !info.available ? (info.with_password
+          ? _t('沒有設定 AD 服務帳號，所以不會自動更新：按左邊按鈕輸入你的 AD 帳號密碼，用你的權限讀取一次（密碼不保存）。') + (l ? _t('上次 {0}：檢查 {1} 人，變動 {2} 人', l.at, l.checked, l.changed) : '')
+          : _t('沒有設定 AD 服務帳號：姓名、部門與上級只在本人登入時更新。'))
         : l ? _t('每 {0} 小時自動從 AD 更新；上次 {1}：檢查 {2} 人，變動 {3} 人{4}', info.every_hours, l.at, l.checked, l.changed,
           (l.missing ? _t('，AD 找不到 {0} 人', l.missing) : '') + (l.error ? _t('（{0}）', l.error) : ''))
           : _t('每 {0} 小時自動從 AD 更新（還沒執行過）', info.every_hours);
       text.title = (l?.details || []).join('\n');
     };
     paintText(L);
+    const askPassword = () => new Promise(resolve => {
+      const who = el('input', { class: 'input', value: info.me || '', autocomplete: 'username', placeholder: _t('AD 帳號') });
+      const pw = el('input', { class: 'input', type: 'password', autocomplete: 'current-password', placeholder: _t('密碼') });
+      const ok = el('button', { class: 'btn btn-primary', type: 'button', text: _t('讀取') });
+      const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
+      const wrap = el('div', { class: 'modal' }, el('div', { class: 'modal-card', role: 'dialog', 'aria-modal': 'true' },
+        el('div', { class: 'modal-head' }, el('h3', { text: _t('用你的 AD 帳號讀取') })),
+        el('div', { class: 'modal-body' }, el('p', { class: 'hint', text: _t('沒有設定 AD 服務帳號：用你的 AD 帳號密碼查詢所有帳號一次（一般 AD 帳號就能讀取）。密碼只用這一次，不保存、不記錄；要自動定期更新，請在「AD 驗證」設定唯讀服務帳號。') }),
+          el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('AD 帳號') }), who),
+          el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('密碼') }), pw)),
+        el('div', { class: 'modal-foot' }, cancel, ok)));
+      const done = v => { wrap.remove(); resolve(v); };
+      ok.addEventListener('click', () => pw.value && who.value.trim() ? done({ username: who.value.trim(), password: pw.value }) : (who.value.trim() ? pw : who).focus());
+      cancel.addEventListener('click', () => done(null));
+      wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(null); });
+      [who, pw].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); if (e.key === 'Escape') done(null); }));
+      document.body.append(wrap);
+      (who.value ? pw : who).focus();
+    });
     btn.addEventListener('click', async () => {
+      let body;
+      if (!info.available) { body = await askPassword(); if (!body) return; }
       btn.disabled = true;
       const was = btn.innerHTML;
       btn.innerHTML = svg('refresh') + _t('更新中…');
       try {
-        const r = await api('/api/users/refresh', { method: 'POST' });
+        const r = await api('/api/users/refresh', { method: 'POST', body });
         paintText(r);
         toast(r.error ? r.error : _t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed), r.error ? true : 'success');
         after && after(r);

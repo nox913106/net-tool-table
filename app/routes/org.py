@@ -122,9 +122,11 @@ async def add_unit(body: UnitIn, request: Request, _: dict = Depends(require_adm
             await _unit(db, body.parent_id)
         await _sibling_clash(db, name, body.parent_id)
         cur = await db.execute("INSERT INTO org_units (name, parent_id) VALUES (?, ?)", (name, body.parent_id))
-        await _reorder(db, body.parent_id, cur.lastrowid, None)
+        new_id = cur.lastrowid
+        await _reorder(db, body.parent_id, new_id, None)
+        await org.place_by_name(db, new_id, name)           # people whose AD department has this name
         out = await _done(db, request, name, "新增部門")
-        out["created"] = cur.lastrowid
+        out["created"] = new_id
         return out
     finally:
         await db.close()
@@ -142,6 +144,7 @@ async def update_unit(unit_id: int, body: UnitUpdate, request: Request, _: dict 
             if name != u["name"]:
                 await _sibling_clash(db, name, u["parent_id"], unit_id)
                 await db.execute("UPDATE org_units SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (name, unit_id))
+                await org.place_by_name(db, unit_id, name)
                 what.append(f"改名 {u['name']} → {name}")
         if body.head_id is not None:
             head = body.head_id or None
@@ -260,6 +263,21 @@ async def remove_member(unit_id: int, user_id: int, role: str, request: Request,
         p = await _person(db, user_id)
         await db.execute("DELETE FROM org_members WHERE unit_id = ? AND user_id = ? AND role = ?", (unit_id, user_id, role))
         return await _done(db, request, u["name"], f"移除{'兼任' if role == 'concurrent' else '代理主管'} {p['display_name'] or p['username']}")
+    finally:
+        await db.close()
+
+
+@router.post("/auto-managers")
+async def auto_managers(request: Request, _: dict = Depends(require_admin)):
+    """Everyone in the chart whose 上級 was set by hand (例外) follows the chart again."""
+    _server_only()
+    db = await get_db()
+    try:
+        ch = org.Chart(await org.load(db))
+        ids = [u["id"] for u in ch.users.values() if u["manager_source"] == "manual" and ch.home(u["id"]) is not None]
+        if ids:
+            await db.execute(f"UPDATE users SET manager_source = NULL WHERE id IN ({','.join('?' * len(ids))})", ids)
+        return await _done(db, request, "例外", f"{len(ids)} 人的上級改回依組織架構")
     finally:
         await db.close()
 
