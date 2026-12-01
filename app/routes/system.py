@@ -58,6 +58,8 @@ class LdapIn(BaseModel):
     mail_attr: str = "mail"
     manager_attr: str = "manager"
     sync_manager: bool = True
+    dept_source: str = "attr"
+    refresh_minutes: int = 60
     starttls: bool = False
     tls_verify: bool = True
     ca_pem: str = ""
@@ -90,6 +92,10 @@ def _validate(body: LdapIn) -> dict:
         except Exception:
             raise HTTPException(status_code=400, detail="CA 憑證不是有效的 PEM（-----BEGIN CERTIFICATE----- …）")
     v["timeout"] = max(2, min(30, int(v["timeout"] or 6)))
+    if v["dept_source"] not in ("attr", "ou", "attr_ou"):
+        v["dept_source"] = "attr"
+    if v["refresh_minutes"] not in (0, 15, 60, 360, 1440):
+        v["refresh_minutes"] = 60
     if v["enabled"] and not (v["url"] and v["base_dn"] and (v["bind_dn"] or v["domain"])):
         raise HTTPException(status_code=400, detail="啟用 AD 前請填寫伺服器、Base DN，以及服務帳號或網域其中之一")
     return v

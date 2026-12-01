@@ -1875,6 +1875,8 @@
         login_attr: input(L.login_attr), name_attr: input(L.name_attr), dept_attr: input(L.dept_attr), mail_attr: input(L.mail_attr),
         manager_attr: input(L.manager_attr || 'manager'),
         sync_manager: switchCtl(L.sync_manager !== false, _t('從 AD 同步上級（manager 屬性；登入時更新，在「帳號管理」手動設定的不受影響）'), () => {}),
+        dept_source: el('select', { class: 'select' }, ...[['attr', _t('部門屬性（department）')], ['ou', _t('所在的 OU（組織單位）')], ['attr_ou', _t('部門屬性；沒有時用 OU')]].map(([v, l]) => el('option', { value: v, text: l, selected: (L.dept_source || 'attr') === v }))),
+        refresh_minutes: el('select', { class: 'select' }, ...[[15, _t('每 15 分鐘')], [60, _t('每小時')], [360, _t('每 6 小時')], [1440, _t('每天')], [0, _t('關閉')]].map(([v, l]) => el('option', { value: String(v), text: l, selected: Number(L.refresh_minutes ?? 60) === v }))),
         starttls: switchCtl(L.starttls, _t('ldap:// 時使用 StartTLS 加密'), () => {}),
         tls_verify: switchCtl(L.tls_verify, _t('驗證網域控制站憑證（建議）'), () => {}),
         ca_pem: el('textarea', { class: 'textarea mono', rows: '4', placeholder: _t('-----BEGIN CERTIFICATE-----\n（內部 CA 簽發時貼上，可多張）') }),
@@ -1891,6 +1893,7 @@
         domain: f.domain.value.trim(), user_filter: f.user_filter.value.trim(),
         login_attr: f.login_attr.value.trim(), name_attr: f.name_attr.value.trim(), dept_attr: f.dept_attr.value.trim(), mail_attr: f.mail_attr.value.trim(),
         manager_attr: f.manager_attr.value.trim() || 'manager', sync_manager: chk(f.sync_manager),
+        dept_source: f.dept_source.value, refresh_minutes: Number(f.refresh_minutes.value),
         starttls: chk(f.starttls), tls_verify: chk(f.tls_verify), ca_pem: f.ca_pem.value, timeout: Number(f.timeout.value) || 6,
       });
       const res = resultBox();
@@ -1924,6 +1927,8 @@
           el('div', { class: 'field' }, el('span', { class: 'field-label', text: _t('服務帳號密碼') }), f.bind_password, clearBtn),
           field(_t('網域（UPN 後綴）'), f.domain, _t('登入頁會在帳號後面自動帶入「@網域」，例如 ad.corp.local；不用服務帳號時也用它登入 AD。本機帳號不會加上後綴')),
           field(_t('只允許這些帳號登入（選填）'), f.user_filter, _t('LDAP 篩選，例如某個群組的成員')),
+          field(_t('部門來源'), f.dept_source, _t('公司用 OU 區分部門（帳號搬到別的 OU 就是調部門）時選「所在的 OU」：取帳號所在的那一層 OU 名稱，例如 OU=ETD - SCADA')),
+          field(_t('自動從 AD 更新'), f.refresh_minutes, _t('需要服務帳號：定期重新讀取所有帳號的姓名、信箱、部門與上級；打開「帳號管理」「組織架構」時若超過 15 分鐘也會先更新。沒有服務帳號時只在登入時，或按「立即從 AD 更新」輸入自己的帳密')),
           el('details', { class: 'sys-advanced' }, el('summary', { text: _t('進階：屬性名稱、TLS、逾時') }),
             el('div', { class: 'sys-form' },
               field(_t('帳號屬性'), f.login_attr), field(_t('姓名屬性'), f.name_attr), field(_t('部門屬性（公開看板分組）'), f.dept_attr), field(_t('信箱屬性'), f.mail_attr),

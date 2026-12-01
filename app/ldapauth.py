@@ -96,13 +96,36 @@ def _first(entry, attr) -> str:
     return str(v or "").strip()
 
 
+def ou_of(dn: str) -> str:
+    """The OU an account sits in: CN=Kevin Lo,OU=ETD - SCADA,OU=ETD,DC=corp,DC=local → ETD - SCADA."""
+    try:
+        from ldap3.utils.dn import parse_dn
+        for attr, value, _sep in parse_dn(dn or ""):
+            if attr.upper() == "OU":
+                return value.replace("\\,", ",").strip()
+    except Exception:
+        pass
+    return ""
+
+
+def _dept(entry, c) -> str:
+    src = getattr(c, "dept_source", "attr") or "attr"
+    attr = _first(entry, c.dept_attr)
+    if src == "ou":
+        return ou_of(entry.entry_dn)
+    if src == "attr_ou":
+        return attr or ou_of(entry.entry_dn)
+    return attr
+
+
 def _account(entry, c) -> dict:
     login = _first(entry, c.login_attr).lower()
     return {
         "username": login,
         "display_name": _first(entry, c.name_attr) or _first(entry, "cn") or login,
         "email": _first(entry, c.mail_attr),
-        "department": _first(entry, c.dept_attr),
+        "department": _dept(entry, c),
+        "ou": ou_of(entry.entry_dn),
         "dn": entry.entry_dn,
         "manager_dn": _first(entry, c.manager_attr) if getattr(c, "sync_manager", False) and getattr(c, "manager_attr", "") else "",
     }

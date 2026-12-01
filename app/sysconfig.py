@@ -115,6 +115,8 @@ class Ldap:
     mail_attr: str = "mail"
     manager_attr: str = "manager"       # AD: DN of the person's 上級
     sync_manager: bool = True           # set 上級 from AD at sign-in (unless an admin set it by hand)
+    dept_source: str = "attr"           # 部門 from: attr (dept_attr) | ou (the OU the account sits in) | attr_ou (attr, else OU)
+    refresh_minutes: int = 60           # read every account again (service account needed): 15 | 60 | 360 | 1440 | 0 = off
     starttls: bool = False
     tls_verify: bool = True
     ca_pem: str = ""                    # internal CA chain, pasted in the UI

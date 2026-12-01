@@ -714,6 +714,10 @@ const TT = (() => {
   function dirsyncBar(info, after) {
     if (!info) return el('span');
     const L = info.last;
+    const every = () => {
+      const m = info.every_minutes;
+      return !m ? _t('自動更新已關閉（可在「AD 驗證」設定間隔）') : m < 60 ? _t('每 {0} 分鐘自動從 AD 更新', m) : m < 1440 ? _t('每 {0} 小時自動從 AD 更新', m / 60) : _t('每天自動從 AD 更新');
+    };
     const usable = info.available || info.with_password;
     const btn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('refresh') + _t('立即從 AD 更新'), disabled: !usable,
       title: usable ? _t('重新讀取所有 AD／Entra 帳號的姓名、信箱、部門與上級（只讀取，不寫回 AD）') : _t('需要先在「AD 驗證」設定服務帳號（或 Microsoft Entra 目錄查詢）') });
@@ -722,9 +726,8 @@ const TT = (() => {
       text.textContent = !info.available ? (info.with_password
           ? _t('沒有設定 AD 服務帳號，所以不會自動更新：按左邊按鈕輸入你的 AD 帳號密碼，用你的權限讀取一次（密碼不保存）。') + (l ? _t('上次 {0}：檢查 {1} 人，變動 {2} 人', l.at, l.checked, l.changed) : '')
           : _t('沒有設定 AD 服務帳號：姓名、部門與上級只在本人登入時更新。'))
-        : l ? _t('每 {0} 小時自動從 AD 更新；上次 {1}：檢查 {2} 人，變動 {3} 人{4}', info.every_hours, l.at, l.checked, l.changed,
-          (l.missing ? _t('，AD 找不到 {0} 人', l.missing) : '') + (l.error ? _t('（{0}）', l.error) : ''))
-          : _t('每 {0} 小時自動從 AD 更新（還沒執行過）', info.every_hours);
+        : (every() + (l ? _t('；上次 {0}：檢查 {1} 人，變動 {2} 人', l.at, l.checked, l.changed)
+          + (l.missing ? _t('，AD 找不到 {0} 人', l.missing) : '') + (l.error ? _t('（{0}）', l.error) : '') : _t('（還沒執行過）')));
       text.title = (l?.details || []).join('\n');
     };
     paintText(L);
@@ -761,6 +764,16 @@ const TT = (() => {
       } catch (e) { toast(e.message, true); }
       btn.disabled = false; btn.innerHTML = was;
     });
+    // opening the page: read AD again first when the last read is older than a few minutes (service account only)
+    if (info.available && (info.age == null || info.age > (info.open_minutes || 15) * 60)) {
+      btn.disabled = true;
+      text.textContent = _t('正在從 AD 讀取最新資料…');
+      api('/api/users/refresh-if-stale', { method: 'POST' }).then(r => {
+        btn.disabled = false;
+        if (r && !r.skipped) { paintText(r); if (r.changed) { toast(_t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed), 'success'); after && after(r); } }
+        else paintText(L);
+      }).catch(() => { btn.disabled = false; paintText(L); });
+    }
     return el('div', { class: 'dirsync-bar' }, btn, text);
   }
 

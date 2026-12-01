@@ -422,6 +422,7 @@ async def list_users(me_: dict = Depends(require_admin)):
             u["reports"] = sum(1 for x in rows if x.get("manager_id") == u["id"])
         cur = await db.execute("SELECT DISTINCT department FROM users WHERE department IS NOT NULL AND department != '' ORDER BY department")
         departments = [r["department"] for r in await cur.fetchall()]
+        last_sync = await dirsync.last(db)
         from .. import org                                   # every department of 組織架構, also the empty ones
         departments += [d for d in await org.labels(db) if d not in departments]
         from .. import entra
@@ -430,8 +431,9 @@ async def list_users(me_: dict = Depends(require_admin)):
                 "ldap": ldapauth.enabled(), "roles": [{"key": k, "label": LABELS[k]} for k in ASSIGNABLE],
                 "sys_admin_label": SYS_ADMIN_LABEL,
                 "departments": departments, "sync_manager": sysconfig.ldap().sync_manager,
-                "dirsync": {"available": dirsync.available(), "with_password": dirsync.with_password(), "last": await dirsync.last(db),
-                            "every_hours": dirsync.EVERY_HOURS, "me": me_.get("username") if me_.get("source") == "ldap" else ""}}
+                "dirsync": {"available": dirsync.available(), "with_password": dirsync.with_password(), "last": last_sync,
+                            "age": dirsync.age(last_sync), "every_minutes": dirsync.every_minutes(), "open_minutes": dirsync.OPEN_MINUTES,
+                            "me": me_.get("username") if me_.get("source") == "ldap" else ""}}
     finally:
         await db.close()
 
@@ -439,6 +441,13 @@ async def list_users(me_: dict = Depends(require_admin)):
 class RefreshIn(BaseModel):
     username: Optional[str] = None                    # without a service account: an AD account to read with, once
     password: Optional[str] = None
+
+
+@router.post("/api/users/refresh-if-stale")
+async def refresh_if_stale(_: dict = Depends(require_admin)):
+    """Opening 帳號管理 / 組織架構: read AD again when the last read is older than OPEN_MINUTES (service account only)."""
+    res = await dirsync.run_if_due(dirsync.OPEN_MINUTES)
+    return res or {"skipped": True}
 
 
 @router.post("/api/users/refresh")

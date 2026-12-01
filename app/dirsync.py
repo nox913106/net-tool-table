@@ -20,7 +20,7 @@ from .database import get_db
 
 log = logging.getLogger("tool_table")
 KEY = "_dirsync"
-EVERY_HOURS = 6
+OPEN_MINUTES = 15                       # opening 帳號管理 / 組織架構 reads AD again when the last read is older
 _running = asyncio.Lock()
 
 
@@ -69,7 +69,7 @@ async def refresh(reason: str = "auto", bind: Optional[tuple] = None) -> dict:
         return {"error": "目錄同步正在執行中"}
     async with _running:
         started = time.time()
-        out = {"at": time.strftime("%Y-%m-%d %H:%M"), "reason": reason, "checked": 0, "changed": 0, "moved": 0,
+        out = {"at": time.strftime("%Y-%m-%d %H:%M"), "ts": time.time(), "reason": reason, "checked": 0, "changed": 0, "moved": 0,
                "managers": 0, "missing": 0, "error": None, "details": []}
         db = await get_db()
         try:
@@ -153,21 +153,41 @@ async def refresh(reason: str = "auto", bind: Optional[tuple] = None) -> dict:
         return out
 
 
-async def run_if_due():
-    """From the scheduler: every EVERY_HOURS hours when a directory (AD service account / Entra) is set."""
+def every_minutes() -> int:
+    """AD 驗證 → 自動更新間隔 (0 = off)."""
+    try:
+        return int(sysconfig.ldap().refresh_minutes or 0)
+    except (TypeError, ValueError):
+        return 60
+
+
+def age(prev: Optional[dict]) -> Optional[float]:
+    """Seconds since the last read (None = never)."""
+    if not prev:
+        return None
+    if prev.get("ts"):
+        return max(0.0, time.time() - float(prev["ts"]))
+    try:
+        return max(0.0, time.time() - time.mktime(time.strptime(prev["at"], "%Y-%m-%d %H:%M")))
+    except (KeyError, ValueError):
+        return None
+
+
+async def run_if_due(minutes: Optional[int] = None) -> Optional[dict]:
+    """From the scheduler (every few minutes) with the configured interval, or when an admin page opens."""
     if not available():
-        return
+        return None
+    minutes = every_minutes() if minutes is None else minutes
+    if not minutes:
+        return None
     db = await get_db()
     try:
-        prev = await last(db)
+        a = age(await last(db))
     finally:
         await db.close()
-    if prev and prev.get("at"):
-        try:
-            if time.time() - time.mktime(time.strptime(prev["at"], "%Y-%m-%d %H:%M")) < EVERY_HOURS * 3600 - 300:
-                return
-        except ValueError:
-            pass
+    if a is not None and a < minutes * 60 - 30:
+        return None
     res = await refresh("auto")
     if res.get("error"):
         log.warning("directory refresh: %s", res["error"])
+    return res

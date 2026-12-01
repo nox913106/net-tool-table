@@ -92,7 +92,7 @@ async def _scheduler():
                 await purge_if_due()
             except Exception:
                 logging.getLogger("tool_table").exception("audit purge")
-        if _C.AUTH and tick % 60 == 13:         # hourly (acts every 6 hours): read AD / Entra accounts again (app/dirsync.py)
+        if _C.AUTH and tick % 5 == 3:           # every 5 minutes (acts at AD 驗證's interval): read AD / Entra accounts again (app/dirsync.py)
             try:
                 from .dirsync import run_if_due as dirsync_due
                 await dirsync_due()
