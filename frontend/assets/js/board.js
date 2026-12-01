@@ -181,10 +181,12 @@ const TTBoard = window.TTBoard = (() => {
         exportReport([...selection]);
       });
       imp.addEventListener('click', () => importXlsx());
+      const delSel = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: _t('刪除選取的卡片（有刪除權限的）'), html: svg('trash') + _t('刪除') });
+      delSel.addEventListener('click', () => deleteSelected());
       done.addEventListener('click', () => setSelecting(false));
       selBar = el('div', { class: 'kb-selbar', role: 'toolbar', 'aria-label': _t('已選取的卡片') },
         el('span', { class: 'kb-selbar-text' }, count, el('span', { class: 'hint', text: _t('點卡片或欄位標題的方框勾選') })),
-        all, none, el('span', { class: 'spacer' }), imp, byPeople, xls, done);
+        all, none, el('span', { class: 'spacer' }), delSel, imp, byPeople, xls, done);
       selBar.count = count;
       document.body.append(selBar);
     }
@@ -463,6 +465,35 @@ const TTBoard = window.TTBoard = (() => {
     await api(`/api/tasks/${id}`, { method: 'DELETE' });
     tasks = tasks.filter(t => t.id !== id);
     changed();
+  }
+  /** Ask, then delete a card / project (editor, project page). True when it was deleted. */
+  async function deleteCard(task) {
+    const more = [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '',
+      isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : ''].filter(Boolean).join('\n');
+    if (!confirm(_t("刪除「{0}」？", task.title) + (more ? '\n\n' + more : '') + '\n\n' + _t('刪除後無法復原。'))) return false;
+    try {
+      await remove(task.id); toast(_t('已刪除'));
+      if (location.hash === `#/project/${task.id}`) location.hash = '#/projects';     // its page is gone
+      return true;
+    } catch (err) { toast(err.message, true); return false; }
+  }
+  /** 選取模式 →「刪除」: the selected cards one may delete. */
+  async function deleteSelected() {
+    const picked = [...selection].map(id => tasks.find(t => t.id === id)).filter(Boolean);
+    const ok = picked.filter(t => t.can_delete !== false && !t.history);
+    if (!ok.length) { toast(_t('選取的卡片你都沒有刪除權限'), true); return; }
+    const skip = picked.length - ok.length;
+    const projects = ok.filter(isProject).length;
+    if (!confirm(_t('刪除選取的 {0} 張卡片？', ok.length) + (projects ? _t('（含 {0} 個專案）', projects) : '')
+      + (skip ? '\n' + _t('另外 {0} 張沒有刪除權限，會略過。', skip) : '')
+      + '\n\n' + _t('底下所有子任務、工時、留言與附件會一併刪除，刪除後無法復原。'))) return;
+    let done = 0;
+    for (const t of ok) {
+      try { await api(`/api/tasks/${t.id}`, { method: 'DELETE' }); tasks = tasks.filter(x => x.id !== t.id); selection.delete(t.id); done++; }
+      catch (e) { toast(`${t.title}：${e.message}`, true); }
+    }
+    changed(); paintSelBar();
+    toast(_t('已刪除 {0} 張卡片', done));
   }
   async function moveTo(id, status, index) {
     document.body.classList.remove('kb-is-dragging');
@@ -2753,16 +2784,7 @@ const TTBoard = window.TTBoard = (() => {
     closeBtn.addEventListener('click', close);
     cancel.addEventListener('click', close);
     title.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) submit(); });
-    del?.addEventListener('click', async () => {
-      const n = task.subtasks?.total || 0;
-      const more = [n ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '', isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : '']
-        .filter(Boolean).join('\n');
-      if (!confirm(_t("刪除「{0}」？", task.title) + (more ? '\n\n' + more : '') + '\n\n' + _t('刪除後無法復原。'))) return;
-      try {
-        await remove(task.id); close(); toast(_t('已刪除'));
-        if (location.hash === `#/project/${task.id}`) location.hash = '#/projects';     // its page is gone
-      } catch (err) { toast(err.message, true); }
-    });
+    del?.addEventListener('click', async () => { if (await deleteCard(task)) close(); });
 
     // paste / drop images: into the comment box → comment; anywhere else → the card
     const inComments = node => comments && comments.contains(node);
@@ -3359,5 +3381,5 @@ const TTBoard = window.TTBoard = (() => {
     reload(false).then(() => { if (path.length) paint(true); });
   }
 
-  return { TIPS, init, load, refresh, openNavigator, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
+  return { TIPS, deleteCard, init, load, refresh, openNavigator, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
 })();

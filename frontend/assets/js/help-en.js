@@ -87,7 +87,7 @@ window.TT_HELP_EN = [
       { h: 'People bar', b: 'Above the board: each person with their workload (status-colored squares; ⛔ counts their blocked cards). Click a person to <b>focus</b>: only the cards they own, plus cards they take part in (dashed border, saying what they do). Click again or press <kbd>Esc</kbd> to leave. Managers see all their reports.' },
       { h: 'Project strip', b: 'One line above the board: how many projects are running, how many are late (by up to how many days), how many have problems, this week\'s milestones; click it to open Projects.' },
       { h: 'Workload thresholds', b: 'When a column holds more cards than the threshold, its header says “Busy” or “Overloaded” (set by administrators; 6 and 9 cards by default).' },
-      { h: 'Select and export', b: 'Click “Select / export” or <kbd>Ctrl</kbd>+click a card: tick cards, “Select this column” or “Select all shown”, then “Export report”. There are also “Export by person…” and “Import report…”. See “Export and import”.' },
+      { h: 'Select and export', b: 'Click “Select / export” or <kbd>Ctrl</kbd>+click a card: tick cards, “Select this column” or “Select all shown”, then “Export report”. There are also “Export by person…”, “Import report…” and “Delete” (deletes the selected cards and projects you may delete, skipping the rest). See “Export and import”.' },
       { h: 'Live updates', b: 'When someone changes a card, your screen updates right away without reloading.' },
     ],
   },
@@ -377,7 +377,7 @@ window.TT_HELP_EN = [
       { h: 'Project page', b: `<ul>
         <li>At the top: completion, vs. baseline, next milestone and items with problems; plus how many items you have due today or overdue elsewhere.</li>
         <li><b>Gantt</b> (this project and the cards that belong to it), <b>project board</b> (work at every level by status; drag to change status), <b>list</b> (numbered as in “Card numbering”: the project itself A, below it A1, A1-1, A1-1.1 …).</li>
-        <li>Buttons: task window, edit project card, Excel report, and this project\'s <b>notification settings</b>.</li>
+        <li>Buttons: task window, edit project card, Excel report, <b>Delete project</b> (shown to its creator and managers; all its subtasks go too, cannot be undone), and this project\'s <b>notification settings</b>. A project card on the board opens this page, not the editor, so delete a project here.</li>
       </ul>` },
       { h: 'What counts as a problem', b: 'The radar, alert list, Projects, Excel and notifications all use the same set: <b>overdue</b>, <b>blocked</b>, <b>schedule conflict</b> (starts before a predecessor ends), <b>late cross-project predecessor</b>, <b>window conflict</b>, <b>overloaded person</b>.' },
       { h: 'Project notifications', b: 'At the top right of the project page: All / Only mine / Daily digest / Off (owners default to All, other participants to Only mine). Sent daily at the reminder time: behind baseline, late cross-project predecessors, window conflicts, milestones due within 3 days; each event is sent once.' },

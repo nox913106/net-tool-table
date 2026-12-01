@@ -2126,3 +2126,4 @@ body.nav-collapsed .sidebar:not(.peek) .nav-empty, body.nav-collapsed .sidebar:n
 .pj-sw-step { width: 24px; height: 24px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; font-size: 15px; line-height: 1; }
 .pj-sw-step:disabled { opacity: .35; cursor: default; }
 @media (hover: none) { .pj-pick-only { opacity: 1; } }
+.pj-del { color: var(--danger); } .pj-del:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
