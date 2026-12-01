@@ -737,32 +737,37 @@ _running = None
 AUTOSTART_KEY = "_aipm_autostart"
 
 
+AUTOSTART_DAYS = 7                     # a start date up to this many days back still counts (a missed run, a card made late)
+
+
 async def autostart(today: date) -> int:
-    """At the morning 巡檢: work whose start date has come and is still 「新建」 moves to 「進行中」, so nothing sits
-    unstarted because nobody moved it. This is the one change AiPM makes on its own (a setting, on by default):
-    only 新建 → 進行中, only on the start date (or a start date missed since the last run), only items that hold
-    no subtasks of their own (a summary item follows its subtasks), never projects or closed work. Each change
-    is kept as an applied AiPM item that can be undone, and the people on that item are told."""
+    """From the 巡檢 time on (checked every 10 minutes, all day): work whose start date has come and is still
+    「新建」 moves to 「進行中」, so nothing sits unstarted because nobody moved it — also a card made later in the
+    day with today's start date. This is the one change AiPM makes on its own (a setting, on by default, and it
+    needs no AI model): only 新建 → 進行中, only start dates of the last AUTOSTART_DAYS days, only items that hold
+    no subtasks of their own (a summary item follows its subtasks), never projects or closed work, and never twice
+    for the same item (moved back to 新建 by hand, or undone, it stays). Each change is kept as an applied AiPM
+    item that can be undone, and the people on that item are told."""
     from . import sysconfig
     from .routes import tasks as T
     if not ai.settings().get("aipm_autostart", True):
         return 0
     t = today.isoformat()
-    last = (sysconfig._read(AUTOSTART_KEY) or {}).get("day")
-    if last == t:
-        return 0
-    since = max(last or "", (today - timedelta(days=7)).isoformat()) if last else (today - timedelta(days=1)).isoformat()
+    since = (today - timedelta(days=AUTOSTART_DAYS)).isoformat()
     db = await get_db()
     try:
         cards = await _rows(db, """SELECT t.id, t.title, t.owner_id FROM tasks t
                                    WHERE t.status = 'new' AND t.kind != 'project' AND t.start_at IS NOT NULL
                                      AND substr(t.start_at, 1, 10) > ? AND substr(t.start_at, 1, 10) <= ?
-                                     AND NOT EXISTS (SELECT 1 FROM task_comments c WHERE c.task_id = t.id AND c.is_task = 1)""", (since, t))
+                                     AND NOT EXISTS (SELECT 1 FROM task_comments c WHERE c.task_id = t.id AND c.is_task = 1)
+                                     AND NOT EXISTS (SELECT 1 FROM aipm_items a WHERE a.source = 'autostart'
+                                                     AND a.target_card = t.id AND a.target_sub IS NULL)""", (since, t))
         subs = await _rows(db, """SELECT c.id, c.task_id, c.title, c.assignee_id, p.owner_id FROM task_comments c JOIN tasks p ON p.id = c.task_id
                                   WHERE c.is_task = 1 AND c.status = 'new' AND c.start_at IS NOT NULL
                                     AND substr(c.start_at, 1, 10) > ? AND substr(c.start_at, 1, 10) <= ?
                                     AND p.status NOT IN ('complete', 'canceled')
-                                    AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_parent_id = c.id AND k.is_task = 1)""", (since, t))
+                                    AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_parent_id = c.id AND k.is_task = 1)
+                                    AND NOT EXISTS (SELECT 1 FROM aipm_items a WHERE a.source = 'autostart' AND a.target_sub = c.id)""", (since, t))
     finally:
         await db.close()
     req, done = sys_request(), 0
@@ -792,7 +797,8 @@ async def autostart(today: date) -> int:
         finally:
             await db.close()
         done += 1
-    sysconfig._write(AUTOSTART_KEY, {"day": t, "moved": done})
+    prev = sysconfig._read(AUTOSTART_KEY) or {}
+    sysconfig._write(AUTOSTART_KEY, {"day": t, "moved": (prev.get("moved", 0) if prev.get("day") == t else 0) + done})
     return done
 
 
@@ -811,18 +817,22 @@ def start_tick():
 
 async def tick():
     """Called every 10 minutes by the scheduler: closures to align, the daily personal check-in and 巡檢 at the
-    巡檢 time, reviews after changes."""
-    if not enabled():
-        return
+    巡檢 time, reviews after changes. 開始日自動開工 runs even with the AI features off: it needs no model."""
     from . import aipm_my
     now = datetime.now()
     s = ai.settings()
     hh, mm = (s.get("aipm_patrol") or "08:30").split(":")
     patrol_due = now.hour * 60 + now.minute >= int(hh) * 60 + int(mm)
+    if patrol_due:
+        try:
+            await autostart(now.date())
+        except Exception:  # noqa: BLE001
+            log.exception("aipm autostart")
+    if not enabled():
+        return
     try:
         await aipm_my.closures()
         if patrol_due:
-            await autostart(now.date())
             await aipm_my.daily()
     except Exception:  # noqa: BLE001
         log.exception("aipm personal")

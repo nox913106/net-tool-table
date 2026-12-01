@@ -2049,7 +2049,6 @@
  "寫下回答…": "Write your answer…",
  "不回答這題（AiPM 不會再問）": "Don't answer this one (AiPM won't ask again)",
  "已填": "Filled in",
- "開始日自動開工：巡檢時，開始日是今天、還是「新建」的工作自動改為「進行中」（可復原，通知負責人；硬性規則唯一的例外）": "Start work on its start date: at the patrol, work whose start date is today and is still “New” moves to “Ongoing” (undoable, owners notified; the only exception to the hard rule)",
  "第 {0} 層": "Level {0}",
  "{0} 的下層子任務 · {1}": "Subtasks under {0} · {1}",
  "新增 {0} 的下層子任務名稱（Enter 新增，Esc 取消）": "Name of a new subtask under {0} (Enter adds, Esc cancels)",
@@ -2274,5 +2273,6 @@
  "每天自動從 AD 更新": "Refreshed from AD daily",
  "；上次 {0}：檢查 {1} 人，變動 {2} 人": "; last {0}: {1} checked, {2} changed",
  "（還沒執行過）": " (not run yet)",
- "正在從 AD 讀取最新資料…": "Reading the latest from AD…"
+ "正在從 AD 讀取最新資料…": "Reading the latest from AD…",
+ "開始日自動開工：從巡檢時間起（之後每 10 分鐘檢查），開始日已到、還是「新建」的工作自動改為「進行中」（可復原，通知負責人；硬性規則唯一的例外；不需要 AI 服務也會執行）": "Start on the start date: from the patrol time on (then checked every 10 minutes), work still “New” whose start date has come moves to “On going” (can be undone, the people on it are told; the one exception to the hard rules; runs without an AI service too)"
 }

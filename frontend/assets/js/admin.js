@@ -2386,7 +2386,7 @@
       aipm_enabled: switchCtl(S.aipm_enabled, _t('啟用 AiPM（AI 專案經理）'), () => {}),
       aipm_patrol: input(S.aipm_patrol || '08:30', { type: 'time' }),
       aipm_daily: switchCtl(S.aipm_daily !== false, _t('每日對齊：巡檢時間私訊每個手上有進行中工作的人（只列他自己的項目）'), () => {}),
-      aipm_autostart: switchCtl(S.aipm_autostart !== false, _t('開始日自動開工：巡檢時，開始日是今天、還是「新建」的工作自動改為「進行中」（可復原，通知負責人；硬性規則唯一的例外）'), () => {}),
+      aipm_autostart: switchCtl(S.aipm_autostart !== false, _t('開始日自動開工：從巡檢時間起（之後每 10 分鐘檢查），開始日已到、還是「新建」的工作自動改為「進行中」（可復原，通知負責人；硬性規則唯一的例外；不需要 AI 服務也會執行）'), () => {}),
     };
     sf.system_prompt.value = S.system_prompt || '';
     let mode = S.mode;
