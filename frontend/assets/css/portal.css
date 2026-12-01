@@ -2127,3 +2127,16 @@ body.nav-collapsed .sidebar:not(.peek) .nav-empty, body.nav-collapsed .sidebar:n
 .pj-sw-step:disabled { opacity: .35; cursor: default; }
 @media (hover: none) { .pj-pick-only { opacity: 1; } }
 .pj-del { color: var(--danger); } .pj-del:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+/* card editor: finished / canceled subtasks folded to one line */
+.kb-comment.is-folded { display: block; padding: 0; }
+.kb-fold-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 10px; border: 1px solid var(--border);
+  border-left: 3px solid var(--st, var(--text-3)); border-radius: 8px; background: color-mix(in srgb, var(--st, var(--text-3)) 6%, transparent);
+  color: var(--text-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; opacity: .85; }
+.kb-fold-row:hover { opacity: 1; border-color: var(--st, var(--accent)); }
+.kb-fold-caret { color: var(--text-3); font-size: 11px; }
+.kb-fold-st { flex: none; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 18px; background: color-mix(in srgb, var(--st) 20%, transparent); color: var(--st); }
+.kb-fold-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-fold-row.st-canceled .kb-fold-title { text-decoration: line-through; }
+.kb-fold-date { flex: none; color: var(--text-3); }
+.kb-fold-row .hint { flex: none; font-size: 11px; }
+.kb-outline-more { margin-left: 4px; color: var(--text-3); font-size: 11px; }

@@ -2288,5 +2288,14 @@
  "已刪除 {0} 張卡片": "{0} cards deleted",
  "刪除選取的卡片（有刪除權限的）": "Delete the selected cards (those you may delete)",
  "刪除這個專案（含所有子任務）": "Delete this project (with all its subtasks)",
- "刪除專案": "Delete project"
+ "刪除專案": "Delete project",
+ "已結案：收合": "Closed: folded",
+ "已結案：展開": "Closed: shown",
+ "完成或取消的子任務只顯示一行（點一下單獨展開）；點這裡全部展開": "Finished or canceled subtasks show as one line (click one to open it); click here to show them all",
+ "點這裡把完成或取消的子任務收合成一行": "Click here to fold finished or canceled subtasks to one line",
+ "點一下展開這個子任務": "Click to open this subtask",
+ "含 {0} 項下層": "{0} below",
+ "{0} 則回覆": "{0} replies",
+ "收合成一行": "Fold to one line",
+ "已結案，下層收合": "Closed; the items below are folded"
 }

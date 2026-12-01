@@ -2272,6 +2272,18 @@ const TTBoard = window.TTBoard = (() => {
         TT.store.set(VIEW_KEY, onlyTasks ? 'tasks' : 'all');
         paintOrder(); paint();
       });
+      // 完成／取消 subtasks fold to one line (click to open one; the button opens or folds them all)
+      let foldClosed = TT.store.get('kb-fold-closed', true) !== false;
+      const opened = new Set();
+      const foldBtn = el('button', { class: 'btn btn-sm btn-ghost kb-comment-order', type: 'button' });
+      const paintFold = () => {
+        foldBtn.innerHTML = svg('archive') + (foldClosed ? _t('已結案：收合') : _t('已結案：展開'));
+        foldBtn.title = foldClosed ? _t('完成或取消的子任務只顯示一行（點一下單獨展開）；點這裡全部展開') : _t('點這裡把完成或取消的子任務收合成一行');
+      };
+      paintFold();
+      foldBtn.addEventListener('click', () => { foldClosed = !foldClosed; opened.clear(); TT.store.set('kb-fold-closed', foldClosed); paintFold(); paint(); });
+      const folded = c => foldClosed && !!c.task && CLOSED.has(c.task.status) && !opened.has(c.id);
+      const below = id => { let n = 0; const walk = p => allThreads.filter(x => x.task_parent_id === p).forEach(k => { n++; walk(k.id); }); walk(id); return n; };
 
       let threads = [], allThreads = [];
       let fetchedAt = Date.now();
@@ -2511,9 +2523,24 @@ const TTBoard = window.TTBoard = (() => {
         return box;
       }
 
+      /** A finished / canceled subtask on one line: number, status, title, who, date; click to open it. */
+      function foldedNode(c) {
+        const s = c.task, st = STATUS[s.status] || STATUS.new, n = below(c.id);
+        const row = el('button', { class: `kb-fold-row st-${s.status}`, type: 'button', style: { '--st': st.color }, title: _t('點一下展開這個子任務') },
+          el('span', { class: 'kb-fold-caret', text: '▸' }), el('span', { class: 'kb-lv', text: subCode(c.id) }),
+          el('span', { class: 'kb-fold-st', text: stName(st) }), el('span', { class: 'kb-fold-title', text: s.title }),
+          n ? el('small', { class: 'hint', text: _t('含 {0} 項下層', n) }) : null,
+          c.replies?.length ? el('small', { class: 'hint', text: _t('{0} 則回覆', c.replies.length) }) : null,
+          meInfo.people && s.assignee ? TT.avatar(s.assignee, 18) : null,
+          s.due_at ? el('small', { class: 'kb-fold-date', text: fmt(s.due_at) }) : null);
+        row.addEventListener('click', () => { opened.add(c.id); paint(); });
+        return el('div', { class: 'kb-comment is-task is-folded', dataset: { cid: c.id } }, row);
+      }
       function commentNode(c, root, level = 2) {
         const isRoot = !root;
+        if (isRoot && folded(c)) return foldedNode(c);
         const actions = el('span', { class: 'kb-comment-actions' },
+          c.task && CLOSED.has(c.task.status) && foldClosed ? linkBtn(_t('收合'), 'archive', () => { opened.delete(c.id); paint(); }, _t('收合成一行')) : null,
           linkBtn(_t('回覆'), 'message', () => { replyTo = { root: (root || c).id, mention: isRoot ? null : c.author?.username }; paint(); }),
           c.task ? linkBtn(_t("任務樹{0}", (() => { const n = allThreads.filter(x => x.task_parent_id === c.id).length; return n ? `（${n}）` : ''; })()), 'layout',
             () => openNavigator(task, [c.id]), _t('在任務視窗展開：工時、留言與下層子任務')) : null,
@@ -2598,7 +2625,8 @@ const TTBoard = window.TTBoard = (() => {
             });
           }
           list.append(row);
-          nested(c.id, '', 1);
+          if (folded(c)) { const n = below(c.id); if (n) row.append(el('small', { class: 'kb-outline-more', title: _t('已結案，下層收合'), text: `+${n}` })); }
+          else nested(c.id, '', 1);
         });
         function nested(pid, prefix, depth) {
           allThreads.filter(x => x.task_parent_id === pid).sort(byOrder).forEach((k, j) => {
@@ -2613,12 +2641,19 @@ const TTBoard = window.TTBoard = (() => {
             r.addEventListener('click', () => jump(k.id));
             r.addEventListener('keydown', e => { if (e.key === 'Enter') jump(k.id); });
             list.append(r);
-            nested(k.id, no, depth + 1);
+            if (folded(k)) { const n = below(k.id); if (n) r.append(el('small', { class: 'kb-outline-more', title: _t('已結案，下層收合'), text: `+${n}` })); }
+            else nested(k.id, no, depth + 1);
           });
         }
         return list;
       }
       function jump(id) {
+        // open the folded ones on the way (the item and the subtasks above it)
+        let changedFold = false;
+        for (let x = allThreads.find(t => t.id === id), k = 0; x && k < 50; x = allThreads.find(t => t.id === x.task_parent_id), k++) {
+          if (folded(x)) { opened.add(x.id); changedFold = true; }
+        }
+        if (changedFold) paint();
         if (!listBox.querySelector(`.kb-comment[data-cid="${id}"]`)) { onlyTasks = false; paintOrder(); paint(); }
         const t2 = listBox.querySelector(`.kb-comment[data-cid="${id}"]`);
         t2?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2694,7 +2729,7 @@ const TTBoard = window.TTBoard = (() => {
       input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); send.click(); } });
       comments.append(
         el('div', { class: 'kb-comments-head' }, el('h4', { html: svg('message') + _t("留言與子任務{0}", task.comments ? `（${task.comments}）` : '') }),
-          el('span', { class: 'kb-comments-tools' }, viewBtn, orderBtn)),
+          el('span', { class: 'kb-comments-tools' }, foldBtn, viewBtn, orderBtn)),
         rollBox, listBox, pendingBox,
         el('div', { class: 'kb-comment-new' }, input, el('div', { class: 'kb-comment-btns' }, attach, send)));
       loadComments();
