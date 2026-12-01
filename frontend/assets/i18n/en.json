@@ -2238,5 +2238,16 @@
  "不在期間內": "Outside the period",
  "改回依組織架構": "Follow the org chart again",
  "已改回依組織架構": "Now follows the org chart",
- "組織": "Org chart"
+ "組織": "Org chart",
+ "AD 上的部門已改為「{0}」，組織架構沒有同名的部門：請把他拖到正確的部門，或把部門改名": "AD now says “{0}”, and the org chart has no department of that name: drag them to the right department, or rename the department",
+ "AD：{0}": "AD: {0}",
+ "立即從 AD 更新": "Refresh from AD now",
+ "重新讀取所有 AD／Entra 帳號的姓名、信箱、部門與上級（只讀取，不寫回 AD）": "Read the name, e-mail, department and manager of every AD / Entra account again (read only, nothing is written back to AD)",
+ "需要先在「AD 驗證」設定服務帳號（或 Microsoft Entra 目錄查詢）": "Set a service account in “AD sign-in” first (or Microsoft Entra directory search)",
+ "沒有設定 AD 服務帳號：姓名、部門與上級只在本人登入時更新。": "No AD service account: name, department and manager are updated only when the person signs in.",
+ "每 {0} 小時自動從 AD 更新；上次 {1}：檢查 {2} 人，變動 {3} 人{4}": "Refreshed from AD every {0} hours; last {1}: {2} checked, {3} changed{4}",
+ "，AD 找不到 {0} 人": ", {0} not found in AD",
+ "（{0}）": " ({0})",
+ "每 {0} 小時自動從 AD 更新（還沒執行過）": "Refreshed from AD every {0} hours (not run yet)",
+ "已從 AD 更新：檢查 {0} 人，變動 {1} 人": "Refreshed from AD: {0} checked, {1} changed"
 }

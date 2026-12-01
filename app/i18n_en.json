@@ -631,5 +631,9 @@
  "身分無效": "Invalid role",
  "結束日不能早於開始日": "The end date cannot be before the start date",
  "這個人已經在這個部門": "This person is already in this department",
- "主管不需要代理自己": "The head does not need to stand in for themselves"
+ "主管不需要代理自己": "The head does not need to stand in for themselves",
+ "目錄同步正在執行中": "A directory refresh is already running",
+ "連不到 AD（或服務帳號無法查詢）": "Cannot reach AD (or the service account cannot search)",
+ "需要先設定 AD 服務帳號（或 Microsoft Entra 目錄查詢）才能從 AD 更新": "Set an AD service account (or Microsoft Entra directory search) first to refresh from AD",
+ "Microsoft Entra：{0}": "Microsoft Entra: {0}"
 }

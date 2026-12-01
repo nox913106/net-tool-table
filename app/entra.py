@@ -189,6 +189,28 @@ def directory_enabled(c=None) -> bool:
     return enabled(c) and c.directory
 
 
+SELECT = "userPrincipalName,displayName,mail,department,onPremisesSamAccountName,accountEnabled"
+
+
+def lookup_user(key: str) -> Optional[dict]:
+    """One person by UPN / e-mail, with their manager (User.Read.All, application). None = not found."""
+    k = urllib.parse.quote((key or "").strip())
+    if not k:
+        return None
+    try:
+        u = _http("GET", f"{GRAPH}/users/{k}?$select={SELECT}&$expand=manager($select={SELECT})",
+                  headers={"Authorization": f"Bearer {app_token()}"})
+    except Exception as e:
+        if "404" in str(e) or "Request_ResourceNotFound" in str(e):
+            return None
+        raise
+    a = _account(u)
+    m = u.get("manager") or None
+    if m:
+        a["manager"] = {**_account(m), "sam": (m.get("onPremisesSamAccountName") or "").lower(), "upn": (m.get("userPrincipalName") or "").lower()}
+    return a
+
+
 def search_directory(text: str, limit: int = 15) -> List[dict]:
     """People in Entra whose name, account or e-mail starts with text (User.Read.All, application)."""
     t = text.replace('"', "").strip()

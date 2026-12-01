@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from .. import config as C
-from .. import ldapauth, sysconfig
+from .. import dirsync, ldapauth, sysconfig
 from ..auth import (ANON, COOKIE, clear_failures, client_ip, create_session, current_user, end_session,
                     hash_password, is_admin, public_user, record_failure, require_admin, set_cookie,
                     too_many, verify_password)
@@ -429,9 +429,20 @@ async def list_users(_: dict = Depends(require_admin)):
                 "entra": entra.enabled(),
                 "ldap": ldapauth.enabled(), "roles": [{"key": k, "label": LABELS[k]} for k in ASSIGNABLE],
                 "sys_admin_label": SYS_ADMIN_LABEL,
-                "departments": departments, "sync_manager": sysconfig.ldap().sync_manager}
+                "departments": departments, "sync_manager": sysconfig.ldap().sync_manager,
+                "dirsync": {"available": dirsync.available(), "last": await dirsync.last(db), "every_hours": dirsync.EVERY_HOURS}}
     finally:
         await db.close()
+
+
+@router.post("/api/users/refresh")
+async def refresh_directory(request: Request, _: dict = Depends(require_admin)):
+    """「立即從 AD 更新」: read every AD / Entra account again (name, e-mail, department, 上級)."""
+    if not dirsync.available():
+        raise HTTPException(status_code=400, detail="需要先設定 AD 服務帳號（或 Microsoft Entra 目錄查詢）才能從 AD 更新")
+    res = await dirsync.refresh("manual")
+    request.state.audit_detail = f"檢查 {res.get('checked', 0)} 人，變動 {res.get('changed', 0)} 人" + (f"；{res['error']}" if res.get("error") else "")
+    return res
 
 
 @router.post("/api/users")

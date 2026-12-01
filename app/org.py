@@ -190,17 +190,21 @@ async def apply(db) -> int:
     return changed
 
 
-async def place_from_ad(db, uid: int, ad_department: Optional[str]):
-    """At sign-in: someone not placed by hand goes to the department with the AD department's name."""
+async def place_from_ad(db, uid: int, ad_department: Optional[str], now: bool = True) -> bool:
+    """At sign-in / directory refresh: someone not placed by hand goes to the department with the AD department's
+    name. True when they moved (with now=False the caller runs apply once at the end)."""
     cur = await db.execute("SELECT unit_id, unit_source FROM users WHERE id = ?", (uid,))
     row = await cur.fetchone()
     if not row or row["unit_source"] == "manual" or not ad_department:
-        return
+        return False
     cur = await db.execute("SELECT id FROM org_units WHERE name = ?", (ad_department.strip(),))
     hits = [r[0] for r in await cur.fetchall()]
     if len(hits) == 1 and hits[0] != row["unit_id"]:
         await db.execute("UPDATE users SET unit_id = ?, unit_source = 'ad' WHERE id = ?", (hits[0], uid))
-        await apply(db)
+        if now:
+            await apply(db)
+        return True
+    return False
 
 
 # ------------------------------------------------------------------ who is below whom

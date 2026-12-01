@@ -710,6 +710,36 @@ const TT = (() => {
    * raced each other and could keep the wrong date. Here: on leaving the field or Enter at once; while still typing,
    * 1.5 s after the last change (never an empty value then); and only when the value really changed.
    */
+  /** 「立即從 AD 更新」 with when it last ran (帳號管理, 組織架構). AD / Entra is only read, never written. */
+  function dirsyncBar(info, after) {
+    if (!info) return el('span');
+    const L = info.last;
+    const btn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('refresh') + _t('立即從 AD 更新'), disabled: !info.available,
+      title: info.available ? _t('重新讀取所有 AD／Entra 帳號的姓名、信箱、部門與上級（只讀取，不寫回 AD）') : _t('需要先在「AD 驗證」設定服務帳號（或 Microsoft Entra 目錄查詢）') });
+    const text = el('span', { class: 'hint' });
+    const paintText = l => {
+      text.textContent = !info.available ? _t('沒有設定 AD 服務帳號：姓名、部門與上級只在本人登入時更新。')
+        : l ? _t('每 {0} 小時自動從 AD 更新；上次 {1}：檢查 {2} 人，變動 {3} 人{4}', info.every_hours, l.at, l.checked, l.changed,
+          (l.missing ? _t('，AD 找不到 {0} 人', l.missing) : '') + (l.error ? _t('（{0}）', l.error) : ''))
+          : _t('每 {0} 小時自動從 AD 更新（還沒執行過）', info.every_hours);
+      text.title = (l?.details || []).join('\n');
+    };
+    paintText(L);
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      const was = btn.innerHTML;
+      btn.innerHTML = svg('refresh') + _t('更新中…');
+      try {
+        const r = await api('/api/users/refresh', { method: 'POST' });
+        paintText(r);
+        toast(r.error ? r.error : _t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed), r.error ? true : 'success');
+        after && after(r);
+      } catch (e) { toast(e.message, true); }
+      btn.disabled = false; btn.innerHTML = was;
+    });
+    return el('div', { class: 'dirsync-bar' }, btn, text);
+  }
+
   function onDateCommit(inp, fn) {
     let last = inp.value, timer = null;
     const commit = () => {
@@ -831,7 +861,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, dragGhost, helpTip, onDateCommit, ROLE,
+    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

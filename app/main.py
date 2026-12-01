@@ -92,6 +92,12 @@ async def _scheduler():
                 await purge_if_due()
             except Exception:
                 logging.getLogger("tool_table").exception("audit purge")
+        if _C.AUTH and tick % 60 == 13:         # hourly (acts every 6 hours): read AD / Entra accounts again (app/dirsync.py)
+            try:
+                from .dirsync import run_if_due as dirsync_due
+                await dirsync_due()
+            except Exception:
+                logging.getLogger("tool_table").exception("directory refresh")
         if tick % 60 == 5:                      # hourly: unposted comment images, orphaned files
             try:
                 await loop.run_in_executor(None, cleanup_images, DB_PATH)

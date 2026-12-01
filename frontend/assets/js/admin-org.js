@@ -32,6 +32,8 @@
     const allOpen = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('全部展開') });
     const allShut = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('全部收合') });
     actions.replaceChildren(seedBtn, addTop);
+    const syncHost = el('div');
+    api('/api/users').then(d => syncHost.replaceChildren(TT.dirsyncBar(d.dirsync, async () => { S = await api('/api/org'); paint(); }))).catch(() => {});
     const tree = el('div', { class: 'org-tree', role: 'tree' });
     const rootDrop = el('div', { class: 'org-root-drop', text: _t('拖到這裡：移到最上層') });
     const loose = el('div', { class: 'org-loose' });
@@ -39,6 +41,7 @@
     const stats = el('div', { class: 'org-stats' });
     body.append(
       el('div', { class: 'org-tools' }, search, allOpen, allShut, stats),
+      syncHost,
       el('p', { class: 'hint org-how', html: _t('拖曳<b>部門</b>可以換上層或調整順序（放在部門上半＝前面、中間＝底下、下半＝後面）；拖曳<b>人員</b>到部門＝換部門，按住 <kbd>Ctrl</kbd> 再放＝<b>兼任</b>；拖到部門的<b>主管格</b>＝設為主管。每個變動立即儲存，所有人的上級會跟著重新推算。') }),
       el('div', { class: 'org-grid' },
         el('section', { class: 'panel org-main' }, tree, rootDrop),
@@ -133,6 +136,10 @@
       if (head) tags.push(el('small', { class: 'org-tag head', text: _t('主管') }));
       if (as === 'concurrent') tags.push(el('small', { class: 'org-tag con', text: _t('兼任') }));
       if (m && (m.date_from || m.date_to)) tags.push(el('small', { class: 'org-tag when' + (m.now ? '' : ' off'), title: m.now ? '' : _t('不在期間內'), text: `${m.date_from || '…'}~${m.date_to || '…'}` }));
+      const unitName = p.unit_id ? uById(p.unit_id)?.name : null;
+      if (as === 'primary' && p.unit_source === 'ad' && p.ad_department && unitName && p.ad_department !== unitName) {
+        tags.push(el('small', { class: 'org-tag manual', title: _t('AD 上的部門已改為「{0}」，組織架構沒有同名的部門：請把他拖到正確的部門，或把部門改名', p.ad_department), text: _t('AD：{0}', p.ad_department) }));
+      }
       if (as === 'primary' && p.manager_source === 'manual') tags.push(el('small', { class: 'org-tag manual', title: _t('上級是在「帳號管理」手動指定的，不依組織架構'), text: _t('例外') }));
       if (!p.active) tags.push(el('small', { class: 'org-tag offline', text: _t('停用') }));
       const boss = p.manager_id ? nameOf(p.manager_id) : null;

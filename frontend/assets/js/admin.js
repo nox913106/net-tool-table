@@ -1615,6 +1615,7 @@
     filter.addEventListener('input', paint);
     body.append(
       el('div', { class: 'users-tools' }, filter, summary),
+      TT.dirsyncBar(data.dirsync, () => route()),
       addBox,
       list,
       el('table', { class: 'role-table' },

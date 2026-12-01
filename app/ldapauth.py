@@ -203,6 +203,43 @@ def lookup(username: str, cfg=None) -> Optional[dict]:
         return None
 
 
+def lookup_many(usernames: List[str], cfg=None) -> Optional[dict]:
+    """login → account for many accounts at once (service account; one connection). None when AD cannot be reached.
+    Also maps the DNs it saw to logins under the key "__dn__" (for the manager attribute)."""
+    c = _cfg(cfg)
+    if not directory_enabled(c):
+        return None
+    from ldap3.utils.conv import escape_filter_chars
+    names = [normalize(u) for u in usernames if u and USERNAME_RE.match(normalize(u))]
+    out: dict = {"__dn__": {}}
+    try:
+        conn = _connect(c.bind_dn, c.bind_password, c)
+        try:
+            for i in range(0, len(names), 40):
+                part = names[i:i + 40]
+                flt = _user_filter("(|" + "".join(f"({c.login_attr}={escape_filter_chars(n)})" for n in part) + ")", c)
+                conn.search(c.base_dn, flt, attributes=_attrs(c), size_limit=len(part) * 2)
+                for e in conn.entries:
+                    a = _account(e, c)
+                    if a["username"]:
+                        out[a["username"]] = a
+                        out["__dn__"][a["dn"].lower()] = a["username"]
+            wanted = {a["manager_dn"] for k, a in out.items() if k != "__dn__" and a.get("manager_dn")}
+            from ldap3 import BASE
+            for dn in wanted - set(out["__dn__"]):
+                if dn.lower() in out["__dn__"]:
+                    continue
+                conn.search(dn, "(objectClass=*)", search_scope=BASE, attributes=[c.login_attr])
+                if conn.entries:
+                    out["__dn__"][dn.lower()] = _first(conn.entries[0], c.login_attr).lower()
+        finally:
+            conn.unbind()
+    except Exception as e:
+        log.warning("LDAP directory refresh failed: %s", e)
+        return None
+    return out
+
+
 def login_of_dn(dn: str, cfg=None) -> Optional[str]:
     """Login name of the account at `dn` (used for AD's manager attribute; needs the service account)."""
     c = _cfg(cfg)
