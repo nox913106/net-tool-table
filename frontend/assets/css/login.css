@@ -2,7 +2,9 @@
 body.login-page { min-height: 100dvh; display: flex; flex-direction: column; }
 .landing { flex: 1; display: flex; align-items: center; width: 100%; max-width: 1160px; margin: 0 auto; padding: 24px 24px 8px; box-sizing: border-box; position: relative; z-index: 1; }
 .landing-in { width: 100%; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 56px; align-items: center; padding: 32px 0; }
-.intro-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; }
+.intro-logo { display: block; width: 300px; max-width: 70%; height: auto; margin-bottom: 22px; }
+:root[data-theme="dark"] .intro-logo { filter: brightness(1.15) saturate(1.05); }     /* the grey company name stays readable */
+.intro-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .intro-sub { font: 600 12px var(--mono, monospace); letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); }
 .intro h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.15; margin: 0 0 14px; color: var(--text); letter-spacing: .5px; font-weight: 800; }
 .intro .lead { font-size: 17px; color: var(--text-2); margin: 0 0 26px; line-height: 1.8; }
@@ -48,7 +50,8 @@ body.login-page { min-height: 100dvh; display: flex; flex-direction: column; }
   .landing-in { grid-template-columns: 1fr; gap: 28px; padding: 8px 0; }
   .login-card { order: -1; }
   .intro { text-align: center; }
-  .intro-brand { justify-content: center; flex-direction: column; gap: 10px; }
+  .intro-brand { justify-content: center; }
+  .intro-logo { margin: 0 auto 18px; width: 220px; }
   .points { justify-content: center; }
 }
 @media (max-width: 560px) {

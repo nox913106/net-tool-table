@@ -30,10 +30,10 @@
     document.title = admin ? _t("後台登入 · {0}", name) : _t("登入 · {0}", name);
     $('login-title').textContent = name;
     $('intro-sub').textContent = b.site_subtitle || 'Infra Project Management System';
-    $('login-mark').replaceChildren(tile({ icon: b.favicon || '', name, size: 56 }));
+    $('login-mark').replaceChildren(tile({ icon: b.favicon || '', name, size: 36 }));
     $('login-dash').hidden = admin || b.public_dashboard === false;
     const foot = $('login-footer');
-    foot.textContent = [name, b.version ? `v${b.version}` : '', `© ${new Date().getFullYear()}`].filter(Boolean).join(' · ');
+    foot.textContent = [name, b.version ? `v${b.version}` : '', _t('© {0} RallyTech 版權所有', new Date().getFullYear())].filter(Boolean).join(' · ');
     if (b.commit) foot.title = `commit ${b.commit}`;
   } catch { /* defaults */ }
   // AD: "@<domain>" is added to a bare account name by itself; not for a local account, nor when one was typed
