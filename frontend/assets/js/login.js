@@ -11,25 +11,68 @@
     } catch { return '/'; }
   })();
 
+  const admin = /^\/admin(\.html)?(?=[/?#]|$)/.test(nextUrl);        // sent here by /admin: 後台登入
+  // left side: what the system is (as DailyReportDocSys's sign-in page)
+  const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $('intro-points').replaceChildren(...[
+    [_t('待辦看板'), _t('與多層子任務')], [_t('專案甘特圖'), _t('、里程碑與基準線')], [_t('AD 帳號'), _t('與組織架構')], ['AiPM', _t(' AI 專案經理')],
+  ].map(([b, rest]) => el('li', { html: check }, el('span', {}, el('b', { text: b }), rest))));
+  $('intro-flow').replaceChildren(...[_t('建立卡片'), _t('拆解子任務'), _t('指派負責人'), _t('甘特排程'), _t('追蹤進度'), _t('結案報告')]
+    .map((s, i) => el('li', {}, el('span', { class: 'n', text: String(i + 1) }), s)));
+  $('intro-flow').setAttribute('aria-label', _t('工作流程'));
+  $('intro-lead').textContent = _t('基礎建設專案的規劃、派工、追蹤與結案，一站完成。');
   try {
     const b = await api('/api/public/branding');
     TTI18n.site(b.language || 'zh-TW');
     document.querySelector('.login-card')?.append(TT.langButton('btn btn-ghost btn-sm login-lang'));
     TT.applyAppearance(b);
-    document.title = _t("登入 · {0}", b.site_title || 'IPMS');
-    $('login-title').textContent = b.site_title || 'IPMS';
-    $('login-mark').replaceChildren(tile({ icon: b.favicon || '', name: b.site_title || 'T', size: 48 }));
-    $('login-dash').hidden = b.public_dashboard === false;
+    const name = b.site_title || 'IPMS';
+    document.title = admin ? _t("後台登入 · {0}", name) : _t("登入 · {0}", name);
+    $('login-title').textContent = name;
+    $('intro-sub').textContent = b.site_subtitle || 'Infra Project Management System';
+    $('login-mark').replaceChildren(tile({ icon: b.favicon || '', name, size: 56 }));
+    $('login-dash').hidden = admin || b.public_dashboard === false;
+    const foot = $('login-footer');
+    foot.textContent = [name, b.version ? `v${b.version}` : '', `© ${new Date().getFullYear()}`].filter(Boolean).join(' · ');
+    if (b.commit) foot.title = `commit ${b.commit}`;
   } catch { /* defaults */ }
   // AD: "@<domain>" is added to a bare account name by itself; not for a local account, nor when one was typed
   let suffix = '', localName = '';
-  const bare = () => { const v = $('username').value.trim(); return v && !/[@\\]/.test(v) && v.toLowerCase() !== localName ? v : null; };
+  const method = () => document.querySelector('input[name=method]:checked')?.value || 'ad';
+  const bare = () => { const v = $('username').value.trim(); return method() === 'ad' && v && !/[@\\]/.test(v) && v.toLowerCase() !== localName ? v : null; };
   function paintSuffix() {
     const tag = $('login-suffix');
     if (!tag) return;
     tag.textContent = suffix ? '@' + suffix : '';
-    tag.hidden = !suffix || (!!$('username').value.trim() && !bare());     // shown empty too, as a hint
-    $('username').style.paddingRight = tag.hidden ? '' : `${tag.offsetWidth + 20}px`;
+    tag.hidden = !suffix || method() === 'local' || (!!$('username').value.trim() && !bare());     // shown empty too, as a hint
+    tag.closest('.login-user')?.classList.toggle('has-suffix', !tag.hidden);
+  }
+  if (admin) {                                   // 後台登入: AD or the local break-glass account
+    $('login-head-text').textContent = _t('後台登入');
+    $('login-tag').hidden = false;
+    $('login-btn').textContent = _t('登入後台');
+    $('login-warn').hidden = false;
+    $('login-seg').hidden = false;
+    document.querySelectorAll('input[name=method]').forEach(r => r.addEventListener('change', () => {
+      paintSuffix(); paintHint(); $('username').focus();
+    }));
+  }
+  let status = {};
+  function paintHint() {
+    const st = status;
+    const local = method() === 'local';
+    $('login-sub').textContent = admin && local ? _t('本機帳號是緊急帳號，AD 無法使用時才用。')
+      : st.ldap ? _t('請使用公司 AD 帳號與密碼（與電腦登入相同）')
+      : st.entra ? _t('請用公司的 Microsoft 帳號登入')
+      : _t('尚未設定 AD 連線，目前只能用本機管理員帳號登入');
+    $('login-hint').innerHTML = admin && local ? _t('本機帳號的密碼可在右上角選單修改，忘記時在伺服器執行 <code>tool-table.sh reset-admin</code>。')
+      : admin && st.ldap ? ''                    // 後台登入 with AD: the warning above says enough
+      : st.ldap && suffix
+      ? _t("密碼就是 AD 帳號密碼，變更請依公司 AD 密碼流程。只要輸入帳號，<code>@{0}</code> 會自動帶入；沒有使用權限請聯絡系統管理員。", TT.esc(suffix))
+      : st.ldap
+      ? _t("密碼就是 AD 帳號密碼，變更請依公司 AD 密碼流程（也可以輸入 <code>網域\\帳號</code> 或 <code>帳號@網域</code>）。沒有使用權限請聯絡系統管理員。")
+      : st.entra ? _t('用公司的 Microsoft 帳號登入；本機管理員帳號只在緊急時使用。')
+        : _t("尚未設定 AD 連線，目前只能用本機管理員帳號 <code>{0}</code> 登入。", TT.esc(st.local_admin || ''));
   }
   $('username').addEventListener('input', paintSuffix);
   try {
@@ -41,19 +84,19 @@
     } catch { /* not signed in */ }
     suffix = st.upn_suffix || '';
     localName = (st.local_admin || '').toLowerCase();
+    status = st;
+    if (admin && !st.ldap) {                     // no AD: only the local account
+      document.querySelector('input[name=method][value=local]').checked = true;
+      $('login-seg').hidden = true;
+    }
     paintSuffix();
-    $('login-hint').innerHTML = st.ldap && suffix
-      ? _t("用 Windows / AD 帳號密碼登入，只要輸入帳號，<code>@{0}</code> 會自動帶入。本機帳號不加後綴。", TT.esc(suffix))
-      : st.ldap
-      ? _t("用 Windows / AD 帳號密碼登入（也可以輸入 <code>網域\\帳號</code> 或 <code>帳號@網域</code>）。")
-      : st.entra ? _t('用公司的 Microsoft 帳號登入；本機管理員帳號只在緊急時使用。')
-        : _t("尚未設定 AD 連線，目前只能用本機管理員帳號 <code>{0}</code> 登入。", TT.esc(st.local_admin));
+    paintHint();
     if (st.entra) {                            // Microsoft Entra ID: one click, the browser goes to Microsoft's sign-in page
       const ms = el('a', { class: 'btn login-btn login-ms', href: '/api/auth/entra/start?next=' + encodeURIComponent(nextUrl) },
         el('span', { class: 'ms-logo', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'), el('i')),
         el('span', { text: st.entra_label || _t('以 Microsoft 帳號登入') }));
       const or = el('div', { class: 'login-or' }, el('span', { text: st.ldap ? _t('或用 AD 帳號密碼') : _t('或用本機帳號') }));
-      $('login-form').querySelector('.login-brand').after(ms, or);
+      if (!admin) $('login-sub').after(ms, or);
     }
   } catch { /* ignore */ }
   const back = new URLSearchParams(location.search).get('error');     // from the Microsoft sign-in

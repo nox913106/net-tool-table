@@ -291,7 +291,13 @@ async def branding():
         await db.close()
     keys = ("site_title", "site_subtitle", "favicon", "theme", "language", "accent_color", "background", "density", "public_dashboard",
             "dashboard_rotate_seconds")
-    return {k: s.get(k) for k in keys}
+    from . import upgrade                            # the version and commit at the foot of the sign-in page
+    if "cur" not in _BUILD:
+        _BUILD["cur"] = upgrade.current()
+    return {**{k: s.get(k) for k in keys}, "version": _BUILD["cur"].get("version"), "commit": _BUILD["cur"].get("commit")}
+
+
+_BUILD: dict = {}                                    # read once per process (an upgrade restarts the service)
 
 
 # --- Install as an app (Chrome / Edge "Install", Android "Add to home screen") ---

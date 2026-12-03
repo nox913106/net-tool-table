@@ -19,31 +19,43 @@
 </head>
 <body class="login-page">
   <div class="backdrop"><div class="grid-lines"></div></div>
-  <main class="login-wrap">
-    <form class="login-card glass" id="login-form" autocomplete="on" novalidate>
-      <div class="login-brand">
-        <span id="login-mark"></span>
-        <div>
-          <h1 id="login-title">IPMS</h1>
-          <p id="login-sub">請用公司帳號登入</p>
+  <main class="landing">
+    <div class="landing-in">
+      <!-- left: what the system is -->
+      <section class="intro" id="intro">
+        <div class="intro-brand"><span id="login-mark"></span><span class="intro-sub" id="intro-sub">Infra Project Management System</span></div>
+        <h1 id="login-title">IPMS</h1>
+        <p class="lead" id="intro-lead">基礎建設專案的規劃、派工、追蹤與結案，一站完成。</p>
+        <ul class="points" id="intro-points"></ul>
+        <ol class="flow" id="intro-flow" aria-label="工作流程"></ol>
+      </section>
+      <!-- right: the sign-in card -->
+      <form class="login-card glass" id="login-form" autocomplete="on" novalidate>
+        <h2 id="login-head"><span id="login-head-text">登入</span><span class="login-tag" id="login-tag" hidden>管理員</span></h2>
+        <div class="login-seg" id="login-seg" role="radiogroup" aria-label="登入方式" hidden>
+          <label><input type="radio" name="method" value="ad" checked><span>AD 帳號</span></label>
+          <label><input type="radio" name="method" value="local"><span>本機帳號</span></label>
         </div>
-      </div>
-      <label class="field">
-        <span class="field-label">帳號</span>
-        <span class="login-user">
-          <input class="input" id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="AD 帳號，例如 alice" required>
-          <span class="login-suffix" id="login-suffix" hidden></span>
-        </span>
-      </label>
-      <label class="field">
-        <span class="field-label">密碼</span>
-        <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
-      </label>
-      <p class="login-error" id="login-error" role="alert" hidden></p>
-      <button class="btn btn-primary login-btn" id="login-btn" type="submit">登入</button>
-      <p class="login-hint" id="login-hint"></p>
-      <a class="login-dash" href="/dashboard" id="login-dash" hidden>不用登入：查看公開進度看板 →</a>
-    </form>
+        <p class="login-sub" id="login-sub">請使用公司 AD 帳號與密碼（與電腦登入相同）</p>
+        <label class="field">
+          <span class="field-label">帳號</span>
+          <span class="login-user">
+            <input class="input" id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+            <span class="login-suffix" id="login-suffix" hidden></span>
+          </span>
+        </label>
+        <label class="field">
+          <span class="field-label">密碼</span>
+          <input class="input" id="password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <p class="login-error" id="login-error" role="alert" hidden></p>
+        <button class="btn btn-primary login-btn" id="login-btn" type="submit">登入</button>
+        <p class="login-warn" id="login-warn" hidden>管理員專用（系統管理）。如果你不是管理員，請離開此頁。</p>
+        <p class="login-hint" id="login-hint"></p>
+        <a class="login-dash" href="/dashboard" id="login-dash" hidden>不用登入：查看公開進度看板 →</a>
+      </form>
+    </div>
   </main>
+  <footer class="login-footer" id="login-footer"></footer>
 </body>
 </html>
