@@ -23,6 +23,7 @@
     { id: 'auth', icon: 'lock', label: _t('AD 驗證'), desc: _t('AD（LDAP）登入、Microsoft Entra ID 登入與登入安全。'), auth: true },
     { id: 'org', icon: 'users', label: _t('組織架構'), desc: _t('部門的上下層、主管、成員、兼任與代理主管。拖曳調整，立即生效：每個人的上級由部門主管推算，部門管理員也管得到底下的部門。'), auth: true },
     { id: 'users', icon: 'users', label: _t('帳號管理'), desc: _t('AD 帳號第一次登入後會出現在這裡，預設是「訪客」（只能看入口連結）；在這裡開通為「使用者」或指定管理員。'), auth: true },
+    { id: 'reports', icon: 'file', label: _t('報表範本'), desc: _t('公司的 Excel 報表範本：日報（Daily Progress Report）。上傳後，卡片、專案頁與看板選取的「日報」按鈕會照這份範本原樣產出 Excel。範本只存在這台伺服器。'), auth: true },
     { id: 'audit', icon: 'list', label: _t('稽核紀錄'), desc: _t('誰在什麼時候做了什麼：登入、帳號權限、系統設定、備份還原、憑證、匯入匯出、刪除卡片。不能在畫面上修改或刪除。') },
     { id: 'backup', icon: 'database', label: _t('備份還原'), desc: _t('自動與手動備份、下載、還原；入口內容匯出成 JSON 或從 JSON 匯入；示範資料。') },
     { id: 'tls', icon: 'globe', label: _t('HTTPS 憑證'), desc: _t('目前的憑證、更換憑證、連線埠與伺服器名稱。') },
@@ -269,6 +270,7 @@
 
     ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
        org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
+       reports: renderReports,
        status: renderStatus, auth: () => renderSystem('auth'), tls: () => renderSystem('tls'), delivery: () => renderSystem('delivery'),
        audit: renderAudit, sysinfo: renderSysinfo, versions: renderVersions, ai: renderAI })[panel.id]();
   }
@@ -1483,6 +1485,52 @@
   // ======================================================================
   // Accounts & roles (server edition)
   // ======================================================================
+  /** 報表範本: the daily report template (upload / download / remove). */
+  async function renderReports() {
+    const body = $('stage-body');
+    const box = el('section', { class: 'panel rpt-panel' });
+    body.append(box);
+    const paint = async () => {
+      let info;
+      try { info = await api('/api/reports/template'); } catch (e) { box.replaceChildren(el('p', { class: 'hint', text: e.message })); return; }
+      const file = el('input', { type: 'file', accept: '.xlsx', hidden: true });
+      const up = el('button', { class: 'btn btn-primary', type: 'button', html: svg('upload') + (info.exists ? _t('更換範本') : _t('上傳範本')) });
+      up.addEventListener('click', () => file.click());
+      file.addEventListener('change', async () => {
+        const f = file.files[0];
+        if (!f) return;
+        const fd = new FormData(); fd.append('file', f);
+        try {
+          const res = await fetch('/api/reports/template', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG }, body: fd });
+          const d = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(d.detail || `HTTP ${res.status}`);
+          toast(_t('已上傳日報範本'));
+        } catch (e) { toast(e.message, true); }
+        paint();
+      });
+      const dl = info.exists ? el('a', { class: 'btn', href: '/api/reports/template/file', html: svg('download') + _t('下載目前的範本') }) : null;
+      const del = info.exists ? el('button', { class: 'btn btn-danger', type: 'button', html: svg('trash') + _t('移除範本') }) : null;
+      del?.addEventListener('click', async () => {
+        if (!(await confirmDialog(_t('移除日報範本？'), _t('移除後「日報」按鈕會無法產出，直到重新上傳。'), _t('移除')))) return;
+        try { await api('/api/reports/template', { method: 'DELETE' }); toast(_t('已移除')); } catch (e) { toast(e.message, true); }
+        paint();
+      });
+      box.replaceChildren(
+        el('h3', { class: 'rpt-h', html: svg('file') + _t('日報 Daily Progress Report') }),
+        info.exists
+          ? el('p', {}, el('span', { class: 'badge', text: _t('已上傳') }), ' ', el('span', { class: 'hint', text: _t('{0} · {1} KB', info.updated, Math.round(info.size / 1024)) }),
+            ...(info.problems?.length ? [el('p', { class: 'kb-readonly', text: info.problems.join('；') })] : []))
+          : el('p', { class: 'hint', text: _t('還沒有上傳。請上傳公司的日報 Excel（含 Daily Progress Report、Onsite Picture、HSEQ 等分頁）。') }),
+        el('ul', { class: 'hint rpt-list' }, ...[
+          _t('產出時只改資料格：表頭、風險勾選、五個施工工項（超過 5 列自動加列，含 Complete 勾選框）、現場進度、備註、現場照片（超過 3 張自動加）、HSEQ 統計與人員；其餘格式、勾選框、註解、列印設定都保持原樣。'),
+          _t('範本裡原本的範例內容（文字與照片）在產出時會被換掉。'),
+          _t('連線的單機版第一次產出時會自動從伺服器取得範本。'),
+        ].map(t => el('li', { text: t }))),
+        el('div', { class: 'rpt-actions' }, up, dl, del, file));
+    };
+    paint();
+  }
+
   async function renderUsers() {
     const body = $('stage-body');
     let data;

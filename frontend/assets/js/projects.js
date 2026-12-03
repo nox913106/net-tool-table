@@ -392,6 +392,8 @@
       const xls = el('button', { class: 'btn', type: 'button', html: svg('download') + _t('Excel 報告') });
       const delBtn = !archived && c.can_delete ? el('button', { class: 'btn btn-ghost pj-del', type: 'button', title: _t('刪除這個專案（含所有子任務）'), html: svg('trash') + _t('刪除專案') }) : null;
       delBtn?.addEventListener('click', () => TTBoard.deleteCard(c));
+      const dailyBtn = window.TTDaily ? el('button', { class: 'btn', type: 'button', title: _t('用公司日報範本產出 Excel（整個專案或選一張卡片）'), html: svg('file') + _t('日報') }) : null;
+      dailyBtn?.addEventListener('click', () => TTDaily.open({ scope: 'project', ids: [id], scopes: [['project', _t('整個專案（含歸屬的卡片）'), [id]]] }));
       xls.addEventListener('click', () => TTBoard.exportReport([id, ...attached().map(t => t.id)]));
       const aiBtn = window.TTAI?.on && !archived ? el('button', { class: 'btn', type: 'button', html: svg('sparkles') + _t('AI 助理') }) : null;
       aiBtn?.addEventListener('click', () => { location.hash = `#/ai/project/${id}`; });
@@ -420,7 +422,7 @@
           el('div', { class: 'pj-stat' + ((p?.slip || 0) > 0 ? ' bad' : '') }, el('b', { text: p?.slip == null ? '—' : _t("{0}{1} 天", p.slip > 0 ? '+' : '', p.slip) }), el('span', { text: _t('相對基準線') })),
           el('div', { class: 'pj-stat' }, el('b', { text: p?.next ? md(p.next.due) : '—' }), el('span', { text: p?.next ? `◆ ${p.next.title}` : _t('下個里程碑') })),
           el('div', { class: 'pj-stat' + (p?.problem_items ? ' bad' : '') }, el('b', { text: p?.problem_items ?? 0 }), el('span', { text: _t('有問題的項目') }))),
-        el('div', { class: 'pj-actions' }, bell, aipmBtn, aiBtn, nav, edit, xls, delBtn));
+        el('div', { class: 'pj-actions' }, bell, aipmBtn, aiBtn, nav, edit, xls, dailyBtn, delBtn));
       // what needs me elsewhere — no need to leave this page to find out
       if (archived) { strip.hidden = true; return; }
       const mine = await myItems();

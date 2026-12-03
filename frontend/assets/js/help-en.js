@@ -481,6 +481,14 @@ window.TT_HELP_EN = [
         <li><b>MS Project (XML)</b>: opens directly in Microsoft Project or ProjectLibre, keeping levels, predecessors and gaps, milestones, baseline and assignees.</li>
       </ul>` },
       { h: 'Export by person', b: 'Tick people or a whole department, optionally limit by status and ops / projects, and export every card they take part in; by default only their own subtasks are listed (cards they own or co-own are listed in full).' },
+      { h: 'Daily report (company Excel template)', b: `<ul>
+        <li>A system administrator first uploads the company daily report Excel (Daily Progress Report, Onsite Picture, HSEQ…) under Admin → <b>Report templates</b>. It is kept on the server only; a linked standalone copy fetches it the first time.</li>
+        <li>Press “<b>Daily report</b>”: at the bottom of the card editor (this card or the whole project), at the top of a project page (the whole project), or in the board's selection mode (the selected cards). Choose the <b>scope</b> and <b>period</b> (or any date), then “Fill in again”.</li>
+        <li>Filled in from the system: the header (project name, author, date, first time, project manager), the five construction sections, progress (start, end, delayed date, completion), note (the card description), onsite pictures (screenshots on the card and its comments; untick, caption and reorder them), HSEQ people and hours (from work logs) and the IT/SCADA team.</li>
+        <li><b>The five sections</b>: make five subtasks “事前準備”, “現場準備”, “工作”, “問題” and “客戶” as headings on the card and put the work under them; anything not under a heading counts as Work, and blocked cards are listed under Issue. Name = subtask title, Date = start or due date, Author = assignee, Complete = done.</li>
+        <li>What the system does not know (employer, project no., location, EHS manager, risk ticks, job titles, other HSEQ figures) is typed in the window; employer, project no., location, EHS manager, risk ticks and job titles are remembered for the project. Anything left blank can be filled in later in Excel.</li>
+        <li>“Produce Excel” writes exactly the template, only its data cells: more than 5 section rows, 3 pictures or 3 team members add rows (section rows with their Complete check box); formatting, check boxes, comments and print settings stay as they are.</li>
+      </ul>` },
       { h: 'Import report', b: `<ul>
         <li>“<b>Import Excel</b>” at the top of the board or Projects (or “Import report…” in selection mode) takes an exported Excel file: change status, dates, assignees, estimates, milestones (◆ / yes to set, no to clear) and predecessors in Excel, or insert rows (empty system ID = new, its parent found from its number — the parent of A2-3 is A2; files with old 1.2.3 numbers import too).</li>
         <li>A preview shows each row as new, updated, unchanged or error, with the changes; click “Apply” to confirm.</li>

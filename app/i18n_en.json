@@ -638,5 +638,14 @@
  "Microsoft Entra：{0}": "Microsoft Entra: {0}",
  "沒有設定 AD 服務帳號：請輸入你的 AD 帳號與密碼，用你的權限讀取一次": "No AD service account: enter your AD account and password to read AD once with your rights",
  "AD 帳號或密碼錯誤": "Wrong AD account or password",
- "尚未設定 AD 連線": "AD is not set up"
+ "尚未設定 AD 連線": "AD is not set up",
+ "還沒有日報範本：請系統管理員在後台「報表範本」上傳": "No daily report template yet: ask a system administrator to upload one under Admin → Report templates",
+ "範本太大（上限 20 MB）": "The template is too large (20 MB at most)",
+ "這個檔案不是日報範本：{0}": "This file is not a daily report template: {0}",
+ "請選擇卡片或專案": "Choose cards or a project",
+ "找不到卡片（或你沒有權限看到）": "Card not found (or you may not see it)",
+ "伺服器還沒有日報範本": "The server has no daily report template yet",
+ "無法從伺服器取得日報範本：{0}": "Could not get the daily report template from the server: {0}",
+ "範本不是 Excel 檔（.xlsx）": "The template is not an Excel file (.xlsx)",
+ "範本裡找不到「{0}」工作表": "The template has no “{0}” sheet"
 }

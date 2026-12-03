@@ -182,11 +182,13 @@ const TTBoard = window.TTBoard = (() => {
       });
       imp.addEventListener('click', () => importXlsx());
       const delSel = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: _t('刪除選取的卡片（有刪除權限的）'), html: svg('trash') + _t('刪除') });
+      const dailySel = window.TTDaily ? el('button', { class: 'btn btn-sm', type: 'button', title: _t('用公司日報範本，把選取的卡片產出一份日報（Excel）'), html: svg('file') + _t('日報') }) : null;
+      dailySel?.addEventListener('click', () => { if (!selection.size) { toast(_t('先勾選卡片'), true); return; } TTDaily.open({ scope: 'cards', ids: [...selection] }); });
       delSel.addEventListener('click', () => deleteSelected());
       done.addEventListener('click', () => setSelecting(false));
       selBar = el('div', { class: 'kb-selbar', role: 'toolbar', 'aria-label': _t('已選取的卡片') },
         el('span', { class: 'kb-selbar-text' }, count, el('span', { class: 'hint', text: _t('點卡片或欄位標題的方框勾選') })),
-        all, none, el('span', { class: 'spacer' }), delSel, imp, byPeople, xls, done);
+        all, none, el('span', { class: 'spacer' }), delSel, imp, byPeople, dailySel, xls, done);
       selBar.count = count;
       document.body.append(selBar);
     }
@@ -2207,6 +2209,13 @@ const TTBoard = window.TTBoard = (() => {
     const xlsBtn = task ? el('button', { class: 'btn btn-ghost', type: 'button', title: _t('把這張卡片（含子任務、留言、工時）匯出成 Excel'), html: svg('download') + 'Excel' }) : null;
     const navBtn = task ? el('button', { class: 'btn btn-ghost', type: 'button', title: _t('任務視窗：子任務由左至右逐層展開'), html: svg('layout') + _t('任務視窗') }) : null;
     navBtn?.addEventListener('click', () => { close(); openNavigator(task); });
+    // 日報: the company's Excel template filled from this card (or its whole project)
+    const dailyBtn = task && window.TTDaily ? el('button', { class: 'btn btn-ghost', type: 'button', title: _t('用公司日報範本產出 Excel（這張卡片或整個專案）'), html: svg('file') + _t('日報') }) : null;
+    dailyBtn?.addEventListener('click', () => {
+      const pid = isProject(task) ? task.id : task.project_id;
+      TTDaily.open({ scope: isProject(task) ? 'project' : 'card', ids: [task.id],
+        scopes: [...(isProject(task) ? [] : [['card', _t('這張卡片')]]), ...(pid ? [['project', _t('整個專案（含歸屬的卡片）'), [pid]]] : [])] });
+    });
     xlsBtn?.addEventListener('click', () => exportReport([task.id]));
     const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
     const meta = task ? el('p', { class: 'hint', text: (task.owner ? _t("{0} 建立於 ", TT.nameOf(task.owner)) : _t('建立於 ')) + (task.created_at?.slice(0, 16) || '')
@@ -2808,7 +2817,7 @@ const TTBoard = window.TTBoard = (() => {
           repeatHint,
           meta,
           comments),
-        el('div', { class: 'modal-foot' }, del, xlsBtn, navBtn, task ? aiSuggestBtn({ card_id: task.id, title: task.title }, readOnly ? null : desc) : null, task && !task.history ? aipmBtn(task.id) : null, el('span', { class: 'spacer' }), cancel, ok)));
+        el('div', { class: 'modal-foot' }, del, xlsBtn, dailyBtn, navBtn, task ? aiSuggestBtn({ card_id: task.id, title: task.title }, readOnly ? null : desc) : null, task && !task.history ? aipmBtn(task.id) : null, el('span', { class: 'spacer' }), cancel, ok)));
 
     const close = () => { stopTicker(); wrap.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('modal-open'); };
     const onKey = e => {

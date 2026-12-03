@@ -91,6 +91,11 @@ def _current_files() -> Dict[str, Path]:
         for f in sorted(images.IMAGE_DIR.iterdir()):
             if f.is_file() and not f.is_symlink() and not f.name.endswith(".part"):
                 out["attachments/" + f.name] = f
+    tpl = DB_DIR / "templates"                           # 報表範本 (routes/reports.py)
+    if tpl.is_dir():
+        for f in sorted(tpl.iterdir()):
+            if f.is_file() and not f.is_symlink() and f.suffix == ".xlsx":
+                out["templates/" + f.name] = f
     return out
 
 
@@ -298,8 +303,8 @@ def _check_members(tar: tarfile.TarFile):
         n = m.name
         if n.startswith("/") or ".." in Path(n).parts or m.issym() or m.islnk() or m.isdev():
             raise ValueError(f"備份檔內容不安全：{n}")
-        if not (n in ("tool-table.db", "meta.json", "manifest.json", ".secret.key", "icons", "attachments")
-                or n.startswith("icons/") or n.startswith("attachments/")):
+        if not (n in ("tool-table.db", "meta.json", "manifest.json", ".secret.key", "icons", "attachments", "templates")
+                or n.startswith("icons/") or n.startswith("attachments/") or n.startswith("templates/")):
             raise ValueError(f"不是 IPMS 的備份檔（多出 {n}）")
         names.add(n)
     if "tool-table.db" not in names:
@@ -407,10 +412,11 @@ def restore(path: Path) -> dict:
         os.replace(staged, DB_PATH)                      # connections are opened per request
         for extra in ("-wal", "-shm"):
             Path(str(DB_PATH) + extra).unlink(missing_ok=True)
-        for sub, target, ok_name in (("icons", C.ICON_DIR, lambda n: True), ("attachments", images.IMAGE_DIR, images.path)):
+        for sub, target, ok_name in (("icons", C.ICON_DIR, lambda n: True), ("attachments", images.IMAGE_DIR, images.path),
+                                     ("templates", DB_DIR / "templates", lambda n: n.endswith(".xlsx") and "/" not in n)):
             src = stage / sub
-            if not src.is_dir() and not m:
-                continue                                 # older backups without attachments: keep the current ones
+            if not src.is_dir() and (not m or sub == "templates"):
+                continue                                 # older backups without attachments / templates: keep the current ones
             target.mkdir(parents=True, exist_ok=True)
             for old in target.iterdir():
                 if old.is_file():
