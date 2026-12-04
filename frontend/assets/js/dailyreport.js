@@ -187,5 +187,20 @@
     load();
   }
 
-  window.TTDaily = { open };
+  // which cards use the template: those carrying one of its tags (on the card, or on the project it belongs to)
+  let config = { available: false, tags: [] };
+  const norm = t => String(t || '').trim().replace(/^[#＃]/, '').trim().toLowerCase();
+  const ready = api('/api/reports/daily/config').then(c => { config = c || config; }).catch(() => {});
+  function applies(task) {
+    if (!task || !config.available) return false;
+    const want = new Set((config.tags || []).map(norm).filter(Boolean));
+    if (!want.size) return true;
+    const has = t => (t?.tags || []).some(x => want.has(norm(x)));
+    if (has(task)) return true;
+    const pj = task.project_id && window.TTBoard ? TTBoard.find(task.project_id) : null;
+    return has(pj);
+  }
+  const tagText = () => (config.tags || []).map(t => '#' + t).join('、');
+
+  window.TTDaily = { open, applies, ready, tagText };
 })();

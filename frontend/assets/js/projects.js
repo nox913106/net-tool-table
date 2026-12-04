@@ -392,7 +392,7 @@
       const xls = el('button', { class: 'btn', type: 'button', html: svg('download') + _t('Excel 報告') });
       const delBtn = !archived && c.can_delete ? el('button', { class: 'btn btn-ghost pj-del', type: 'button', title: _t('刪除這個專案（含所有子任務）'), html: svg('trash') + _t('刪除專案') }) : null;
       delBtn?.addEventListener('click', () => TTBoard.deleteCard(c));
-      const dailyBtn = window.TTDaily ? el('button', { class: 'btn', type: 'button', title: _t('用公司日報範本產出 Excel（整個專案或選一張卡片）'), html: svg('file') + _t('日報') }) : null;
+      const dailyBtn = window.TTDaily && TTDaily.applies(c) ? el('button', { class: 'btn', type: 'button', title: _t('用公司日報範本產出 Excel（整個專案或選一張卡片）'), html: svg('file') + _t('日報') }) : null;
       dailyBtn?.addEventListener('click', () => TTDaily.open({ scope: 'project', ids: [id], scopes: [['project', _t('整個專案（含歸屬的卡片）'), [id]]] }));
       xls.addEventListener('click', () => TTBoard.exportReport([id, ...attached().map(t => t.id)]));
       const aiBtn = window.TTAI?.on && !archived ? el('button', { class: 'btn', type: 'button', html: svg('sparkles') + _t('AI 助理') }) : null;

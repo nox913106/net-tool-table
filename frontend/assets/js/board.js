@@ -183,7 +183,13 @@ const TTBoard = window.TTBoard = (() => {
       imp.addEventListener('click', () => importXlsx());
       const delSel = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: _t('刪除選取的卡片（有刪除權限的）'), html: svg('trash') + _t('刪除') });
       const dailySel = window.TTDaily ? el('button', { class: 'btn btn-sm', type: 'button', title: _t('用公司日報範本，把選取的卡片產出一份日報（Excel）'), html: svg('file') + _t('日報') }) : null;
-      dailySel?.addEventListener('click', () => { if (!selection.size) { toast(_t('先勾選卡片'), true); return; } TTDaily.open({ scope: 'cards', ids: [...selection] }); });
+      dailySel?.addEventListener('click', () => {
+        if (!selection.size) { toast(_t('先勾選卡片'), true); return; }
+        const ok = [...selection].filter(id => TTDaily.applies(find(id)));
+        if (!ok.length) { toast(_t('日報範本只用於標籤 {0} 的卡片或專案；選取的卡片都沒有這個標籤', TTDaily.tagText()), true); return; }
+        if (ok.length < selection.size) toast(_t('只有 {0} 張有標籤 {1}，其他略過', ok.length, TTDaily.tagText()));
+        TTDaily.open({ scope: 'cards', ids: ok });
+      });
       delSel.addEventListener('click', () => deleteSelected());
       done.addEventListener('click', () => setSelecting(false));
       selBar = el('div', { class: 'kb-selbar', role: 'toolbar', 'aria-label': _t('已選取的卡片') },
@@ -2210,7 +2216,7 @@ const TTBoard = window.TTBoard = (() => {
     const navBtn = task ? el('button', { class: 'btn btn-ghost', type: 'button', title: _t('任務視窗：子任務由左至右逐層展開'), html: svg('layout') + _t('任務視窗') }) : null;
     navBtn?.addEventListener('click', () => { close(); openNavigator(task); });
     // 日報: the company's Excel template filled from this card (or its whole project)
-    const dailyBtn = task && window.TTDaily ? el('button', { class: 'btn btn-ghost', type: 'button', title: _t('用公司日報範本產出 Excel（這張卡片或整個專案）'), html: svg('file') + _t('日報') }) : null;
+    const dailyBtn = task && window.TTDaily && TTDaily.applies(task) ? el('button', { class: 'btn btn-ghost', type: 'button', title: _t('用公司日報範本產出 Excel（這張卡片或整個專案）'), html: svg('file') + _t('日報') }) : null;
     dailyBtn?.addEventListener('click', () => {
       const pid = isProject(task) ? task.id : task.project_id;
       TTDaily.open({ scope: isProject(task) ? 'project' : 'card', ids: [task.id],

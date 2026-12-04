@@ -694,3 +694,8 @@ body.org-drag-person .org-loose { box-shadow: inset 0 0 0 2px color-mix(in srgb,
 .rpt-h svg { width: 18px; height: 18px; }
 .rpt-list { margin: 10px 0 14px; padding-left: 18px; line-height: 1.7; }
 .rpt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rpt-tagbox { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.rpt-tagbox h4 { margin: 0 0 4px; }
+.rpt-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.rpt-tags .input { width: 240px; }
+.rpt-tag { padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--accent-soft); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }

@@ -1519,6 +1519,7 @@
         el('h3', { class: 'rpt-h', html: svg('file') + _t('日報 Daily Progress Report') }),
         info.exists
           ? el('p', {}, el('span', { class: 'badge', text: _t('已上傳') }), ' ', el('span', { class: 'hint', text: _t('{0} · {1} KB', info.updated, Math.round(info.size / 1024)) }),
+            ' ', ...(info.tags || []).map(t => el('span', { class: 'badge', text: '#' + t })),
             ...(info.problems?.length ? [el('p', { class: 'kb-readonly', text: info.problems.join('；') })] : []))
           : el('p', { class: 'hint', text: _t('還沒有上傳。請上傳公司的日報 Excel（含 Daily Progress Report、Onsite Picture、HSEQ 等分頁）。') }),
         el('ul', { class: 'hint rpt-list' }, ...[
@@ -1526,7 +1527,32 @@
           _t('範本裡原本的範例內容（文字與照片）在產出時會被換掉。'),
           _t('連線的單機版第一次產出時會自動從伺服器取得範本。'),
         ].map(t => el('li', { text: t }))),
-        el('div', { class: 'rpt-actions' }, up, dl, del, file));
+        el('div', { class: 'rpt-actions' }, up, dl, del, file),
+        info.exists ? tagsBox(info.tags || []) : null);
+    };
+    // which cards use the template: one or more tags (on the card or its project); none = every card
+    const tagsBox = tags => {
+      let list = [...tags];
+      const chips = el('div', { class: 'rpt-tags' });
+      const inp = el('input', { class: 'input input-sm', placeholder: _t('輸入標籤後按 Enter，例如 CFXD'), 'aria-label': _t('套用標籤') });
+      const save = async next => {
+        try { list = (await api('/api/reports/template/tags', { method: 'PUT', body: { tags: next } })).tags; toast(_t('已儲存套用標籤')); }
+        catch (e) { toast(e.message, true); }
+        paintTags();
+      };
+      const paintTags = () => chips.replaceChildren(...list.map(t => {
+        const x = el('button', { type: 'button', class: 'rpt-tag', title: _t('移除'), text: '#' + t + ' ×' });
+        x.addEventListener('click', () => save(list.filter(y => y !== t)));
+        return x;
+      }), inp, list.length ? null : el('span', { class: 'hint', text: _t('沒有設定：所有卡片都會出現「日報」按鈕') }));
+      inp.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' || e.isComposing || !inp.value.trim()) return;
+        e.preventDefault();
+        save([...list, inp.value.trim().replace(/^[#＃]/, '')]);
+      });
+      paintTags();
+      return el('div', { class: 'rpt-tagbox' }, el('h4', { text: _t('套用標籤') }),
+        el('p', { class: 'hint', text: _t('只有帶這些標籤的卡片或專案（專案有標籤，底下的卡片也算）會出現「日報」按鈕，也只有它們能產出。') }), chips);
     };
     paint();
   }

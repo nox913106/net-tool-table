@@ -77,6 +77,7 @@ LABELS = {
     "org_auto_managers": ("上級改回依組織架構", "Managers follow the org chart again"),
     "report_template": ("上傳日報範本", "Daily report template uploaded"),
     "report_template_delete": ("刪除日報範本", "Daily report template deleted"),
+    "report_template_tags": ("日報範本套用標籤", "Daily report template tags"),
     "directory_refresh": ("從 AD 更新帳號資料", "Accounts refreshed from AD"),
 }
 
@@ -96,6 +97,7 @@ ROUTES = {
     ("POST", "/api/org/auto-managers"): "org_auto_managers",
     ("POST", "/api/reports/template"): "report_template",
     ("DELETE", "/api/reports/template"): "report_template_delete",
+    ("PUT", "/api/reports/template/tags"): "report_template_tags",
     ("POST", "/api/users/refresh"): "directory_refresh",
     ("PUT", "/api/system/ldap"): "ldap",
     ("PUT", "/api/system/entra"): "entra",

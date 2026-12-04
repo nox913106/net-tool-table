@@ -2408,5 +2408,12 @@
  "產出中…": "Producing…",
  "已產出日報：{0}": "Daily report produced: {0}",
  "產出失敗：": "Could not produce it: ",
- "用公司日報範本產出 Excel（整個專案或選一張卡片）": "Produce the daily report Excel in the company template (the whole project)"
+ "用公司日報範本產出 Excel（整個專案或選一張卡片）": "Produce the daily report Excel in the company template (the whole project)",
+ "輸入標籤後按 Enter，例如 CFXD": "Type a tag and press Enter, e.g. CFXD",
+ "套用標籤": "Used for tags",
+ "已儲存套用標籤": "Tags saved",
+ "沒有設定：所有卡片都會出現「日報」按鈕": "None set: every card shows the “Daily report” button",
+ "只有帶這些標籤的卡片或專案（專案有標籤，底下的卡片也算）會出現「日報」按鈕，也只有它們能產出。": "Only cards or projects carrying one of these tags (a tagged project counts for its cards too) show the “Daily report” button, and only they can produce it.",
+ "日報範本只用於標籤 {0} 的卡片或專案；選取的卡片都沒有這個標籤": "The daily report template is only for cards or projects tagged {0}; none of the selected cards is",
+ "只有 {0} 張有標籤 {1}，其他略過": "Only {0} carry {1}; the others are skipped"
 }

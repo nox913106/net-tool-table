@@ -29,7 +29,60 @@ from ..database import DB_DIR, get_db
 
 router = APIRouter(tags=["reports"])
 TEMPLATE = DB_DIR / "templates" / "daily_report.xlsx"
+META = DB_DIR / "templates" / "daily_report.json"           # {"tags": ["CFXD"]}: which cards / projects use it
+DEFAULT_TAGS = ["CFXD"]
 MAX_TEMPLATE = 20 * 1024 * 1024
+
+
+def _tags() -> List[str]:
+    try:
+        v = json.loads(META.read_text(encoding="utf-8")).get("tags")
+        return [t for t in v if isinstance(t, str) and t.strip()] if isinstance(v, list) else list(DEFAULT_TAGS)
+    except (OSError, ValueError):
+        return list(DEFAULT_TAGS)
+
+
+def _save_tags(tags: List[str]):
+    META.parent.mkdir(parents=True, exist_ok=True)
+    META.write_text(json.dumps({"tags": tags}, ensure_ascii=False), encoding="utf-8")
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"\s+", " ", (t or "").strip().lstrip("#＃").strip()).casefold()
+
+
+async def _tagged(db, card: dict, wanted: List[str]) -> bool:
+    """The card, or the project it belongs to, carries one of the template's tags (no tags set = every card)."""
+    from .tasks import tags_list
+    want = {_norm(t) for t in wanted if _norm(t)}
+    if not want:
+        return True
+    if want & {_norm(t) for t in tags_list(card.get("tags"))}:
+        return True
+    if card.get("project_id"):
+        cur = await db.execute("SELECT tags FROM tasks WHERE id = ?", (card["project_id"],))
+        r = await cur.fetchone()
+        return bool(r and want & {_norm(t) for t in tags_list(r[0])})
+    return False
+
+
+async def _remote_tags() -> Optional[List[str]]:
+    """A linked standalone copy: the server's tags (kept for when it is offline)."""
+    from .. import syncclient
+    db = await get_db()
+    try:
+        cfg = await syncclient._cfg(db)
+    finally:
+        await db.close()
+    if not syncclient._linked(cfg):
+        return None
+    try:
+        res = await syncclient._call(cfg, "GET", "/api/sync/report-config", timeout=15)
+        tags = [t for t in (res.get("tags") or []) if isinstance(t, str)]
+        _save_tags(tags)
+        return tags
+    except Exception:  # noqa: BLE001
+        return None
 SECTION_WORDS = [("before", r"事前準備|before\s*ready"), ("live", r"現場準備|live\s*ready"), ("issue", r"問題|issue"),
                  ("customer", r"客戶|customer"), ("work", r"^\s*(工作|work)\b")]
 REMEMBER = ("employer", "contractor", "subcontractor", "project_no", "location", "ehs")
@@ -71,7 +124,46 @@ async def template_info(_: dict = Depends(require_admin)):
     data = TEMPLATE.read_bytes()
     st = TEMPLATE.stat()
     return {"exists": True, "size": st.st_size, "updated": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"),
-            "problems": D.check(data)}
+            "problems": D.check(data), "tags": _tags()}
+
+
+class TagsIn(BaseModel):
+    tags: List[str] = []
+
+
+@router.put("/api/reports/template/tags")
+async def template_tags(body: TagsIn, request: Request, _: dict = Depends(require_admin)):
+    tags, seen = [], set()
+    for t in body.tags[:20]:
+        n = re.sub(r"\s+", " ", (t or "").strip().lstrip("#＃").strip())[:24]
+        if n and n.casefold() not in seen:
+            seen.add(n.casefold())
+            tags.append(n)
+    _save_tags(tags)
+    request.state.audit_detail = "套用標籤：" + ("、".join("#" + t for t in tags) or "（全部卡片）")
+    return {"tags": tags}
+
+
+@router.get("/api/reports/daily/config")
+async def daily_config(request: Request):
+    """For the 日報 buttons: is there a template, and which tags use it."""
+    current_user(request)
+    if C.AUTH:
+        return {"available": TEMPLATE.is_file(), "tags": _tags()}
+    tags = await _remote_tags()
+    from .. import syncclient
+    db = await get_db()
+    try:
+        linked = syncclient._linked(await syncclient._cfg(db))
+    finally:
+        await db.close()
+    return {"available": TEMPLATE.is_file() or linked, "tags": tags if tags is not None else _tags()}
+
+
+@router.get("/api/sync/report-config")
+async def config_for_device(request: Request):
+    current_user(request)
+    return {"available": TEMPLATE.is_file(), "tags": _tags()}
 
 
 @router.post("/api/reports/template")
@@ -166,6 +258,10 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
         cards = await _cards(db, user, scope, id_list)
         if not cards:
             raise HTTPException(status_code=404, detail="找不到卡片（或你沒有權限看到）")
+        wanted = _tags()
+        cards = [c for c in cards if await _tagged(db, c, wanted)]
+        if not cards:
+            raise HTTPException(status_code=400, detail=f"這份日報範本只用於標籤 {'、'.join('#' + t for t in wanted)} 的卡片或專案")
         card_ids = [c["id"] for c in cards]
         marks = ",".join("?" * len(card_ids))
         cur = await db.execute("SELECT id, display_name, username FROM users")
@@ -359,13 +455,25 @@ async def daily(body: DailyIn, request: Request):
     db = await get_db()
     try:
         await _ensure_table(db)
+        m = re.fullmatch(r"p(\d+)", body.key or "")   # the project / card the report was filled in for (prefill's key)
+        if not m:
+            raise HTTPException(status_code=400, detail="請先選擇卡片或專案")
+        from .tasks import _get_visible
+        try:
+            root = await _get_visible(db, int(m.group(1)), user)
+        except HTTPException:
+            raise HTTPException(status_code=404, detail="找不到卡片（或你沒有權限看到）")
+        wanted = _tags()
+        if not await _tagged(db, root, wanted):
+            cur = await db.execute("SELECT * FROM tasks WHERE project_id = ?", (root["id"],))
+            if not any([await _tagged(db, dict(r), wanted) for r in await cur.fetchall()]):
+                raise HTTPException(status_code=400, detail=f"這份日報範本只用於標籤 {'、'.join('#' + t for t in wanted)} 的卡片或專案")
         photos = []
         for p in body.photos[:60]:
             cur = await db.execute("SELECT task_id, stored, mime FROM task_images WHERE id = ? AND kind = 'image'", (p.id,))
             r = await cur.fetchone()
             if not r:
                 continue
-            from .tasks import _get_visible
             try:
                 await _get_visible(db, r["task_id"], user)  # only pictures of cards the person may see
             except HTTPException:
