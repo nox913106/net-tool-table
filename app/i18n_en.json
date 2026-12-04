@@ -649,5 +649,6 @@
  "範本不是 Excel 檔（.xlsx）": "The template is not an Excel file (.xlsx)",
  "範本裡找不到「{0}」工作表": "The template has no “{0}” sheet",
  "這份日報範本只用於標籤 {0} 的卡片或專案": "This daily report template is only for cards or projects tagged {0}",
- "請先選擇卡片或專案": "Choose a card or project first"
+ "請先選擇卡片或專案": "Choose a card or project first",
+ "AiPM 每日對齊：未來 {0} 天有 {1} 項工作": "AiPM daily check-in: {1} items in the next {0} days"
 }

@@ -20,7 +20,7 @@ within what the person can already see, and the hard rules of app/aipm.py hold:
 import asyncio
 import json
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 
 from fastapi import HTTPException
@@ -487,6 +487,67 @@ def _save(**kw):
     sysconfig._write(CONF_KEY, {**_conf(), **kw})
 
 
+DAILY_DAYS = 14                                     # 每日對齊 looks this far ahead
+DAILY_MAX = 30                                      # lines in one message; the rest: 「我的工作」
+WEEKDAY = "一二三四五六日"
+
+
+def daily_text(items: list, d0: date) -> tuple:
+    """The morning message: what is late or stuck, then today, what is under way, the next 7 days and the 7 after,
+    each grouped by project / card so the name is not repeated on every line. Only work dated in the next DAILY_DAYS
+    days (start or due), work under way now, and anything late or stuck. Returns (text, items, need attention)."""
+    end = d0 + timedelta(days=DAILY_DAYS)
+    groups = {"attn": [], "today": [], "doing": [], "week": [], "next": []}
+    for x in items:
+        due, start = A._d(x.get("due_at")), A._d(x.get("start_at"))
+        if x.get("blocked_reason"):
+            groups["attn"].append((due or d0, x, f"⛔ 卡住：{x['blocked_reason']}"))
+            continue
+        if due and due < d0:
+            groups["attn"].append((due, x, f"⚠ 逾期 {(d0 - due).days} 天"))
+            continue
+        when = due if due and due <= end else (start if start and d0 <= start <= end else None)
+        if not when:
+            if x.get("status") == "ongoing" and (not start or start <= d0):    # under way now, due later
+                groups["doing"].append((due or end, x, f"進行中，{due.month}/{due.day} 到期" if due else "進行中"))
+            continue                                     # later than two weeks, or no date
+        what = "到期" if when == due else "開始"
+        if when == d0:
+            groups["today"].append((when, x, f"今天{what}"))
+        elif (when - d0).days <= 7:
+            groups["week"].append((when, x, f"{when.month}/{when.day}（{WEEKDAY[when.weekday()]}）{what}"))
+        else:
+            groups["next"].append((when, x, f"{when.month}/{when.day}（{WEEKDAY[when.weekday()]}）{what}"))
+    total = sum(len(v) for v in groups.values())
+    urgent = len(groups["attn"]) + len(groups["today"])
+    if not total:
+        return "", 0, 0
+    titles = {"attn": "⚠ 要先處理", "today": "📌 今天", "doing": "🔄 進行中", "week": "🗓 7 天內", "next": f"🗓 8–{DAILY_DAYS} 天"}
+    out = [f"早安！未來 **{DAILY_DAYS} 天**你有 **{total}** 項工作" + (f"，**{urgent}** 項今天就要注意" if urgent else "") + "。"]
+    shown = 0
+    for key in ("attn", "today", "doing", "week", "next"):
+        rows = sorted(groups[key], key=lambda r: (r[0], r[1].get("where") or "", r[1]["title"]))
+        if not rows:
+            continue
+        out.append(f"\n### {titles[key]}（{len(rows)}）")
+        last_where = None
+        for when, x, label in rows:
+            if shown >= DAILY_MAX:
+                break
+            where = x.get("where") or "一般工作"
+            if where != last_where:
+                out.append(f"\n**{where}**")
+                last_where = where
+            st = A.ZH.get(x["status"], x["status"])
+            mark = "◆ " if x.get("milestone") else ""
+            out.append(f"- {label} · {mark}{x['title']}" + ("" if key == "doing" else f"（{st}）"))
+            shown += 1
+    if shown < total:
+        out.append(f"\n…另外 {total - shown} 項，到「我的工作」看全部。")
+    out.append("\n回覆我就好：**昨天做到哪？今天要做什麼？有沒有卡住或需要誰幫忙？**（可以貼截圖，我會記到對應的項目）")
+    return "\n".join(out), total, urgent
+
+
 async def daily(force: bool = False) -> int:
     """Once a day at the 巡檢 time: a personal check-in for everyone with open items of their own. Only to that
     person, only about their own items. No AI call."""
@@ -503,42 +564,29 @@ async def daily(force: bool = False) -> int:
     try:
         users = await _rows(db, "SELECT id, display_name, username FROM users WHERE active = 1 AND role != 'guest'")
         for u in users:
-            subs = await _rows(db, f"""SELECT c.id, c.task_id, c.title, c.status, c.due_at, c.started_at, t.title AS card_title, t.blocked_reason
+            subs = await _rows(db, f"""SELECT c.id, c.task_id, c.title, c.status, c.start_at, c.due_at, c.started_at, c.milestone, t.title AS card_title,
+                                       t.blocked_reason, (SELECT p.title FROM tasks p WHERE p.id = t.project_id) AS project_title
                                        FROM task_comments c JOIN tasks t ON t.id = c.task_id
                                        WHERE c.is_task = 1 AND c.assignee_id = ? AND c.status NOT IN ('complete', 'canceled')
                                        AND t.status NOT IN ('complete', 'canceled') AND NOT {hist_sql()}
                                        AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_parent_id = c.id AND k.is_task = 1)
-                                       ORDER BY COALESCE(c.due_at, '9999'), c.id LIMIT 40""", (u["id"],))
-            cards = await _rows(db, f"""SELECT t.id, t.title, t.status, t.due_at, t.blocked_reason FROM tasks t
+                                       ORDER BY COALESCE(c.due_at, '9999'), c.id LIMIT 200""", (u["id"],))
+            cards = await _rows(db, f"""SELECT t.id, t.title, t.status, t.start_at, t.due_at, t.milestone, t.blocked_reason,
+                                        (SELECT p.title FROM tasks p WHERE p.id = t.project_id) AS project_title FROM tasks t
                                         WHERE t.status NOT IN ('complete', 'canceled') AND t.kind != 'project' AND NOT {hist_sql()}
                                         AND t.id IN (SELECT task_id FROM task_members WHERE user_id = ? AND role = 'assignee')
                                         AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_id = t.id AND k.is_task = 1)
-                                        ORDER BY COALESCE(t.due_at, '9999'), t.id LIMIT 40""", (u["id"],))
+                                        ORDER BY COALESCE(t.due_at, '9999'), t.id LIMIT 200""", (u["id"],))
             if not subs and not cards:
                 continue
-            d0 = date.today()
-            lines, urgent = [], 0
-            for x in [*({**c, "where": ""} for c in cards), *({**c, "where": c["card_title"]} for c in subs)]:
-                due = A._d(x.get("due_at"))
-                flag = ""
-                if x.get("blocked_reason"):
-                    flag = f"⛔ 卡住：{x['blocked_reason']}"
-                elif due and due < d0:
-                    flag = f"⚠ 逾期 {(d0 - due).days} 天"
-                elif due and due == d0:
-                    flag = "今天到期"
-                elif due and (due - d0).days <= 3:
-                    flag = f"{(due - d0).days} 天後到期"
-                urgent += bool(flag)
-                lines.append(f"- {x['title']}{'（' + x['where'] + '）' if x['where'] else ''}｜{A.ZH.get(x['status'], x['status'])}"
-                             + (f"｜{flag}" if flag else ""))
-            total = len(lines)
-            text = (f"早安！今天的對齊：你手上有 **{total}** 項進行中的工作" + (f"，其中 {urgent} 項要特別注意" if urgent else "") + "。\n\n"
-                    + "\n".join(lines[:15]) + (f"\n- …另外 {total - 15} 項" if total > 15 else "")
-                    + "\n\n回覆我就好：**昨天做到哪？今天要做什麼？有沒有卡住或需要誰幫忙？**（可以貼截圖，我會記到對應的項目）")
+            items = [*({**c, "where": c.get("project_title") or ""} for c in cards),
+                     *({**c, "where": " › ".join(x for x in (c.get("project_title"), c["card_title"]) if x)} for c in subs)]
+            text, total, urgent = daily_text(items, date.today())
+            if not total:
+                continue                                 # nothing in the next 14 days, nothing late or stuck: no message
             await db.execute("INSERT INTO aipm_personal (user_id, role, kind, text, payload) VALUES (?, 'aipm', 'daily', ?, ?)",
                              (u["id"], text, json.dumps({"items": total, "urgent": urgent})))
-            await notify(db, {u["id"]}, None, aipm.SYSTEM, "aipm_my", f"AiPM 每日對齊：你有 {total} 項進行中的工作" + (f"，{urgent} 項要注意" if urgent else ""))
+            await notify(db, {u["id"]}, None, aipm.SYSTEM, "aipm_my", f"AiPM 每日對齊：未來 {DAILY_DAYS} 天有 {total} 項工作" + (f"，{urgent} 項要注意" if urgent else ""))
             n += 1
         await db.commit()
     finally:

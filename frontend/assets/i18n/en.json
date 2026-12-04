@@ -1964,7 +1964,6 @@
  "核准採用": "Approve",
  "影響較大": "Larger impact",
  "影響較小": "Smaller impact",
- "每日對齊：巡檢時間私訊每個手上有進行中工作的人（只列他自己的項目）": "Daily check-in: at the patrol time, message each person who has work in progress (listing only their own items)",
  "我的 AiPM": "My AiPM",
  "你的工作秘書兼專案經理：跟它說發生了什麼、貼截圖、貼會議筆記，它幫你記到對的項目、追蹤、提醒，也記得之前說過與決定過的事。": "Your work secretary and project manager: tell it what happened, paste screenshots or meeting notes — it records them on the right items, follows up, reminds you, and remembers what was said and decided before.",
  "AiPM 尚未啟用": "AiPM is not enabled",
@@ -2415,5 +2414,6 @@
  "沒有設定：所有卡片都會出現「日報」按鈕": "None set: every card shows the “Daily report” button",
  "只有帶這些標籤的卡片或專案（專案有標籤，底下的卡片也算）會出現「日報」按鈕，也只有它們能產出。": "Only cards or projects carrying one of these tags (a tagged project counts for its cards too) show the “Daily report” button, and only they can produce it.",
  "日報範本只用於標籤 {0} 的卡片或專案；選取的卡片都沒有這個標籤": "The daily report template is only for cards or projects tagged {0}; none of the selected cards is",
- "只有 {0} 張有標籤 {1}，其他略過": "Only {0} carry {1}; the others are skipped"
+ "只有 {0} 張有標籤 {1}，其他略過": "Only {0} carry {1}; the others are skipped",
+ "每日對齊：巡檢時間私訊每個人未來 14 天的工作（只列他自己的項目，含逾期與卡住）": "Daily check-in: at the patrol time, message everyone their work for the next 14 days (only their own items, overdue and blocked included)"
 }
