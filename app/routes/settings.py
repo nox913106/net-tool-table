@@ -450,7 +450,11 @@ async def import_all(payload: ImportPayload, request: Request):
                     remapped.append(sec)
                 incoming["home_sections"] = remapped
             await write_settings(db, incoming)
-        tasks = await import_tasks(db, data.get("tasks"), markdown=data.get("text") == "markdown")
+        # 26.4.1+ files say their descriptions are Markdown; a 26.4.0 file may hold either (decided per card,
+        # as when updating); older files hold plain text
+        from ..database import RICH_SINCE
+        md = True if data.get("text") == "markdown" else (None if str(data.get("exported_at") or "") >= RICH_SINCE else False)
+        tasks = await import_tasks(db, data.get("tasks"), markdown=md)
         for i, link in enumerate(data.get("quick_links", [])):
             if not link.get("name") or not link.get("url") or unsafe_url(link["url"]):
                 continue

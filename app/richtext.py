@@ -3,13 +3,14 @@ Rich text in card descriptions (tasks.description) and subtask / comment bodies 
 
 The board's editor (Tiptap, in the browser) writes Markdown, with GFM line breaks (a single newline is a line
 break). Rows written before it (plain text) are converted once by from_plain (app/database.py, also after a
-restore), and so is plain text that reaches these fields later (plain text boxes, AI replies, imports): it
+restore; a row written after the editor shipped is left alone when editor_like says the editor could have
+written it), and so is plain text that reaches these fields later (plain text boxes, AI replies, imports): it
 then shows exactly as typed, bare URLs / e-mail addresses / @mentions still linking. What the editor writes:
   paragraphs separated by a blank line (a single newline inside one is a line break);
   **bold** *italic* ~~strike~~ `code`, ``` fenced code blocks, "## " / "### " headings, "> " quotes,
   "- " bullet lists, "1. " ordered lists;
   [text](url) links (( ) space < > percent-encoded in the url) — a link whose text is its url is written
-  as the bare url / e-mail address;
+  as the bare url / e-mail address where the reader links it again as a whole (_URL / _MAIL_WHOLE);
   @username mentions (never escaped);
   backslash escapes: \\ \` \* \[ \] \~ , \_ (unless between two ASCII letters / digits), \< (before a
   letter, / ! ?), \& (before something that looks like an entity), and at the start of a line \# \> \+ \- \=
@@ -24,8 +25,10 @@ not http(s), mailto or relative, in the forms CommonMark reads, before anything 
 refuses any other target when it shows a link). Standard library only (no Markdown package:
 the portable build bundles its dependencies).
 """
+import bisect
 import html
 import re
+from functools import lru_cache
 from typing import List, Optional, Tuple
 
 # @username — not after an ASCII letter / digit / _ / "." (an e-mail address) or another @; CJK right before it is
@@ -46,16 +49,20 @@ _AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>]*"
                        r"|[A-Za-z0-9.!#$%&'*+/=?^_`{|}~\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?"
                        r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*)>")
 _BRACKET = re.compile(r"[\[\]]")
+_TICKS = re.compile("`+")
 _DEEP = 8                                                        # links inside a link's text are read this deep at most
 _GAP = re.compile(r"[^\S\n]*(?:\n(?:[^\S\n]|>)*)?")             # before / after a link target (one line break; any Unicode space)
 _DEST_RUN = re.compile("[^\\s()\ue001\ue002]*")                  # a link target up to the next ( ) or space
 _ANGLE = re.compile(r"[^<>\n]*")                                 # a <link target>
 # bare URLs (GFM): stop at spaces, < > " \\, CJK and full-width characters, code spans, autolinks and links (the board's
 # reader stops at the same characters)
-_NOT_URL = "\\s<>\"\\\\\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\ue001-\ue003"
-_URL = re.compile(rf"(?<![A-Za-z0-9])(?:[Hh][Tt][Tt][Pp][Ss]?://|[Ww][Ww][Ww]\.)[^{_NOT_URL}]+")
+_NOT_URL = "\\s<>\"\\\\\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef\ue000-\ue003"
+# (marked: also right after a letter, "http" in any case, "www." in lower case; the host starts with a letter,
+# digit or "-" — "https://*.office.com" is not a link)
+_URL = re.compile(rf"(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)[A-Za-z0-9\-][^{_NOT_URL}]*")
 # (the local part ends in a letter, digit, . or _: "窗口-@john.doe" is a mention after "-", not an address)
-_MAIL = re.compile(r"(?<![A-Za-z0-9._%+\-\ue000])[A-Za-z0-9._%+\-\ue000]*[A-Za-z0-9._\ue000]@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+")
+_MAIL = re.compile(r"(?<![A-Za-z0-9._%+\-\ue000])[A-Za-z0-9._%+\-\ue000]*[A-Za-z0-9._\ue000]@[A-Za-z0-9_\-]+"
+                   r"(?:\.[A-Za-z0-9_\-]*[A-Za-z0-9])+(?![_\-])")            # the domain as the board reads it
 # an address without http(s)://: the editor writes a link to https://medium.com/@alice shown as "medium.com/@alice" bare
 _HOSTPATH = re.compile(rf"(?<![A-Za-z0-9@.\-])(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{{2,}}/[^{_NOT_URL}]*")
 _ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
@@ -68,11 +75,11 @@ _BULLET = re.compile(r"^([ \t]*)[-*+][ \t]+")
 _ORDERED = re.compile(r"^[ \t]*\d{1,9}[.)][ \t]+")
 _REFDEF = re.compile(r"^( {0,3})\[((?:[^\]\\\n]|\\.)+)\]:[ \t]*\n?[ \t]*(?:<([^>\n]*)>|(\S+))", re.M)
 
-# ** __ ~~ delimiters (each pass repeats until nothing is left to strip). A single * or _ stays: in plain text
-# written before the editor it is far more often "2*3*4" or "a*b*c" than italics.
-_EMPH = [re.compile(r"(\*\*)(?=[^\s*])(.+?)(?<=[^\s*])(\*\*)", re.S),
-         re.compile(r"(?<!\w)(__)(?=[^\s_])(.+?)(?<=[^\s_])(__)(?!\w)", re.S),
-         re.compile(r"(~~)(?=[^\s~])(.+?)(?<=[^\s~])(~~)", re.S)]
+# ** __ ~~ delimiters: an opener before a non-space, a closer after one ("__" not inside a word), each opener
+# taking the nearest closer; repeated for nested pairs (at most _EMPH_PASSES deep — deeper ones stay as text).
+# A single * or _ stays: in plain text it is far more often "2*3*4" or "a*b*c" than italics.
+_EMPH = (("**", False), ("__", True), ("~~", False))
+_EMPH_PASSES = 8
 
 _HTML_MARK = re.compile(r"</?(?:strong|em)>")                     # the editor writes these where bold and italic overlap
 IMAGE = "[圖片]"
@@ -132,28 +139,30 @@ def _scan(s: str):
     """(mask, spans) of one paragraph: mask is s with escaped pairs, code spans and autolinks masked (same
     length); spans = {start: (end, 'code' | 'auto', the code's text | the autolink's target)}."""
     mask = list(_MARKS.sub("\ufffd", s))
-    spans = {}
+    spans, ticks = {}, None
+    urls, u = _urls(s), 0                             # a bare URL that starts first: nothing starts inside it
     i, n = 0, len(s)
     while i < n:
         ch = s[i]
-        if ch == "\\" and i + 1 < n and s[i + 1] in _PUNCT:
+        while u < len(urls) and urls[u][0] < i:
+            u += 1
+        if u < len(urls) and urls[u][0] == i:
+            i = urls[u][1]
+        elif ch == "\\" and i + 1 < n and s[i + 1] in _PUNCT:
             mask[i] = mask[i + 1] = _E
             i += 2
         elif ch == "`":
             j = i
             while j < n and s[j] == "`":
                 j += 1
-            run, k, close = j - i, j, -1
-            while close < 0:
-                k = s.find("`" * run, k)
-                if k < 0:
-                    break
-                e = k
-                while e < n and s[e] == "`":
-                    e += 1
-                if e - k == run:
-                    close = k
-                k = e
+            run = j - i
+            if ticks is None:                         # {length: starts} of the backtick runs (a closing one is
+                ticks = {}                            # the next run of the same length; escapes do not count there)
+                for m in _TICKS.finditer(s):
+                    ticks.setdefault(m.end() - m.start(), []).append(m.start())
+            starts = ticks.get(run, [])
+            x = bisect.bisect_left(starts, j)
+            close = starts[x] if x < len(starts) else -1
             if close < 0:                             # no closing run: literal backticks
                 i = j
                 continue
@@ -174,6 +183,32 @@ def _scan(s: str):
     return "".join(mask), spans
 
 
+_PAREN_EV = re.compile("[()\"'\\s\ue001\ue002]")
+
+
+@lru_cache(maxsize=32)
+def _paren_index(mask: str):
+    """One paragraph's ( ) for link targets: {'(' offset: (closed, offset of its ')' or of the space / code /
+    autolink that ends the run first)} and the sorted offsets of " ' ) (where a title can end)."""
+    match, stack, ends = {}, [], {'"': [], "'": [], ")": []}
+    for m in _PAREN_EV.finditer(mask):
+        ch, i = m.group(), m.start()
+        if ch in ends:
+            ends[ch].append(i)
+        if ch == "(":
+            stack.append(i)
+        elif ch == ")":
+            if stack:
+                match[stack.pop()] = (True, i)
+        elif ch not in ends:                           # a space, code span or autolink: the run ends
+            for o in stack:
+                match[o] = (False, i)
+            stack.clear()
+    for o in stack:
+        match[o] = (False, len(mask))
+    return match, ends
+
+
 def _dest(s: str, mask: str, spans: dict, i: int, hi: int):
     """The '(target "title")' of a link, s[i] being its '(' → (end, target) or None."""
     j = _GAP.match(mask, i + 1, hi).end()
@@ -185,25 +220,24 @@ def _dest(s: str, mask: str, spans: dict, i: int, hi: int):
             return None
         url, j = s[j + 1:m.end()], m.end() + 1
     else:
-        k, depth = j, 0
+        k = j                                          # balanced ( ) in the target, up to a space
         while True:
             k = _DEST_RUN.match(mask, k, hi).end()
-            if k >= hi:
+            if k >= hi or mask[k] != "(":
                 break
-            if mask[k] == "(":
-                depth += 1
-            elif mask[k] == ")" and depth:
-                depth -= 1
-            else:
+            closed, e = _paren_index(mask)[0][k]
+            if not closed or e >= hi:                  # never closed: the target runs on to the space / end
+                k = min(e, hi) if not closed else hi
                 break
-            k += 1
+            k = e + 1
         url, j = s[j:k], k
     k = _GAP.match(mask, j, hi).end()
     if k > j and k < hi and mask[k] in "\"'(":      # an optional title
-        e = mask.find(")" if mask[k] == "(" else mask[k], k + 1, hi)
-        if e < 0:
+        ends = _paren_index(mask)[1][")" if mask[k] == "(" else mask[k]]
+        x = bisect.bisect_right(ends, k)
+        if x == len(ends) or ends[x] >= hi:
             return None
-        k = _GAP.match(mask, e + 1, hi).end()
+        k = _GAP.match(mask, ends[x] + 1, hi).end()
     if k < hi and mask[k] == ")":
         return k + 1, _unescape(url)
     return None
@@ -214,9 +248,15 @@ def _links(s: str, mask: str, spans: dict, lo: int = 0, hi: Optional[int] = None
     ones: brackets in the text nest ("[a [b]](url)", "[![alt](img)](url)"); what is inside is read with the text."""
     hi = len(s) if hi is None else hi
     out, opens = [], []
+    urls = None
     for m in _BRACKET.finditer(mask, lo, hi):
         k = m.start()
         if mask[k] == "[":
+            if urls is None:                          # "https://a.com/[x](y)": all one URL, as the board reads it
+                urls = _urls(mask, lo, hi)
+            x = bisect.bisect_right(urls, (k, hi + 1)) - 1
+            if x >= 0 and urls[x][0] < k < urls[x][1]:
+                continue
             opens.append(k)
             continue
         if not opens:
@@ -246,26 +286,60 @@ def _all_links(s: str, mask: str, spans: dict, lo: int = 0, hi: Optional[int] = 
             yield from _all_links(s, mask, spans, ln[2], ln[3], depth + 1)
 
 
+_PARENS = re.compile(r"[()]")
+_TRAIL = frozenset("?!.,:;*_'\"~")
+
+
 def _url_end(mask: str, a: int, b: int) -> int:
-    """GFM: trailing punctuation and an unbalanced ')' are not part of a bare URL."""
+    """Where the board's reader (marked's GFM autolink, "backpedal") ends the bare URL mask[a:b]: before a "("
+    that is never closed, before an "&entity;" at the end, and without trailing punctuation (a ")" only when it
+    closes no "(")."""
+    ps = [(m.start(), m.group()) for m in _PARENS.finditer(mask, a, b)]
+    k = len(ps) - 1
+    while k >= 0 and ps[k][1] != ")":
+        k -= 1
+    if k + 1 < len(ps):                                  # a "(" after the last ")"
+        b = ps[k + 1][0]
+        del ps[k + 1:]
     while b > a:
         c = mask[b - 1]
-        if c in ".,:;!?*_~'\"":
+        if c == ";":
+            e = b - 1
+            while e > a and mask[e - 1].isascii() and mask[e - 1].isalnum():
+                e -= 1
+            if e < b - 1 and e > a and mask[e - 1] == "&":
+                b = e - 1
+                continue
+        if c in _TRAIL:
             b -= 1
-        elif c == ")" and mask.count(")", a, b) > mask.count("(", a, b):
+        elif c == ")" and not (len(ps) > 1 and ps[-2][1] == "("):
             b -= 1
+            ps.pop()
         else:
             break
     return b
 
 
+def _urls(text: str, lo: int = 0, hi: Optional[int] = None) -> List[Tuple[int, int]]:
+    """The bare URLs the board links in text[lo:hi] → [(start, end)] (after a URL cut short, the search goes on
+    right after it, as the reader does)."""
+    hi = len(text) if hi is None else hi
+    out, pos = [], lo
+    while True:
+        m = _URL.search(text, pos, hi)
+        if not m:
+            return out
+        b = _url_end(text, m.start(), m.end())
+        out.append((m.start(), b))
+        pos = b
+
+
 def _bare(mask: str, lo: int, hi: int):
     """Bare URLs and e-mail addresses in mask[lo:hi] (links already masked) → [(start, end, kind)]."""
     out, m2 = [], list(mask)
-    for m in _URL.finditer(mask, lo, hi):
-        b = _url_end(mask, m.start(), m.end())
-        out.append((m.start(), b, "url"))
-        m2[m.start():b] = _L * (b - m.start())
+    for a, b in _urls(mask, lo, hi):
+        out.append((a, b, "url"))
+        m2[a:b] = _L * (b - a)
     joined = "".join(m2)
     out += [(m.start(), m.end(), "mail") for m in _MAIL.finditer(joined, lo, hi)]
     return out
@@ -294,15 +368,42 @@ def protected_spans(md: Optional[str]) -> List[Tuple[int, int]]:
 
 
 # ---------------------------------------------------------------- Markdown → plain text
+def _word(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _emph_pairs(txt: str, d: str, word: bool) -> List[Tuple[int, int]]:
+    """[(opener, closer)] of delimiter d in txt, left to right (linear: each opener takes the first closer)."""
+    c, n, opens, closes = d[0], len(txt), [], []
+    p = txt.find(d)
+    while p >= 0:
+        if p + 2 < n and not txt[p + 2].isspace() and txt[p + 2] != c and not (word and p and _word(txt[p - 1])):
+            opens.append(p)
+        if p and not txt[p - 1].isspace() and txt[p - 1] != c and not (word and p + 2 < n and _word(txt[p + 2])):
+            closes.append(p)
+        p = txt.find(d, p + 1)
+    out, pos = [], 0
+    for p in opens:
+        if p < pos:
+            continue
+        k = bisect.bisect_left(closes, p + 3)          # at least one character between
+        if k == len(closes):
+            break                                      # no closer for this one: none for any later one either
+        out.append((p, closes[k]))
+        pos = closes[k] + 2
+    return out
+
+
 def _emphasis(joined: str, lo: int, hi: int) -> set:
     """Offsets of the emphasis / strike-through delimiters in joined[lo:hi]."""
     idx, txt, drop = list(range(lo, hi)), joined[lo:hi], set()
-    for rx in _EMPH:
-        while True:
+    for d, word in _EMPH:
+        for _ in range(_EMPH_PASSES):
+            if d not in txt:
+                break
             hits = set()
-            for m in rx.finditer(txt):
-                hits.update(range(m.start(1), m.end(1)))
-                hits.update(range(m.start(3), m.end(3)))
+            for a, b in _emph_pairs(txt, d, word):
+                hits.update((a, a + 1, b, b + 1))
             if not hits:
                 break
             drop.update(idx[p] for p in hits)
@@ -327,6 +428,13 @@ def _inline(s: str, links: str, mask=None, spans=None, lo: int = 0, hi: Optional
     for a, b, kind in _bare("".join(m2), 0, hi - lo):
         units[a + lo] = (b + lo, kind, None)
         m2[a:b] = _L * (b - a)
+    joined = "".join(m2)
+    hosts = bytearray(len(joined))
+    for m in _HOSTPATH.finditer(joined):
+        hosts[m.start():m.end()] = b"\x01" * (m.end() - m.start())
+    for m in MENTION_RE.finditer(joined):             # an @mention is one piece ("@__init__.py" is no bold)
+        if not hosts[m.start()]:
+            m2[m.start():m.end()] = _L * (m.end() - m.start())
     joined = "".join(m2)
     drop = {p + lo for p in _emphasis(joined, 0, hi - lo)}
     for m in _HTML_MARK.finditer(joined):             # outside code, escapes, links and URLs (masked)
@@ -456,7 +564,7 @@ def escape(text: Optional[str]) -> str:
         return ""
     s = re.sub(r"([\\`*\[\]~])", r"\\\1", str(text))
     s = re.sub(r"(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])", r"\\_", s)
-    s = re.sub(r"<(?=[A-Za-z/!?])", r"\\<", s)
+    s = re.sub(r"<(?=[A-Za-z0-9/!?.#$%&'*+=^_`{|}~\-])", r"\\<", s)
     s = re.sub(r"&(?=#?[A-Za-z0-9]+;)", r"\\&", s)
     s = re.sub(r"^([ \t]*)([#>+\-=|])", r"\1\\\2", s, flags=re.M)        # would start a heading, quote, list …
     return re.sub(r"^([ \t]*\d{1,9})([.)])(?=[ \t]|$)", r"\1\\\2", s, flags=re.M)
@@ -464,6 +572,16 @@ def escape(text: Optional[str]) -> str:
 
 _ESC_ANY = frozenset("\\`*[]~")
 _LINE_MARK = re.compile(r"[ \t]*(?:[#>+\-=|]|\d{1,9}[.)](?=[ \t]|$))")
+_LT_ESC = re.compile(r"[A-Za-z0-9/!?.#$%&'*+=^_`{|}~\-]")   # "<" that could start a tag or an <address> autolink
+_NUM_ITEM = re.compile(r"[ \t]*\d{1,9}[.)](?=[ \t]|$)")
+_AMP_ESC = re.compile(r"#?[A-Za-z0-9]+;")
+_AMP_IN = re.compile(r"&#?[A-Za-z0-9]+;")              # the board shows "&amp;" in a bare URL as "&"
+# an e-mail address as the board's reader (marked, GFM) links it: "@domain", and before it the run of the characters
+# it reads as the name, from where that run starts (after a "_" that opens it: that one is escaped, it could open
+# italics); the editor writes a link as the bare address only for _MAIL_WHOLE
+_MAIL_AT = re.compile(r"@[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]*[A-Za-z0-9])+(?![_\-])")
+_MAIL_NAME = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._+-")
+_MAIL_WHOLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+\-]*@[A-Za-z0-9_\-]+(?:\.[A-Za-z0-9_\-]*[A-Za-z0-9])+")
 
 
 def _indent(line: str) -> int:
@@ -481,17 +599,35 @@ def _indent(line: str) -> int:
 def from_plain(text: Optional[str]) -> str:
     """Plain text (rows written before the editor, plain text boxes, AI replies, imports) → Markdown that the
     board and to_plain show exactly as typed: the same escapes as the editor, and "#", ">", "-", "+", "=", "|",
-    "1." at the start of a line escaped. Bare URLs, e-mail addresses and @mentions are left as they are, so
-    they still link. Lines the board reads as indented code (4+ spaces after a blank line) stay as typed,
-    since nothing is escaped in code."""
+    "1." at the start of a line escaped. Bare URLs, e-mail addresses and @mentions the board links are left as
+    they are, so they still link (an escape would end the link there); anything else in them is escaped like the
+    rest ("https://*.office.com", "nas01/logs/*.log" and "gitlab/x/__init__.py" are not links: their * and _
+    would otherwise read as italics). Lines the board reads as indented code (4+ spaces after a blank line)
+    stay as typed, since nothing is escaped in code."""
     if not text:
         return text or ""
     s = str(text).replace("\r\n", "\n").replace("\r", "\n")
-    keep = bytearray(len(s))                             # inside a URL / address / mention: as typed
-    for rx in (_URL, _MAIL, _HOSTPATH, MENTION_RE):
-        for m in rx.finditer(s):
-            b = _url_end(s, m.start(), m.end()) if rx is _URL else m.end()
-            keep[m.start():b] = b"\x01" * (b - m.start())
+    spans = []                                           # URLs / addresses / mentions the board links
+    for a, b in _urls(s):
+        e = _AMP_IN.search(s, a, b)
+        spans.append((a, e.start() if e else b))
+    for m in _MAIL_AT.finditer(s):
+        a = b = m.start()
+        while a and s[a - 1] in _MAIL_NAME:
+            a -= 1
+        while a < b and s[a] == "_":
+            a += 1
+        if a < b:
+            spans.append((a, m.end()))
+    hosts = bytearray(len(s))                            # "medium.com/@alice": no mention there (the board agrees)
+    for m in _HOSTPATH.finditer(s):
+        hosts[m.start():m.end()] = b"\x01" * (m.end() - m.start())
+    spans += [m.span() for m in MENTION_RE.finditer(s) if not hosts[m.start()]]
+    keep, end = bytearray(len(s)), 0                     # left to right: one that starts inside another is not one
+    for a, b in sorted(spans):                           # ("@bob_https://x": the mention takes "bob_https")
+        if a >= end and b > a:
+            keep[a:b] = b"\x01" * (b - a)
+            end = b
     out, pos, blank, code = [], 0, True, False
     for line in s.split("\n"):
         start, pos = pos, pos + len(line) + 1
@@ -500,6 +636,10 @@ def from_plain(text: Optional[str]) -> str:
             out.append(line)
             continue
         code = _indent(line) >= 4 and (blank or code)    # an indented code block: shown as typed
+        if code and _NUM_ITEM.match(line):               # but the board reads "    1. x" as a list item, and
+            code = False                                 # "    1\. x" as code: the line as text, unindented
+            k = len(line) - len(line.lstrip(" \t"))
+            line, start = line[k:], start + k
         blank = False
         if code:
             out.append(line)
@@ -516,22 +656,100 @@ def from_plain(text: Optional[str]) -> str:
             elif ch == "_" and not (i and line[i - 1].isascii() and line[i - 1].isalnum()
                                     and i + 1 < len(line) and line[i + 1].isascii() and line[i + 1].isalnum()):
                 buf.append("\\")
-            elif ch == "<" and re.match(r"[A-Za-z/!?]", line[i + 1:i + 2]):
+            elif ch == "<" and _LT_ESC.match(line, i + 1):
                 buf.append("\\")
-            elif ch == "&" and re.match(r"#?[A-Za-z0-9]+;", line[i + 1:]):
+            elif ch == "&" and _AMP_ESC.match(line, i + 1):
                 buf.append("\\")
             buf.append(ch)
         out.append("".join(buf))
     return "\n".join(out)
 
 
-# what only Markdown (the editor) writes: an escape, **, ~~, a [link](…), `code`
-_MD_HINT = re.compile(r"\\[!-/:-@\[-`{-~]|\*\*\S|~~\S|\]\(|`[^`\n]+`")
+_ED_ESC = frozenset("\\`*[]~_<&")                       # what the editor (26.4.0 on) escapes anywhere
+_ED_PREFIX = re.compile(r"[ \t]*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]?|#{1,6}(?:[ \t]+|$))*")
+_ED_ENTITY = re.compile(r"&(?:[A-Za-z]+|#[0-9]+);")         # 26.4.0 escaped "&" before these ("&nbsp;" it writes)
+_ED_TAG = re.compile(r"<[A-Za-z/!?]")
+_RUNS = re.compile(r"\*+|~+|_+")
+_ESC_PAIR = re.compile(_E + _E)
 
 
-def looks_markdown(text: Optional[str]) -> bool:
-    """Text written by the editor rather than typed as plain text (for rows of uncertain origin)."""
-    return bool(text) and bool(_MD_HINT.search(text))
+def _flanks(t: str, a: int, b: int) -> bool:
+    """A delimiter run t[a:b] that can open or close (not between two spaces / line ends)."""
+    before = t[a - 1] if a else " "
+    after = t[b] if b < len(t) else " "
+    return not (before.isspace() and after.isspace())
+
+
+def editor_like(md: Optional[str]) -> bool:
+    """False when md holds something the board's editor (26.4.0 on) never writes, so it can only be plain text
+    (for rows of uncertain origin, saved after 26.4.0 came out): outside code, links, URLs and @mentions, a
+    backslash that is not one of the editor's escapes, an unclosed `, a [ or ] that is not a link, a "_" that is
+    not inside a word, a "*" or "~~" that is not an opening / closing mark (or an odd number of them), "<" before a
+    letter, or "&" before an entity ("&nbsp;" aside). Text without any of these may be either; it is taken as
+    the editor's (lists, headings, quotes, code and emphasis it writes are kept)."""
+    if not md:
+        return True
+    for kind, a, b in _blocks(md):
+        if kind == "fence":
+            lines = md[a:b].split("\n")
+            m = _FENCE.match(lines[0])
+            if m and not (len(lines) > 1 and _FENCE.match(lines[-1]) and not _FENCE.match(lines[-1]).group(2).strip()
+                          and _FENCE.match(lines[-1]).group(1)[0] == m.group(1)[0]
+                          and len(_FENCE.match(lines[-1]).group(1)) >= len(m.group(1))):
+                return False                                 # the editor closes every code block it writes
+            continue
+        s = md[a:b]
+        mask, spans = _scan(s)
+        m2 = list(mask)
+        for la, lb, ta, tb, _, _ in _links(s, mask, spans):
+            m2[la:ta] = _L * (ta - la)
+            m2[tb:lb] = _L * (lb - tb)
+        joined = "".join(m2)
+        for x, y, _ in _bare(joined, 0, len(s)):
+            m2[x:y] = _L * (y - x)
+        for m in MENTION_RE.finditer(s):
+            m2[m.start():m.end()] = _L * (m.end() - m.start())
+        for m in _HTML_MARK.finditer(mask):
+            m2[m.start():m.end()] = _L * (m.end() - m.start())
+        pos = 0
+        for line in s.split("\n"):                          # list / quote / heading marks; "1\." "\-" at a line start
+            p0 = pos + (len(line) if _HR.match(line) else _ED_PREFIX.match(line).end())
+            m2[pos:p0] = _L * (p0 - pos)
+            d = p0
+            while d < pos + len(line) and s[d].isdigit():
+                d += 1
+            for e in (p0, d):
+                if e + 1 < len(s) and mask[e] == _E and (s[e + 1] in "#>+-=|" if e == p0 else s[e + 1] in ".)"):
+                    m2[e:e + 2] = _L * 2
+            pos += len(line) + 1
+        t = "".join(m2)
+        for m in _ESC_PAIR.finditer(t):                     # escape pairs still in t (line-start ones are masked)
+            if s[m.start() + 1] not in _ED_ESC:
+                return False                                 # "\." "\-" … where the editor writes none
+        if "\\" in t or "`" in t or "[" in t or "]" in t or _ED_TAG.search(t):
+            return False
+        if any(m.group() != "&nbsp;" for m in _ED_ENTITY.finditer(t)):
+            return False
+        stars = tildes = 0
+        for m in _RUNS.finditer(t):
+            x, y, c = m.start(), m.end(), m.group()[0]
+            if c == "_":
+                if not (x and y < len(t) and t[x - 1].isascii() and t[x - 1].isalnum()
+                        and t[y].isascii() and t[y].isalnum() and y - x == 1):
+                    return False                             # the editor escapes every "_" outside a word
+            elif c == "~":
+                if y - x == 1:
+                    continue                                 # a lone "~" it left as it was
+                if y - x != 2 or not _flanks(t, x, y):
+                    return False
+                tildes += 1
+            else:
+                if not _flanks(t, x, y):
+                    return False
+                stars += y - x
+        if stars % 2 or tildes % 2:
+            return False
+    return True
 
 
 def _safe(url: str) -> bool:
@@ -588,6 +806,12 @@ def _norm(s: Optional[str]) -> str:
     s = (s or "").replace("\r\n", "\n").replace("\r", "\n")
     s = "\n".join(ln.rstrip() for ln in s.split("\n"))
     return re.sub(r"\n{3,}", "\n\n", s).strip()
+
+
+def fits(md: Optional[str], n: int) -> bool:
+    """At most n characters of the text people read (escapes and link addresses do not count)."""
+    md = md or ""
+    return len(md) <= n or (len(md) <= 4 * n and len(to_plain(md, links="name")) <= n)
 
 
 def same(a: Optional[str], b: Optional[str]) -> bool:

@@ -661,9 +661,12 @@ const TT = (() => {
     const T = RT();
     // written as the bare address only when the reader turns it back into the same link: an http(s) URL that is its
     // own text (no CJK in it, no trailing punctuation the reader would leave out), an e-mail address, or "www.…"
+    // a link written as the bare address only where the reader links it again as a whole (app/richtext.py
+    // _URL / _MAIL_WHOLE): not "https://*.office.com", "_adm_@corp.com" — those get [text](address)
     const bare = (text, href) => !!href && !URL_STOP.test(text) && !/[.,:;!?*_~'")]$/.test(text) && (
-      (text === href && /^https?:\/\/[^/]/i.test(href)) || (href === 'mailto:' + text && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text))
-      || (/^www\./i.test(text) && (href === 'http://' + text || href === 'https://' + text)));
+      (text === href && /^https?:\/\/[A-Za-z0-9-]/i.test(href))
+      || (href === 'mailto:' + text && /^[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*[A-Za-z0-9])+$/.test(text))
+      || (/^www\.[A-Za-z0-9-]/.test(text) && (href === 'http://' + text || href === 'https://' + text)));
     // the reader (marked, shared by every editor): only what the editor writes. A single "~" is text (not strike);
     // no tables, task boxes or [label]: definitions (nothing in the editor makes them — older text showed them as
     // typed); a bare URL ends where the server's does.
@@ -726,7 +729,8 @@ const TT = (() => {
         return `[${text}](${href.replace(/[()\s<>]/g, c => encodeURIComponent(c))})`;
       },
     }).configure({ autolink: true, linkOnPaste: true, openOnClick: false, defaultProtocol: 'https',
-      shouldAutoLink: u => /^(https?:\/\/|www\.)/i.test(u) || /^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(u),
+      // what the reader links again as typed (not "https://*.office.com", not "Www.")
+      shouldAutoLink: u => /^(?:[Hh][Tt][Tt][Pp][Ss]?:\/\/|www\.)[A-Za-z0-9-]/.test(u) || /^[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*[A-Za-z0-9])+$/.test(u),
       HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer nofollow', title: _t('Ctrl+點選開啟連結') } });
     const Keys = T.Extension.create({
       name: 'ttKeys',
@@ -743,7 +747,7 @@ const TT = (() => {
       let s = text
         .replace(/[\\`*[\]~]/g, '\\$&')
         .replace(/_/g, (m, i, t) => (/[A-Za-z0-9]/.test(t[i - 1] || '') && /[A-Za-z0-9]/.test(t[i + 1] || '') ? '_' : '\\_'))
-        .replace(/<(?=[A-Za-z/!?])/g, '\\<')
+        .replace(/<(?=[A-Za-z0-9/!?.#$%&'*+=^_`{|}~-]|$)/g, '\\<')        // a tag, or an <address> the reader would link
         .replace(/&(?=#?[A-Za-z0-9]+;)/g, '\\&');
       // at the start of a line (first in its block, or after Shift+Enter) "- x", "# x", "> x", "1. x" … stay text
       const sib = (parent && parent.content) || [], i = sib.indexOf(node);

@@ -267,7 +267,7 @@ def _fit(v, n: int) -> str:
     """At most n characters of the text people read (escapes and link addresses do not count), links checked.
     Only text that is really too long is cut, before the check (a cut can end a code span and free a link)."""
     v = (v or "").strip()
-    if len(v) > n and (len(v) > 4 * n or len(richtext.to_plain(v, links="name")) > n):
+    if not richtext.fits(v, n):
         v = v[:n]
     return richtext.sanitize(v)
 
@@ -3477,15 +3477,17 @@ async def export_tasks(db) -> List[dict]:
     return out
 
 
-async def import_tasks(db, items, markdown: bool = False) -> int:
-    """markdown=False: a file from before 26.4.1, whose descriptions are plain text."""
+async def import_tasks(db, items, markdown: Optional[bool] = False) -> int:
+    """markdown=False: a file from before 26.4.0, whose descriptions are plain text; None: from 26.4.0, either
+    (plain unless the editor could have written it)."""
     n = 0
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
             continue
         try:
-            if not markdown and isinstance(item.get("description"), str):
-                item = {**item, "description": richtext.from_plain(item["description"])}
+            d = item.get("description")
+            if markdown is not True and isinstance(d, str) and not (markdown is None and richtext.editor_like(d)):
+                item = {**item, "description": richtext.from_plain(d)}
             t = TaskIn(**{k: item.get(k) for k in ("title", "description", "status", "priority", "start_at", "due_at", "remind",
                                                    "repeat", "repeat_every", "tags") if item.get(k) is not None})
         except Exception:

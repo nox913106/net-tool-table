@@ -287,13 +287,15 @@ def normalize_plan(plan: Dict, levels: int = 4) -> Dict:
 
 
 def task_text(t: Dict) -> str:
-    """A subtask's description: content, flow, screenshots."""
-    parts = [t["description"]] if t.get("description") else []
+    """A subtask's description as the board's Markdown: content, then the flow as a numbered list and the
+    screenshots as a bullet list (what the AI wrote is plain text: escaped, so it shows as written)."""
+    esc = richtext.from_plain
+    parts = [esc(t["description"])] if t.get("description") else []
     if t.get("flow"):
-        parts.append("執行流程：\n" + "\n".join(f"{i}. {s}" for i, s in enumerate(t["flow"], start=1)))
+        parts.append("執行流程：\n" + "\n".join(f"{i}. {esc(s)}" for i, s in enumerate(t["flow"], start=1)))
     if t.get("screenshots"):
-        parts.append("需要截圖紀錄：\n" + "\n".join(f"- {s}" for s in t["screenshots"]))
-    return "\n\n".join(parts)[:4000]
+        parts.append("需要截圖紀錄：\n" + "\n".join(f"- {esc(s)}" for s in t["screenshots"]))
+    return "\n\n".join(parts)
 
 
 def plan_items(plan: Dict, start: date) -> List[Dict]:

@@ -400,7 +400,7 @@ async def project_create(body: CreateIn, request: Request, user: dict = Depends(
     for o, txt in zip(rows, texts):
         if o["kind"] == "sub" and o.get("id") and txt:
             try:
-                await edit_comment(cid, int(o["id"][1:]), CommentEdit(body=txt), request)
+                await edit_comment(cid, int(o["id"][1:]), CommentEdit(body=txt), request)     # Markdown (task_text)
             except HTTPException:
                 pass
     request.state.audit_target = plan["title"]

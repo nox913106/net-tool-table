@@ -442,7 +442,7 @@ async def apply_action(act: Dict, request) -> Dict:
         limit = 4000 if sub else 5000
         # 賈維斯's note is plain text (as shown when proposed): stored as Markdown that shows it as written
         new = (old.rstrip() + "\n\n" if old.strip() else "") + f"{NOTE_MARK}{datetime.now():%m/%d}\n{richtext.from_plain(act['text'])}"
-        if len(new) > limit:
+        if not richtext.fits(new, limit):                       # the same limit as the board (the text people read)
             raise ValueError("說明已經太長，請整理後再補充")
         if sub:
             await T.edit_comment(card, sub, T.CommentEdit(body=new), request)
