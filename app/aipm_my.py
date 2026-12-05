@@ -25,7 +25,7 @@ from typing import Dict, List, Optional
 
 from fastapi import HTTPException
 
-from . import ai, aipm, sysconfig
+from . import ai, aipm, richtext, sysconfig
 from . import ai_assist as A
 from .database import get_db
 
@@ -183,9 +183,10 @@ async def recall(request, text: str, limit: int = 20) -> List[str]:
                                          WHERE c.is_task = 0 AND c.task_id IN ({','.join('?' * len(ids))})
                                          AND c.created_at >= datetime('now', '-365 days') AND length(c.body) > 4
                                          ORDER BY c.id DESC LIMIT 4000""", ids):
-                hit = len(toks & _tokens(c["body"] + " " + c["title"]))
+                body = richtext.to_plain(c["body"], links="name (url)", keep_lines=False)
+                hit = len(toks & _tokens(body + " " + c["title"]))
                 if hit >= need:
-                    scored.append((hit, f"[C{c['id']}] 卡片「{c['title']}」的留言 {str(c['created_at'])[:10]}：{c['body'][:240]}"))
+                    scored.append((hit, f"[C{c['id']}] 卡片「{c['title']}」的留言 {str(c['created_at'])[:10]}：{body[:240]}"))
         for p in await _rows(db, "SELECT id, text, at FROM aipm_personal WHERE user_id IS ? AND role = 'user' ORDER BY id DESC LIMIT 500",
                              (user.get("id"),)):
             hit = len(toks & _tokens(p["text"]))
@@ -375,7 +376,7 @@ async def record(entries: List[dict], upload_ids: List[int], request) -> List[di
             await db.commit()
         finally:
             await db.close()
-        r = await add_comment(e["card"], CommentIn(body=e["note"][:4000], images=pics, parent_id=e.get("sub")), request)
+        r = await add_comment(e["card"], CommentIn(body=richtext.from_plain(e["note"][:4000]), images=pics, parent_id=e.get("sub")), request)
         done.append({**e, "done": True, "comment_id": r["id"]})
     return done
 
@@ -642,7 +643,7 @@ async def checklist(db, c: dict) -> List[dict]:
         r = await _rows(db, """SELECT t.description AS d, (SELECT COUNT(*) FROM task_images i WHERE i.task_id = t.id AND i.pending = 0) AS files,
                                   0 AS mins FROM tasks t WHERE t.id = ?""", (c["card_id"],))
     x = r[0] if r else {"d": "", "files": 0, "mins": 0}
-    d = x["d"] or ""
+    d = richtext.to_plain(x["d"], links="name (url)")
     return [{"ok": bool(d.strip()), "text": "有說明"},
             {"ok": bool(re.search(r"驗收|完成條件|完成標準|done|acceptance", d, re.I)), "text": "說明裡有完成／驗收條件"},
             {"ok": x["files"] > 0, "text": f"有截圖或檔案紀錄（{x['files']}）"},

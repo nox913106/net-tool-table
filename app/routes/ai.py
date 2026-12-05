@@ -15,7 +15,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, field_validator
 
-from .. import ai
+from .. import ai, richtext
 from ..auth import current_user, require_admin
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -245,7 +245,8 @@ async def _task_prompt(body: TaskSuggestIn, user: dict):
             proj = r["title"] if r else None
     finally:
         await db.close()
-    lines = [f"專案：{proj}" if proj else "", f"卡片：{t['title']}", f"卡片說明：{(t.get('description') or '').strip()[:1500]}" if t.get("description") else ""]
+    desc = richtext.to_plain(t.get("description"), links="name (url)").strip()        # the AI reads plain text
+    lines = [f"專案：{proj}" if proj else "", f"卡片：{t['title']}", f"卡片說明：{desc[:1500]}" if desc else ""]
     if body.comment_id:
         s = subs.get(body.comment_id)
         if not s:
@@ -254,9 +255,10 @@ async def _task_prompt(body: TaskSuggestIn, user: dict):
         while cid in subs and len(chain) < 20:
             chain.insert(0, subs[cid]["title"]); cid = subs[cid]["task_parent_id"]
         sib = [x["title"] for x in subs.values() if x["task_parent_id"] == s["task_parent_id"] and x["id"] != s["id"]][:20]
-        body_txt = (s["body"] or "").strip()
+        body_txt = richtext.to_plain(s["body"], links="name (url)").strip()
         lines += [f"上層：{' › '.join(chain)}" if chain else "", f"這項工作：{s['title']}",
-                  f"目前說明：{body_txt[:1500]}" if body_txt and body_txt != s["title"] else "",
+                  f"目前說明：{body_txt[:1500]}" if body_txt and (s["title"] or "").strip() not in
+                  (body_txt, body_txt.lstrip("• ").strip(), (s["body"] or "").strip()) else "",
                   f"同一層的其他工作：{'、'.join(sib)}" if sib else ""]
         target = s["title"]
     else:
@@ -393,7 +395,8 @@ async def project_create(body: CreateIn, request: Request, user: dict = Depends(
         raise HTTPException(status_code=400, detail="專案卡沒有建立")
     cid = int(card["id"][1:])
     desc = plan["description"] + "\n\n（由 AI 助理生成，請檢查後調整）"
-    await update_task(cid, TaskUpdate(description=desc.strip()[:5000]), request)
+    # the AI writes plain text (shown as such in the preview): stored as Markdown that shows it as written
+    await update_task(cid, TaskUpdate(description=richtext.from_plain(desc.strip()[:5000])), request)
     for o, txt in zip(rows, texts):
         if o["kind"] == "sub" and o.get("id") and txt:
             try:

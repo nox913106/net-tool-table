@@ -45,6 +45,7 @@ from fastapi import HTTPException
 
 from . import ai
 from . import ai_assist as A
+from . import richtext
 from .auth import ANON
 from .database import get_db
 
@@ -213,7 +214,7 @@ def signals(items: List[Dict], today: date) -> List[Dict]:
             add(it, "no_date", "low", "沒有到期日")
         if it["kind"] == "sub" and not it.get("est"):
             add(it, "no_estimate", "low", "沒有預估工時")
-        if not (it.get("desc") or "").strip():
+        if not richtext.to_plain(it.get("desc")).strip():
             add(it, "no_desc", "low", "沒有說明（做法、驗收條件）")
     for it in leaves:
         if it["status"] == "complete" and not it.get("files") and not it.get("is_project"):
@@ -265,8 +266,8 @@ SCHEMA = """請只輸出一個 JSON 物件（不要 Markdown 圍欄、不要其�
 def _item_line(it, today) -> str:
     line = A._line({**it, "notes": []}, today)
     extra = []
-    desc = " ".join((it.get("desc") or "").split())
-    extra.append(f"說明：{desc[:160]}{'…' if len(desc) > 160 else ''}" if desc else "說明：無")
+    desc = richtext.excerpt(it.get("desc"), 160)
+    extra.append(f"說明：{desc}" if desc else "說明：無")
     if it.get("files"):
         extra.append(f"附件 {it['files']}")
     if it.get("last_act"):
@@ -439,7 +440,8 @@ async def apply_action(act: Dict, request) -> Dict:
             raise ValueError("這個項目已經不存在")
         old = r[0] or ""
         limit = 4000 if sub else 5000
-        new = (old.rstrip() + "\n\n" if old.strip() else "") + f"{NOTE_MARK}{datetime.now():%m/%d}\n{act['text']}"
+        # 賈維斯's note is plain text (as shown when proposed): stored as Markdown that shows it as written
+        new = (old.rstrip() + "\n\n" if old.strip() else "") + f"{NOTE_MARK}{datetime.now():%m/%d}\n{richtext.from_plain(act['text'])}"
         if len(new) > limit:
             raise ValueError("說明已經太長，請整理後再補充")
         if sub:
@@ -452,7 +454,7 @@ async def apply_action(act: Dict, request) -> Dict:
                                                        due_at=act.get("due")), request)
         new_id = r["id"]
         if act.get("text"):
-            await T.edit_comment(card, new_id, T.CommentEdit(body=f"{act['text']}\n\n（由賈維斯建議新增）"), request)
+            await T.edit_comment(card, new_id, T.CommentEdit(body=richtext.from_plain(f"{act['text']}\n\n（由賈維斯建議新增）")), request)
         if act.get("start"):
             try:
                 await T.update_subtask(card, new_id, T.SubtaskIn(start_at=act["start"]), request)
@@ -484,7 +486,7 @@ async def undo_action(act: Dict, undo: Dict, request):
             r = await cur.fetchone()
         finally:
             await db.close()
-        if not r or (r[0] or "") != undo["new"]:
+        if not r or not (richtext.same(r[0], undo["new"]) or richtext.same(r[0], richtext.sanitize(undo["new"]))):
             raise ValueError("說明在補充之後又被修改過，請直接編輯項目")
         if sub:
             await T.edit_comment(card, sub, T.CommentEdit(body=undo["old"] or " "), request)

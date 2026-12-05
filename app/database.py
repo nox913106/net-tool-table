@@ -65,12 +65,60 @@ def _capture_sql() -> list:
     ]
 
 
+# ---- rich text (app/richtext.py): descriptions and comment bodies are Markdown since 26.4.0
+RICH_SINCE = "2026-12-05T20:26:32"        # 26.4.0, the first version whose editor writes Markdown, was published (UTC, as sync_clock)
+RICH_FIELDS = (("tasks", "description"), ("task_comments", "body"))
+
+
+def _md_plain(s):
+    """SQL md_plain(text): what a description / comment reads as (search matches what people see)."""
+    from . import richtext
+    return richtext.to_plain(s) if s else s
+
+
+def rich_text_once(con) -> int:
+    """Rows written before the editor are plain text: turn them, once, into Markdown that shows exactly as it
+    was typed (richtext.from_plain). Text saved since 26.4.0 may already be the editor's Markdown: left alone
+    when it looks like it. Not an edit: no sync clock moves and nothing is sent (every standalone copy runs
+    this itself when it updates to this version, before it syncs). con: a sqlite3 connection — init_db runs it
+    at every start (once per database), backup.restore on the restored file. Returns the rows changed."""
+    from . import richtext
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "settings" not in tables or con.execute("SELECT 1 FROM settings WHERE key = '_migr_richtext'").fetchone():
+        return 0
+    changed, quiet = 0, "sync_ctx" in tables
+    if quiet:
+        con.execute("INSERT INTO sync_ctx (k) VALUES (-26)")
+    try:
+        for table, field in RICH_FIELDS:
+            if table not in tables:
+                continue
+            cols = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+            ts = (f"(SELECT c.ts FROM sync_clock c WHERE c.tbl = '{table}' AND c.uid = x.uid AND c.field = '{field}')"
+                  if "sync_clock" in tables and "uid" in cols else "NULL")
+            rows = con.execute(f"SELECT x.id, x.{field}, {ts} FROM {table} x "
+                               f"WHERE x.{field} IS NOT NULL AND x.{field} != ''").fetchall()
+            for rid, text, at in rows:
+                if at and at >= RICH_SINCE and richtext.looks_markdown(text):
+                    continue                                  # saved by the editor
+                new = richtext.from_plain(text)
+                if new != text:
+                    con.execute(f"UPDATE {table} SET {field} = ? WHERE id = ?", (new, rid))
+                    changed += 1
+    finally:
+        if quiet:
+            con.execute("DELETE FROM sync_ctx WHERE k = -26")
+    con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('_migr_richtext', '1')")
+    return changed
+
+
 async def get_db():
     """Get database connection"""
     ensure_db_dir()
     db = await aiosqlite.connect(DB_PATH)
     db.row_factory = aiosqlite.Row
     await db.execute("PRAGMA foreign_keys = ON")
+    await db.create_function("md_plain", 1, _md_plain, deterministic=True)
     if CAPTURE["on"]:
         try:
             for sql in _capture_sql():
@@ -467,7 +515,17 @@ async def init_db():
             await db.execute(f"CREATE TRIGGER {name} {sql}")
 
         await db.commit()
-        print(f"Database initialized at {DB_PATH}")
+    # once per database: plain text written before the rich-text editor → Markdown that shows as it was typed
+    import sqlite3
+    con = sqlite3.connect(DB_PATH)
+    try:
+        n = rich_text_once(con)
+        con.commit()
+        if n:
+            print(f"Rich text: {n} older descriptions / comments kept as they were typed")
+    finally:
+        con.close()
+    print(f"Database initialized at {DB_PATH}")
 
 async def close_db(db):
     """Close database connection"""

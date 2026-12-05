@@ -32,6 +32,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from . import richtext
 from .numbering import TOKEN, child, from_path, to_path
 
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
@@ -99,6 +100,11 @@ def _one_line(text, limit=240):
     return s if len(s) <= limit else s[:limit - 1] + "…"
 
 
+def _md_line(text, limit=240):
+    """A description / comment (Markdown) on one line: plain text, links as "name (url)", bullets as "• "."""
+    return _one_line(richtext.to_plain(text, links="name (url)", keep_lines=False), limit)
+
+
 def _md(ts):
     d = _dt(ts)
     return f"{d.month}/{d.day}" if isinstance(d, (date, datetime)) else ""
@@ -140,7 +146,7 @@ def _latest(comments: list, names: Dict[int, str], under: Optional[int]):
     if not pick:
         return None
     who = names.get(pick["user_id"]) if pick["user_id"] else None
-    return f"{_md(pick['created_at'])} {who or '本機'}：{_one_line(pick['body'])}"
+    return f"{_md(pick['created_at'])} {who or '本機'}：{_md_line(pick['body'])}"
 
 
 def _blocked_text(card):
@@ -286,7 +292,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
             _txt(lead["name"]) if lead else None, STATUS_ZH.get(t["status"], t["status"]),
             PRIORITY.get(t["priority"], t["priority"]), None if t.get("milestone") else _dt(t["start_at"]), due,
             MS if t.get("milestone") else None, None, pct, _hours(est), _hours(spent),
-            _txt(_blocked_text(t) or _latest(cmts, names, None) or (_one_line(t["description"]) or None)), None, f"T{t['id']}"], t["status"], late))
+            _txt(_blocked_text(t) or _latest(cmts, names, None) or (_md_line(t["description"]) or None)), None, f"T{t['id']}"], t["status"], late))
         # the card heads its own numbering and has no number (predecessors on a card are written by its name)
         wide[id(rows[-1][1])] = (_txt(project_titles.get(t.get("project_id"))) if t.get("project_id") else None, win_title.get(t.get("win")))
         if t.get("deps"):
@@ -305,7 +311,10 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
             """A subtask row, its work log, then its own subtasks (outline levels follow the tree)."""
             nonlocal hours_all
             st = s["status"] or "new"
-            desc = s["body"] if s["body"] and s["body"].strip() != (s["title"] or "").strip() else None
+            # a body that only repeats the title (as typed, or once read as Markdown) is no description
+            title = (s["title"] or "").strip()
+            plain = richtext.to_plain(s["body"], links="name (url)").strip()
+            desc = s["body"] if plain and title not in (plain, plain.lstrip("• ").strip(), (s["body"] or "").strip()) else None
             sdue = _dt(s["due_at"])
             children = kids.get(s["id"], [])
             rows.append((level, [
@@ -315,7 +324,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
                 MS if _get(s, "milestone") else None, None,
                 1.0 if st == "complete" else 0.0 if st != "canceled" else None, _hours(s["estimate_minutes"]),
                 _hours(tree_minutes(s["id"]) if children else own_minutes(s["id"])),
-                _txt(_latest(cmts, names, s["id"]) or (_one_line(desc) or None)), None, f"S{s['id']}"], st, _is_late(sdue, st, today)))
+                _txt(_latest(cmts, names, s["id"]) or (_md_line(desc) or None)), None, f"S{s['id']}"], st, _is_late(sdue, st, today)))
             number[f"s:{s['id']}"] = (num, t["id"])
             wide[id(rows[-1][1])] = (None, win_title.get(_get(s, "win")))
             if sub_deps.get(s["id"]):

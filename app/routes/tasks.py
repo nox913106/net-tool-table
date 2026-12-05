@@ -33,7 +33,7 @@ from pydantic import BaseModel, field_validator
 
 from .. import images as img
 from .. import config as C
-from .. import ldapauth
+from .. import ldapauth, richtext
 from ..auth import current_user, is_admin
 from ..roles import board_access
 from ..database import get_db
@@ -263,8 +263,17 @@ def _title(v):
     return v[:200]
 
 
+def _fit(v, n: int) -> str:
+    """At most n characters of the text people read (escapes and link addresses do not count), links checked.
+    Only text that is really too long is cut, before the check (a cut can end a code span and free a link)."""
+    v = (v or "").strip()
+    if len(v) > n and (len(v) > 4 * n or len(richtext.to_plain(v, links="name")) > n):
+        v = v[:n]
+    return richtext.sanitize(v)
+
+
 def _desc(v):
-    return (v or "").strip()[:5000] or None
+    return _fit(v, 5000) or None
 
 
 def _status(v):
@@ -793,16 +802,18 @@ async def _one(db, task_id: int, user: dict) -> dict:
 
 
 # ----------------------------------------------------------- people on cards
-MENTION_RE = re.compile(r"(?<![\w@])@([A-Za-z0-9._\-]{1,64})")
-_AT = re.compile(r"(?<![\w@])@")
-_LOGIN = re.compile(r"[A-Za-z0-9._\-]{1,64}")
+MENTION_RE = richtext.MENTION_RE          # read it from richtext.mention_scan(text), never from the raw Markdown
+_AT = re.compile(r"(?<![\w@.])@", re.ASCII)
+_LOGIN = re.compile(r"[A-Za-z0-9._\-]{0,63}[A-Za-z0-9_\-]")        # as MENTION_RE: "@ann." is ann
 
 
 async def canon_mentions(db, text: Optional[str]) -> Optional[str]:
     """Store every @mention as @username: "@王小明" (a display name, picked or typed) becomes "@wang",
-    "@Alice" becomes "@alice". A name shared by several accounts, or no account at all, is left as typed."""
+    "@Alice" becomes "@alice". A name shared by several accounts, or no account at all, is left as typed.
+    Code, link targets, URLs and e-mail addresses are left alone ("https://x.com/@Alice/post")."""
     if not text or "@" not in text:
         return text
+    shielded = richtext.protected_spans(text)
     cur = await db.execute("SELECT username, display_name FROM users WHERE active = 1")
     logins, names = set(), {}
     for r in await cur.fetchall():
@@ -814,7 +825,7 @@ async def canon_mentions(db, text: Optional[str]) -> Optional[str]:
     low = text.lower()
     for m in _AT.finditer(text):
         i = m.end()
-        if i < last:
+        if i < last or any(a <= m.start() < b for a, b in shielded):
             continue
         login = _LOGIN.match(text, i)
         if login and login.group(0).lower() in logins and not (i + len(login.group(0)) < len(text) and text[i + len(login.group(0))] > "\u2e7f"):
@@ -825,7 +836,8 @@ async def canon_mentions(db, text: Optional[str]) -> Optional[str]:
         if best and len(names[best]) == 1:
             end = i + len(best)
             nxt = text[end:end + 1]
-            out += [text[last:i], next(iter(names[best])), " " if nxt and (nxt.isalnum() or nxt in "._-") else ""]
+            # a space only where the login would run on ("@王小明abc"); "請@dave確認" stays as typed
+            out += [text[last:i], next(iter(names[best])), " " if nxt and nxt.isascii() and (nxt.isalnum() or nxt in "._-") else ""]
             last = end
     return "".join(out) + text[last:] if out else text
 
@@ -896,16 +908,26 @@ async def set_assignees(db, task_id: int, usernames: List[str], actor: dict, tit
     await notify(db, after - before, task_id, actor, "assigned", f"{_who(actor)} 把「{title}」指派給你")
 
 
-async def add_mentions(db, task_id: int, text: Optional[str], actor: dict, title: str, where: str):
-    names = MENTION_RE.findall(text or "")
+def mentioned(text: Optional[str]) -> List[str]:
+    """The @usernames in a description / comment (not in code, link targets, URLs or e-mail addresses)."""
+    return MENTION_RE.findall(richtext.mention_scan(text))
+
+
+async def add_mentions(db, task_id: int, text: Optional[str], actor: dict, title: str, where: str,
+                       before: Optional[str] = None):
+    """before: the text an edit replaced — people it already mentioned are not told again."""
+    names = mentioned(text)
     if not names:
         return
     people = await _resolve_people(db, names)
-    before = await _members(db, task_id, "mention")
+    members = await _members(db, task_id, "mention")
     for p in people:
         await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'mention')", (task_id, p["id"]))
-    await notify(db, {p["id"] for p in people} - before if where == "說明" else {p["id"] for p in people},
-                 task_id, actor, "mention", f"{_who(actor)} 在「{title}」的{where}提到你")
+    tell = {p["id"] for p in people} - members if where == "說明" else {p["id"] for p in people}
+    if before is not None:
+        was = {ldapauth.normalize(n) for n in mentioned(before)}
+        tell -= {p["id"] for p in people if p["username"].lower() in was}
+    await notify(db, tell, task_id, actor, "mention", f"{_who(actor)} 在「{title}」的{where}提到你")
 
 
 # ---------------------------------------------------------------- endpoints
@@ -934,7 +956,7 @@ async def list_tasks(request: Request, history: int = 0, project: Optional[int] 
 
 
 def _snippet(text: str, kw: str, width: int = 60) -> str:
-    text = " ".join((text or "").split())
+    text = richtext.to_plain(text, links="name", keep_lines=False)
     i = text.lower().find(kw.lower())
     if i < 0:
         return text[:width]
@@ -1411,7 +1433,7 @@ async def _import_apply(plan: List[dict], request: Request):
                     cid = (await create_subtask(card_id, SubtaskNew(title=op[1], parent=int(pid[1:])), request))["id"]
                     await update_subtask(card_id, cid, SubtaskIn(**op[2]), request)
                 else:
-                    cid = (await add_comment(card_id, CommentIn(body=op[1]), request))["id"]
+                    cid = (await add_comment(card_id, CommentIn(body=richtext.from_plain(op[1])), request))["id"]
                     await update_subtask(card_id, cid, SubtaskIn(is_task=True, title=op[1], **op[2]), request)
                 o["id"] = f"S{cid}"
             elif op[0] == "sub_update":
@@ -1879,12 +1901,13 @@ async def search_tasks(request: Request, q: str = "", limit: int = 30):
     try:
         cur = await db.execute(f"""
             SELECT t.id, t.title, t.description, t.status, t.due_at, t.updated_at, t.tags, {hist_sql()} AS hist,
-                   (SELECT COALESCE(c.title || '：', '') || c.body FROM task_comments c WHERE c.task_id = t.id AND (c.body LIKE ? ESCAPE '\\' OR c.title LIKE ? ESCAPE '\\')
+                   (SELECT COALESCE(c.title || '：', '') || c.body FROM task_comments c WHERE c.task_id = t.id AND (c.body LIKE ? ESCAPE '\\' OR c.title LIKE ? ESCAPE '\\'
+                         OR (instr(c.body, '\\') > 0 AND md_plain(c.body) LIKE ? ESCAPE '\\'))
                      ORDER BY c.id DESC LIMIT 1) AS hit_comment,
                    (SELECT COALESCE(u.display_name, u.username) FROM users u
                      WHERE (u.id = t.owner_id OR u.id IN (SELECT m.user_id FROM task_members m WHERE m.task_id = t.id))
                        AND (u.display_name LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\') LIMIT 1) AS hit_person
-            FROM tasks t WHERE {where}""", (like, like, like, like, *args))
+            FROM tasks t WHERE {where}""", (like, like, like, like, like, *args))
         out = []
         low = kw.lower()
         for r in await cur.fetchall():
@@ -1897,7 +1920,8 @@ async def search_tasks(request: Request, q: str = "", limit: int = 30):
                 score, field, snip = 60, "標題", ""
             elif any(low.lstrip("#＃") == x.lower() for x in tags_list(r["tags"])):
                 score, field, snip = 70, "標籤", "#" + next(x for x in tags_list(r["tags"]) if x.lower() == low.lstrip("#＃"))
-            elif low in (r["description"] or "").lower():
+            elif low in (r["description"] or "").lower() or (                 # as it reads: "C:\\temp" is stored "C:\\\\temp"
+                    "\\" in (r["description"] or "") and low in richtext.to_plain(r["description"]).lower()):
                 score, field, snip = 40, "說明", _snippet(r["description"], kw)
             elif any(low.lstrip("#＃") in x.lower() for x in tags_list(r["tags"])):
                 score, field, snip = 35, "標籤", "、".join("#" + x for x in tags_list(r["tags"]))
@@ -1978,6 +2002,9 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
         changes = {k: getattr(t, k) for k in t.model_fields_set if k != "assignees"}
         if changes.get("description"):
             changes["description"] = await canon_mentions(db, changes["description"])
+        if "description" in changes and (richtext.same(changes["description"], cur_task.get("description"))
+                                         or richtext.same(changes["description"], richtext.sanitize(cur_task.get("description")))):
+            del changes["description"]                 # saved unchanged: no write, digest or notification
         assignees = t.assignees if "assignees" in t.model_fields_set else None
         if "deps" in changes:
             changes["deps"] = await deps_in(db, t.deps, ("t", task_id), user)
@@ -2037,8 +2064,9 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
         if user.get("id") is not None:
             if assignees is not None:
                 await set_assignees(db, task_id, assignees, user, merged["title"])
-            if "description" in changes:
-                await add_mentions(db, task_id, changes["description"], user, merged["title"], "說明")
+            if "description" in changes:               # only people newly @mentioned by this edit are told
+                await add_mentions(db, task_id, changes["description"], user, merged["title"], "說明",
+                                   before=await canon_mentions(db, cur_task.get("description")) or "")
         if changes.get("status") == "complete" and cur_task["status"] != "complete":
             await spawn_next(db, task_id)
         if "status" not in changes:               # a status set by hand stays until a subtask / collaborator changes
@@ -2187,7 +2215,7 @@ class CommentIn(BaseModel):
     @field_validator("body")
     @classmethod
     def v_body(cls, v):
-        return (v or "").strip()[:4000]
+        return _fit(v, 4000)
 
     @field_validator("images")
     @classmethod
@@ -2490,14 +2518,14 @@ async def add_comment(task_id: int, body: CommentIn, request: Request):
             await db.execute(f"UPDATE task_images SET comment_id = ?, pending = 0 WHERE id IN ({','.join('?' * len(pics))})",
                              (comment_id, *pics))
         if user.get("id") is not None:
-            mentioned = MENTION_RE.findall(body.body)
+            names = mentioned(body.body)
             await add_mentions(db, task_id, body.body, user, t["title"], "留言")
             # everyone already on the card hears about the comment (mentioned people got a mention already)
             people = await _members(db, task_id, "assignee") | await _members(db, task_id, "mention") | {t.get("owner_id")}
-            cur2 = await db.execute(f"SELECT id FROM users WHERE username IN ({','.join('?' * len(mentioned)) or 'NULL'})",
-                                    [ldapauth.normalize(m) for m in mentioned])
+            cur2 = await db.execute(f"SELECT id FROM users WHERE username IN ({','.join('?' * len(names)) or 'NULL'})",
+                                    [ldapauth.normalize(m) for m in names])
             already = {r["id"] for r in await cur2.fetchall()}
-            text = body.body[:60] or f"（{len(pics)} 個附件）"
+            text = richtext.excerpt(body.body, 60) or f"（{len(pics)} 個附件）"
             if parent:
                 # the thread: who wrote the comment, who replied before, who owns the subtask
                 cur2 = await db.execute("SELECT DISTINCT user_id FROM task_comments WHERE id = ? OR parent_id = ?", (parent["id"], parent["id"]))
@@ -2518,7 +2546,7 @@ class CommentEdit(BaseModel):
     @field_validator("body")
     @classmethod
     def v_body(cls, v):
-        return (v or "").strip()[:4000]
+        return _fit(v, 4000)
 
 
 @router.put("/{task_id}/comments/{comment_id}")
@@ -2535,10 +2563,11 @@ async def edit_comment(task_id: int, comment_id: int, body: CommentEdit, request
         if not body.body and not c["is_task"] and not (await cur.fetchone())["n"]:
             raise HTTPException(status_code=400, detail="留言不能是空的（要刪除請按刪除）")
         body.body = await canon_mentions(db, body.body)
-        if body.body != (c["body"] or ""):
+        if not (richtext.same(body.body, c["body"]) or richtext.same(body.body, richtext.sanitize(c["body"]))):
             await db.execute("UPDATE task_comments SET body = ?, edited_at = CURRENT_TIMESTAMP WHERE id = ?", (body.body, comment_id))
-            if user.get("id") is not None:
-                await add_mentions(db, task_id, body.body, user, t["title"], "留言")
+            if user.get("id") is not None:                 # only people newly @mentioned by this edit are told
+                await add_mentions(db, task_id, body.body, user, t["title"], "留言",
+                                   before=await canon_mentions(db, c["body"]) or "")
             await db.execute("UPDATE tasks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
             await db.commit()
         return {"success": True}
@@ -2616,7 +2645,8 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
             if not c["status"]:
                 fields["status"] = "new"
             if not c["title"] and "title" not in sent:
-                first = next((ln.strip() for ln in (c["body"] or "").splitlines() if ln.strip()), "")
+                plain = richtext.to_plain(c["body"], links="name")      # a title never carries Markdown
+                first = next((ln.strip().lstrip("• ").strip() for ln in plain.splitlines() if ln.strip()), "")
                 fields["title"] = (first[:120] or "子任務")
         for k in ("title", "status", "start_at", "due_at", "estimate_minutes", "priority", "remind", "started_at"):
             if k in sent:
@@ -2741,13 +2771,15 @@ async def set_blocked(task_id: int, body: BlockedIn, request: Request):
             await db.execute("""UPDATE tasks SET blocked_at = COALESCE(blocked_at, CURRENT_TIMESTAMP), blocked_reason = ?, blocked_by = ?,
                                 updated_at = CURRENT_TIMESTAMP WHERE id = ?""", (body.reason, user.get("id"), task_id))
             text = f"⛔ 卡住：{body.reason}"
+            note = f"⛔ 卡住：{richtext.from_plain(body.reason)}"      # the comment is Markdown; the notification plain
         else:
             if not t["blocked_at"]:
                 return {"success": True}
             await db.execute("""UPDATE tasks SET blocked_at = NULL, blocked_reason = NULL, blocked_by = NULL,
                                 updated_at = CURRENT_TIMESTAMP WHERE id = ?""", (task_id,))
             text = "✅ 解除卡住" + (f"：{body.reason}" if body.reason else "")
-        await db.execute("INSERT INTO task_comments (task_id, user_id, body) VALUES (?, ?, ?)", (task_id, user.get("id"), text))
+            note = "✅ 解除卡住" + (f"：{richtext.from_plain(body.reason)}" if body.reason else "")
+        await db.execute("INSERT INTO task_comments (task_id, user_id, body) VALUES (?, ?, ?)", (task_id, user.get("id"), note))
         people = {t.get("owner_id")} | await _members(db, task_id, "assignee") | await _members(db, task_id, "mention")
         if people - {None}:
             marks = ",".join("?" * len(people - {None}))
@@ -3445,12 +3477,15 @@ async def export_tasks(db) -> List[dict]:
     return out
 
 
-async def import_tasks(db, items) -> int:
+async def import_tasks(db, items, markdown: bool = False) -> int:
+    """markdown=False: a file from before 26.4.1, whose descriptions are plain text."""
     n = 0
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
             continue
         try:
+            if not markdown and isinstance(item.get("description"), str):
+                item = {**item, "description": richtext.from_plain(item["description"])}
             t = TaskIn(**{k: item.get(k) for k in ("title", "description", "status", "priority", "start_at", "due_at", "remind",
                                                    "repeat", "repeat_every", "tags") if item.get(k) is not None})
         except Exception:

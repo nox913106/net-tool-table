@@ -20,7 +20,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, field_validator
 
-from .. import ai, aipm
+from .. import ai, aipm, richtext
 from ..auth import current_user
 from ..database import get_db
 
@@ -192,7 +192,7 @@ async def chat(card_id: int, body: ChatIn, request: Request):
         finally:
             await db.close()
     if body.record:
-        await add_comment(target, CommentIn(body=body.text, images=body.images, parent_id=body.sub), request)
+        await add_comment(target, CommentIn(body=richtext.from_plain(body.text), images=body.images, parent_id=body.sub), request)
     db = await get_db()
     try:
         pics = await aipm.load_images(db, target, body.images, user)
@@ -335,8 +335,9 @@ async def _record_answer(it: dict, root: dict, user: dict, answer: str, request:
     await aipm._set(it["id"], status="answered", answer=answer, done_by=user.get("id"))
     text = f"回覆賈維斯的問題「{it['title']}」：{answer}"
     if not root["history"]:
-        try:
-            await add_comment(it["target_card"] or root["id"], CommentIn(body=text, parent_id=it["target_sub"]), request)
+        try:                                          # the comment is Markdown: the question and the typed answer shown as written
+            await add_comment(it["target_card"] or root["id"],
+                              CommentIn(body=richtext.from_plain(text), parent_id=it["target_sub"]), request)
         except HTTPException:
             pass
     return (f"{it['code']}：" if it.get("code") else "") + text

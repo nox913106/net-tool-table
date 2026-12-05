@@ -14,6 +14,8 @@ import json
 from datetime import date, timedelta
 from typing import Dict, List, Optional
 
+from . import richtext
+
 BASE = date(2026, 11, 24)          # the plan below is written as of this day and moved to today
 STATE_KEY = "_demo_data"
 TAG = "示範"
@@ -228,7 +230,7 @@ async def load(db, actor_id: Optional[int] = None, today: Optional[date] = None)
     cur = await db.execute("SELECT COALESCE(MAX(rank), 0) + 1 FROM tasks WHERE kind = 'project'")
     rank = (await cur.fetchone())[0]
     cur = await db.execute("""INSERT INTO tasks (title, description, status, priority, owner_id, kind, rank, tags)
-                              VALUES (?, ?, 'new', 'high', ?, 'project', ?, ?)""", (title, desc, who(lead), rank, tags))
+                              VALUES (?, ?, 'new', 'high', ?, 'project', ?, ?)""", (title, richtext.from_plain(desc), who(lead), rank, tags))
     pid = cur.lastrowid
     created.append(pid)
     await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'assignee')", (pid, who(lead)))
@@ -252,7 +254,7 @@ async def load(db, actor_id: Optional[int] = None, today: Optional[date] = None)
                              (pid, ids[num], who(w), int(extra["log"] * 60), "示範工時", day))
         if extra.get("note"):
             await db.execute("INSERT INTO task_comments (task_id, user_id, body, parent_id) VALUES (?, ?, ?, ?)",
-                             (pid, who(w), extra["note"], ids[num]))
+                             (pid, who(w), richtext.from_plain(extra["note"]), ids[num]))
     # predecessors (by uid, as the app stores them)
     for num, *_rest in ROWS:
         deps = _rest[6]
@@ -298,7 +300,7 @@ async def load(db, actor_id: Optional[int] = None, today: Optional[date] = None)
         created.append(cid)
         await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'assignee')", (cid, who(w)))
         if extra.get("note"):
-            await db.execute("INSERT INTO task_comments (task_id, user_id, body) VALUES (?, ?, ?)", (cid, who(w), extra["note"]))
+            await db.execute("INSERT INTO task_comments (task_id, user_id, body) VALUES (?, ?, ?)", (cid, who(w), richtext.from_plain(extra["note"])))
     # ---- the public dashboard's trend lines: 7 earlier weeks for the demo departments
     from .routes.dashboard import snapshot
     await snapshot(db, force=True)

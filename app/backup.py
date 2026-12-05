@@ -399,6 +399,16 @@ def _keep_audit(staged: Path):
         con.close()
 
 
+def _rich_text(db_file: Path):
+    from .database import rich_text_once
+    con = sqlite3.connect(db_file)
+    try:
+        rich_text_once(con)
+        con.commit()
+    finally:
+        con.close()
+
+
 def restore(path: Path) -> dict:
     """Replace the database, icons, attachments and key with the backup's (gathered from its chain and
     verified first). A full safety backup is taken before anything changes."""
@@ -409,6 +419,7 @@ def restore(path: Path) -> dict:
         staged = DB_PATH.with_suffix(".restoring")
         shutil.copy2(stage / "tool-table.db", staged)
         _keep_audit(staged)                              # 稽核紀錄 newer than the backup survive the restore
+        _rich_text(staged)                               # a backup from before 26.4.1: its plain text as it was typed
         os.replace(staged, DB_PATH)                      # connections are opened per request
         for extra in ("-wal", "-shm"):
             Path(str(DB_PATH) + extra).unlink(missing_ok=True)

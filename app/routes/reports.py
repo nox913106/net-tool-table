@@ -24,6 +24,7 @@ from pydantic import BaseModel
 from .. import config as C
 from .. import dailyreport as D
 from .. import images as img
+from .. import richtext
 from ..auth import current_user, require_admin
 from ..database import DB_DIR, get_db
 
@@ -116,7 +117,19 @@ async def _template() -> bytes:
     raise HTTPException(status_code=404, detail="還沒有日報範本：請系統管理員在後台「報表範本」上傳")
 
 
+def _no_mentions(text: str) -> str:
+    """A photo caption without @username (an address such as https://x.com/@bob/post stays whole)."""
+    masked = list(text)
+    for a, b in richtext.protected_spans(text):
+        masked[a:b] = " " * (b - a)
+    cut = [(m.start(), m.end()) for m in richtext.MENTION_RE.finditer("".join(masked))]
+    for a, b in reversed(cut):
+        text = text[:a] + text[b:]
+    return " ".join(text.split())
+
+
 # ---------------------------------------------------------------- 後台: the template
+
 @router.get("/api/reports/template")
 async def template_info(_: dict = Depends(require_admin)):
     if not TEMPLATE.is_file():
@@ -352,8 +365,10 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
             d = _day(r["created_at"])
             if (lo or hi) and not in_range(d):
                 continue
-            text = (r["title"] or (r["body"] or "").strip().split("\n")[0] or re.sub(r"\.\w+$", "", r["name"] or "")).strip()
-            photos.append({"id": r["id"], "url": f"/api/tasks/{r['task_id']}/images/{r['id']}", "caption": re.sub(r"@\S+", "", text)[:80].strip(),
+            first = next((ln for ln in richtext.to_plain(r["body"], links="name").split("\n") if ln.strip()), "")
+            text = (r["title"] or first.strip() or re.sub(r"\.\w+$", "", r["name"] or "")).strip()
+            text = _no_mentions(text)
+            photos.append({"id": r["id"], "url": f"/api/tasks/{r['task_id']}/images/{r['id']}", "caption": text[:80].strip(),
                            "date": d, "include": True})
         # HSEQ: who logged time on these cards (in the period), and since the project started
         cur = await db.execute(f"""SELECT user_id, work_date, COALESCE(minutes, 0) AS m FROM task_time WHERE task_id IN ({marks})""", card_ids)
@@ -384,7 +399,7 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
         risks = saved.get("risks") or [r["checked"] for r in defaults["risks"]]
         return {"key": key, "project": {"id": root["id"], "title": root["title"]}, "cards": [{"id": c["id"], "title": c["title"]} for c in cards],
                 "range": {"start": lo, "end": hi}, "header": header, "risk_labels": [r["label"] for r in defaults["risks"]], "risks": risks,
-                "sections": sections, "progress": progress, "note": (cards[0].get("description") or "") if single else "",
+                "sections": sections, "progress": progress, "note": richtext.to_plain(cards[0].get("description"), links="name (url)") if single else "",
                 "photos": photos, "hseq": hseq}
     finally:
         await db.close()

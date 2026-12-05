@@ -586,7 +586,7 @@ def fill(template: bytes, data: dict, photos: List[Tuple[str, bytes, str]]) -> b
     main.set(f"H{pr}", serial(p.get("delayed")) if p.get("delayed") else None, style=main.style(f"E{pr}") if p.get("delayed") else None)
     pct = p.get("pct")
     main.set(f"I{pr}", (float(pct) / 100) if pct not in (None, "") else None)
-    note = (data.get("note") or "").strip()
+    note = (data.get("note") or "").strip()      # already plain: prefill converts the description, the box is plain text
     main.set(f"A{nr}", note or None)
     if note:                                     # a longer note gets a taller box (about 110 characters a line)
         lines = sum(max(1, -(-len(x) // 110)) for x in note.split("\n"))

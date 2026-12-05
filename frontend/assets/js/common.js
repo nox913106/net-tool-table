@@ -609,8 +609,8 @@ const TT = (() => {
     ed.query = () => {
       const s = getSelection();
       if (!s.rangeCount || !s.isCollapsed || !ed.contains(s.anchorNode) || s.anchorNode.nodeType !== 3) return null;
-      const m = /(^|[^\w@])@([A-Za-z0-9._\-㐀-鿿]{0,30})$/.exec(s.anchorNode.nodeValue.slice(0, s.anchorOffset));
-      return m ? { q: m[2], node: s.anchorNode, start: s.anchorOffset - m[2].length - 1, end: s.anchorOffset } : null;
+      const m = mentionAt(s.anchorNode.nodeValue.slice(0, s.anchorOffset));
+      return m ? { q: m.q, node: s.anchorNode, start: s.anchorOffset - m.q.length - 1, end: s.anchorOffset } : null;
     };
     ed.insertMention = p => {
       peopleCache.set(p.username.toLowerCase(), p);
@@ -639,13 +639,58 @@ const TT = (() => {
    * the page. Without the bundle (admin pages) both fall back to the plain-text versions.
    */
   const RT = () => window.TTRich || null;
-  const SAFE_HREF = /^(https?:|mailto:|#|\/(?!\/))/i;
+  // http(s), mailto and links inside IPMS (#…, /…) only; "//host" and "/\\host" are other sites (as app/richtext.py _safe)
+  const SAFE_HREF = { test: h => /^(https?:|mailto:|#|\/(?![\/\\]))/i.test(String(h || '').replace(/[\x00-\x20\x7f]+/g, '')) };
+  // where a bare URL ends (app/richtext.py _NOT_URL): space, < > " \\, CJK and full-width characters
+  const NOT_URL = '\\s<>"\\\\\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef';
+  const URL_STOP = new RegExp(`[${NOT_URL}]`);
+  const HOSTPATH_END = new RegExp(`(?<![A-Za-z0-9@.\\-])(?:[A-Za-z0-9\\-]+\\.)+[A-Za-z]{2,}\\/[^${NOT_URL}]*$`);   // "medium.com/@alice"
+  /**
+   * "@query" at the end of the text before the caret → { q } or null. One rule for the people list, the reader and
+   * the server (app/richtext.py MENTION_RE): not after an ASCII letter / digit / _ / "." / @, nor inside an address.
+   */
+  const MENTION_BEFORE = before => !/[A-Za-z0-9_@.]$/.test(before) && !HOSTPATH_END.test(before);
+  function mentionAt(before) {
+    const m = /@([A-Za-z0-9._\-㐀-鿿]{0,30})$/.exec(before);
+    return m && MENTION_BEFORE(before.slice(0, m.index)) ? { q: m[1] } : null;
+  }
   const RICHY = /[*_~`[\]<>#|\\]|^\s*(?:[-+]\s|\d+[.)]\s)|:\/\/|www\.|\S@|@\S*\./m;   // could hold Markdown, a link or an e-mail
   let rtKit = null;
   function richKit() {
     if (rtKit) return rtKit;
     const T = RT();
-    const bare = (text, href) => !!href && (text === href || href === 'mailto:' + text || href === 'http://' + text || href === 'https://' + text);
+    // written as the bare address only when the reader turns it back into the same link: an http(s) URL that is its
+    // own text (no CJK in it, no trailing punctuation the reader would leave out), an e-mail address, or "www.…"
+    const bare = (text, href) => !!href && !URL_STOP.test(text) && !/[.,:;!?*_~'")]$/.test(text) && (
+      (text === href && /^https?:\/\/[^/]/i.test(href)) || (href === 'mailto:' + text && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text))
+      || (/^www\./i.test(text) && (href === 'http://' + text || href === 'https://' + text)));
+    // the reader (marked, shared by every editor): only what the editor writes. A single "~" is text (not strike);
+    // no tables, task boxes or [label]: definitions (nothing in the editor makes them — older text showed them as
+    // typed); a bare URL ends where the server's does.
+    new T.MarkdownManager({}).instance.use({ tokenizer: {
+      del(src) { return /^~(?!~)/.test(src) ? { type: 'text', raw: '~', text: '~' } : false; },
+      table() { return undefined; },
+      def() { return undefined; },
+      list(src) {
+        const g = this.options.gfm;
+        this.options.gfm = false;                           // no "[x] " → checkbox; the list itself is the same
+        try { return Object.getPrototypeOf(this).list.call(this, src); } finally { this.options.gfm = g; }
+      },
+      url(src) {
+        if (!/^(?:https?:\/\/|www\.)/i.test(src)) return false;
+        const cut = src.search(URL_STOP);
+        return cut > 0 ? Object.getPrototypeOf(this).url.call(this, src.slice(0, cut)) || false : false;
+      },
+    } });
+    // the editor writes no HTML except <strong>/<em> where bold and italic overlap; any other HTML (typed, or in
+    // text from elsewhere) is the text it is
+    const parseHTML = T.MarkdownManager.prototype.parseHTMLToken;
+    T.MarkdownManager.prototype.parseHTMLToken = function (t) {
+      const s = t.text || t.raw || '';
+      if (/^(?:<\/?(?:strong|em)>|[^<])*$/.test(s)) return parseHTML.call(this, t);
+      if (!s.trim()) return null;
+      return t.block ? this.htmlAsLiteralText(s, true) : { type: 'text', text: s };
+    };
     // "@username" stays literal in the Markdown; in the editor it is one piece with the person's name
     const Person = T.Mention.extend({
       addProseMirrorPlugins() { return []; },              // our own popup (mentionInput) instead of the suggestion plugin
@@ -653,10 +698,13 @@ const TT = (() => {
       renderMarkdown: node => '@' + node.attrs.id,
       markdownTokenizer: {
         name: 'mention', level: 'inline',
-        start: src => { const m = /(^|[^\w@/.])@[A-Za-z0-9._-]/.exec(src); return m ? m.index + m[1].length : -1; },
+        start: src => {
+          const re = /@[A-Za-z0-9._-]/g;
+          for (let m; (m = re.exec(src));) if (MENTION_BEFORE(src.slice(Math.max(0, m.index - 80), m.index))) return m.index;
+          return -1;
+        },
         tokenize: (src, tokens) => {
-          const prev = (tokens && tokens.length ? tokens[tokens.length - 1].raw || '' : '').slice(-1);
-          if (/[\w@/.:]/.test(prev)) return undefined;
+          if (!MENTION_BEFORE((tokens || []).slice(-4).map(t => t.raw || '').join('').slice(-80))) return undefined;
           const m = /^@([A-Za-z0-9._-]*[A-Za-z0-9_])/.exec(src);
           return m ? { type: 'mention', raw: m[0], attributes: { id: m[1] } } : undefined;
         },
@@ -678,6 +726,7 @@ const TT = (() => {
         return `[${text}](${href.replace(/[()\s<>]/g, c => encodeURIComponent(c))})`;
       },
     }).configure({ autolink: true, linkOnPaste: true, openOnClick: false, defaultProtocol: 'https',
+      shouldAutoLink: u => /^(https?:\/\/|www\.)/i.test(u) || /^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(u),
       HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer nofollow', title: _t('Ctrl+點選開啟連結') } });
     const Keys = T.Extension.create({
       name: 'ttKeys',
@@ -691,12 +740,16 @@ const TT = (() => {
       if (marks.some(m => (m.type || m) === 'code') || (parent && parent.type === 'codeBlock')) return text;
       const link = marks.find(m => (m.type || m) === 'link');
       if (link && bare(text, link.attrs && link.attrs.href)) return text;
-      return text
-        .replace(/[\\`*[\]]/g, '\\$&')
-        .replace(/~/g, (m, i, s) => (s.indexOf('~') !== s.lastIndexOf('~') ? '\\~' : '~'))
-        .replace(/_/g, (m, i, s) => (/[A-Za-z0-9]/.test(s[i - 1] || '') && /[A-Za-z0-9]/.test(s[i + 1] || '') ? '_' : '\\_'))
+      let s = text
+        .replace(/[\\`*[\]~]/g, '\\$&')
+        .replace(/_/g, (m, i, t) => (/[A-Za-z0-9]/.test(t[i - 1] || '') && /[A-Za-z0-9]/.test(t[i + 1] || '') ? '_' : '\\_'))
         .replace(/<(?=[A-Za-z/!?])/g, '\\<')
-        .replace(/&(?=[A-Za-z]+;|#\d+;)/g, '\\&');
+        .replace(/&(?=#?[A-Za-z0-9]+;)/g, '\\&');
+      // at the start of a line (first in its block, or after Shift+Enter) "- x", "# x", "> x", "1. x" … stay text
+      const sib = (parent && parent.content) || [], i = sib.indexOf(node);
+      if (i <= 0 || (sib[i - 1] && (sib[i - 1].type === 'hardBreak' || sib[i - 1].type?.name === 'hardBreak')))
+        s = s.replace(/^([ \t]*)([#>+\-=|])/, '$1\\$2').replace(/^([ \t]*\d{1,9})([.)])(?=[ \t]|$)/, '$1\\$2');
+      return s;
     };
     rtKit = {
       exts: placeholder => [
@@ -711,12 +764,32 @@ const TT = (() => {
 
   let rtReader = null;
   const rtCache = new Map();
+  const reader = () => (rtReader ||= new (RT().Editor)({ element: document.createElement('div'), extensions: richKit().exts(''), editable: false, content: '' }));
+  /** true when reading the text would take the page seconds (emphasis, lists or quotes nested very deep): shown as plain text */
+  function rtHeavy(md) {
+    let toks;
+    try { toks = reader().markdown.instance.lexer(md); } catch (e) { return true; }
+    const st = toks.map(t => [t, 1]);
+    while (st.length) {
+      const [t, d] = st.pop();
+      if (d > 32) return true;
+      for (const c of t.tokens || []) st.push([c, d + 1]);
+      for (const c of t.items || []) st.push([c, d + 1]);
+    }
+    return false;
+  }
+  /** What an editor loads: the Markdown, or (too heavy to read) the text as plain paragraphs. */
+  function rtContent(md) {
+    if (!md || !rtHeavy(md)) return { content: md, contentType: 'markdown' };
+    return { contentType: 'json', content: { type: 'doc', content: md.split(/\n{2,}/).map(p => ({ type: 'paragraph', content: p ? [{ type: 'text', text: p }] : [] })) } };
+  }
   /** Markdown → HTML through the editor schema (cached); null when it cannot be read. */
   function mdHtml(md) {
     if (rtCache.has(md)) return rtCache.get(md);
     let html = null;
     try {
-      rtReader ||= new (RT().Editor)({ element: document.createElement('div'), extensions: richKit().exts(''), editable: false, content: '' });
+      reader();
+      if (rtHeavy(md)) { rtCache.set(md, null); return null; }
       const schema = rtReader.schema;
       html = RT().getHTMLFromFragment(schema.nodeFromJSON(rtReader.markdown.parse(md)).content, schema);
     } catch (e) { console.warn('rich text', e); }
@@ -736,7 +809,7 @@ const TT = (() => {
     const html = RT() && RICHY.test(text) ? mdHtml(text) : null;
     if (html === null) {                                    // plain text: paragraphs, line breaks and mentions
       for (const par of text.split(/\n{2,}/)) {
-        if (!par.trim()) continue;
+        if (!par.trim() || par.trim() === '&nbsp;') continue;     // an empty paragraph as the editor writes it
         const p = el('p');
         par.split('\n').forEach((line, i) => { if (i) p.append(el('br')); p.append(mentionText(line)); });
         box.append(p);
@@ -762,7 +835,7 @@ const TT = (() => {
     if (!v || /\s/.test(v)) return '';
     if (/^[^@/:]+@[^@/:]+\.[^@/:]+$/.test(v)) return 'mailto:' + v;
     if (/^(https?:\/\/[^/]|mailto:[^@]+@)/i.test(v)) return v;
-    if (/^#\/|^\/(?!\/)/.test(v)) return v;
+    if (/^#\/|^\/(?![\/\\])/.test(v)) return v;
     if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return '';
     if (/^(www\.)?[\w-]+(\.[\w-]+)+([/:?#]|$)/i.test(v)) return 'https://' + v;
     return '';
@@ -830,7 +903,7 @@ const TT = (() => {
     const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
     let syncing = false, orig = proto.get.call(ta), origMd = '';
     const editor = new T.Editor({
-      element: body, extensions: richKit().exts(ta.placeholder), content: orig, contentType: 'markdown',
+      element: body, extensions: richKit().exts(ta.placeholder), ...rtContent(orig),
       editable: !(ta.disabled || ta.readOnly),
       editorProps: {
         attributes: { class: 'rt-content', role: 'textbox', 'aria-multiline': 'true', 'aria-label': ta.getAttribute('aria-label') || ta.placeholder || '' },
@@ -854,7 +927,8 @@ const TT = (() => {
         },
       },
     });
-    const md = () => (editor.isEmpty ? '' : editor.getMarkdown().replace(/\s+$/, ''));
+    // stray Enters at the start or end are not stored (the editor writes an empty paragraph as "&nbsp;"; a typed one is "\\&nbsp;")
+    const md = () => (editor.isEmpty ? '' : editor.getMarkdown().replace(/^(?:[ \t]*\n|&nbsp;[ \t]*(?:\n|$))+/, '').replace(/(?:\n+&nbsp;[ \t]*)*\s*$/, ''));
     origMd = md();
     const sync = () => {
       const now = md();
@@ -867,7 +941,8 @@ const TT = (() => {
       proto.set.call(ta, v);
       if (syncing) return;
       orig = String(v ?? '');
-      editor.commands.setContent(orig, { contentType: 'markdown', emitUpdate: false });
+      const c = rtContent(orig);
+      editor.commands.setContent(c.content, { contentType: c.contentType, emitUpdate: false });
       origMd = md();
     } });
     ta.focus = () => editor.commands.focus('end');
@@ -884,14 +959,22 @@ const TT = (() => {
     const openLink = () => {
       if (!editor.isEditable) return;
       if (editor.isActive('link')) editor.commands.extendMarkRange('link');
-      const { from, to } = editor.state.selection;
+      let { from, to } = editor.state.selection;
+      const doc = editor.state.doc, one = p => doc.textBetween(p, p + 1, '\n', n => (n.type.name === 'hardBreak' ? '\n' : '\ufffc'));
+      // a double-click also takes the space after a word; a drag can start at the end of the line above
+      const edge = (p, dir) => { const $p = doc.resolve(p); return !$p.parent.isTextblock || (dir > 0 ? $p.parentOffset >= $p.parent.content.size : $p.parentOffset === 0) || /^\s$/.test(one(dir > 0 ? p : p - 1)); };
+      while (from < to && edge(from, 1)) from++;
+      while (to > from && edge(to, -1)) to--;
       const href = editor.isActive('link') ? editor.getAttributes('link').href || '' : '';
-      const text = editor.state.doc.textBetween(from, to, ' ', '');
+      const text = doc.textBetween(from, to, ' ', n => (n.type.name === 'mention' ? '@' + n.attrs.id : ''));
+      // a mention (or another piece) in the selection is never replaced, nor text over more than one line
+      let atom = !doc.resolve(from).sameParent(doc.resolve(to));
+      doc.nodesBetween(from, to, n => { if (n.isInline && !n.isText) atom = true; });
       linkDialog(wrap, { href, text }, res => {
         const ch = editor.chain().focus().setTextSelection({ from, to });
         if (!res) return ch.run();
         if (res.remove) return ch.unsetLink().run();
-        if (from < to && (!res.text || res.text === text)) return ch.setLink({ href: res.href }).setTextSelection(to).run();   // keeps bold etc.
+        if (from < to && (!res.text || res.text === text || atom)) return ch.setLink({ href: res.href }).setTextSelection(to).run();   // keeps bold etc.
         ch.insertContentAt({ from, to }, [{ type: 'text', text: res.text || res.href.replace(/^mailto:/, ''), marks: [{ type: 'link', attrs: { href: res.href } }] }]).run();
       });
     };
@@ -915,6 +998,10 @@ const TT = (() => {
     editor.on('transaction', paintBar);
     paintBar();
     body.addEventListener('tt-link', openLink);
+    body.addEventListener('click', e => {                   // read only, a plain click follows a link: only the ones we allow
+      const a = e.target.closest?.('a[href]');
+      if (a && !SAFE_HREF.test(a.getAttribute('href') || '')) e.preventDefault();
+    }, true);
     body.addEventListener('mousedown', e => { if (e.target === body) { e.preventDefault(); editor.commands.focus('end'); } });   // the empty area under the text
 
     const lock = () => {
@@ -934,9 +1021,10 @@ const TT = (() => {
       const sel = editor.state.selection;
       if (!sel.empty || !sel.$from.parent.isTextblock) return null;
       const $f = sel.$from;
-      const before = $f.parent.textBetween(Math.max(0, $f.parentOffset - 40), $f.parentOffset, null, '￼');
-      const m = /(^|[^\w@])@([A-Za-z0-9._\-㐀-鿿]{0,30})$/.exec(before);
-      return m ? { q: m[2], from: sel.from - m[2].length - 1, to: sel.from } : null;
+      if (($f.nodeBefore?.marks || []).some(m => m.type.name === 'link')) return null;   // in or right after a link (a pasted ".../@name")
+      const before = $f.parent.textBetween(Math.max(0, $f.parentOffset - 80), $f.parentOffset, null, '\ufffc');
+      const m = mentionAt(before);
+      return m ? { q: m.q, from: sel.from - m.q.length - 1, to: sel.from } : null;
     };
     wrap.insertMention = p => {
       peopleCache.set(p.username.toLowerCase(), p);
@@ -979,7 +1067,7 @@ const TT = (() => {
     const box = el('div', { class: 'mention-pop', hidden: true, role: 'listbox' });
     document.body.append(box);
     let items = [], index = 0, start = -1, timer = null, seq = 0;
-    const hide = () => { box.hidden = true; items = []; start = -1; };
+    const hide = () => { box.hidden = true; items = []; start = -1; clearTimeout(timer); timer = null; seq++; };
     const place = () => {
       const r = target.getBoundingClientRect();
       box.style.left = `${r.left}px`;
@@ -1015,9 +1103,8 @@ const TT = (() => {
       if (ed) { const at = ed.query(); q = at ? at.q : null; }
       else {
         const before = input.value.slice(0, input.selectionStart);
-        const m = onPick ? /^@?([A-Za-z0-9._\-㐀-鿿]{1,30})$/.exec(before)          // picker: the whole box is the search
-          : /(^|[^\w@])@([A-Za-z0-9._\-㐀-鿿]{0,30})$/.exec(before);
-        q = m ? m[m.length - 1] : null;
+        const m = onPick ? /^@?([A-Za-z0-9._\-㐀-鿿]{1,30})$/.exec(before) : null;     // picker: the whole box is the search
+        q = onPick ? (m ? m[1] : null) : (mentionAt(before)?.q ?? null);
       }
       if (q === null) return hide();
       clearTimeout(timer);
@@ -1035,6 +1122,7 @@ const TT = (() => {
       if (box.hidden) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); e.stopImmediatePropagation(); index = (index + 1) % items.length; paint(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); index = (index - 1 + items.length) % items.length; paint(); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) hide();          // Ctrl+Enter sends: the list just closes
       else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation(); pick(index); }
       else if (e.key === 'Escape') { e.stopImmediatePropagation(); e.stopPropagation(); hide(); }
     }, true);

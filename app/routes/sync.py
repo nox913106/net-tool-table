@@ -37,7 +37,7 @@ from pydantic import BaseModel, Field
 
 from .. import config as C
 from .. import images as img
-from .. import ldapauth, sync
+from .. import ldapauth, richtext, sync
 from ..auth import client_ip, current_user, public_user
 from ..database import get_db
 from ..roles import board_access
@@ -311,9 +311,13 @@ async def drop_device(device_id: int, request: Request):
 
 
 # ------------------------------------------------------------------ permissions (server)
-def _guard(db, user: dict):
-    """The same rules as the board's own endpoints, applied to rows arriving from a standalone copy."""
-    from .tasks import HISTORY_MSG, _can_edit, _check_assignees, _comment_rights, _visible_sql, can_delete, is_history
+RICH_FIELDS = {"tasks": (("description", 5000),), "task_comments": (("body", 4000),)}
+
+
+def _guard(db, user: dict, rewritten: Optional[set] = None):
+    """The same rules as the board's own endpoints, applied to rows arriving from a standalone copy.
+    rewritten collects (table, uid, field) of text this changed, so the copy can be sent what was kept."""
+    from .tasks import HISTORY_MSG, _can_edit, _check_assignees, _comment_rights, _fit, _visible_sql, can_delete, is_history
     from fastapi import HTTPException as HE
     me = user["id"]
     acc = board_access(user)
@@ -327,6 +331,13 @@ def _guard(db, user: dict):
         return seen[card]
 
     async def guard(table, uid, local, changes, op) -> Optional[str]:
+        for f, cap in RICH_FIELDS.get(table, ()):     # Markdown from a copy: the board's own length and link rules
+            if isinstance(changes.get(f), str):
+                clean = _fit(changes[f], cap)
+                if clean != changes[f]:
+                    changes[f] = clean
+                    if rewritten is not None:
+                        rewritten.add((table, uid, f))
         if table == "tasks":
             if op == "insert":
                 if changes.get("owner_id") != me and acc["edit"] != "all":
@@ -430,24 +441,27 @@ NOTE_KINDS = {"assigned", "mention", "comment", "subtask", "blocked", "overdue",
 async def _notes_in(db, notes: dict, user: dict):
     """Notifications the copy made for other people (exactly what the server would have sent for the same
     action), and which of the account's own notifications were read there."""
-    from .tasks import _resolve_people
+    from .tasks import _resolve_people, _visible_sql, _who
+    where, args = _visible_sql(user)
+    who = _who(user)
     for n in (notes.get("new") or [])[:500]:
-        if not isinstance(n, dict) or not isinstance(n.get("uid"), str) or not n.get("user"):
-            continue
+        if not isinstance(n, dict) or not isinstance(n.get("uid"), str) or not n.get("user") or not n.get("task"):
+            continue                                      # what a copy tells people is always about a card
         people = await _resolve_people(db, [str(n["user"])])
         if not people or people[0]["id"] == user["id"]:
             continue
-        task_id = None
-        if n.get("task"):
-            cur = await db.execute("SELECT id FROM tasks WHERE uid = ?", (str(n["task"]),))
-            r = await cur.fetchone()
-            if not r:
-                continue                                  # its card did not make it here
-            task_id = r[0]
+        cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.uid = ? AND {where}", (str(n["task"]), *args))
+        r = await cur.fetchone()
+        if not r:
+            continue                                      # its card did not make it here, or the sender cannot see it
+        task_id = r[0]
         kind = n.get("kind") if n.get("kind") in NOTE_KINDS else "comment"
+        text = str(n.get("text") or "")
+        if not text.startswith(who):
+            text = f"{who}：{text}"                       # whoever sent it is always named, as the board's own notices do
         await db.execute("""INSERT OR IGNORE INTO notifications (uid, user_id, task_id, actor_id, kind, text, created_at, synced)
                             VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), 1)""",
-                         (n["uid"][:40], people[0]["id"], task_id, user["id"], kind, str(n.get("text") or "")[:300],
+                         (n["uid"][:40], people[0]["id"], task_id, user["id"], kind, text[:300],
                           str(n["created_at"])[:19] if n.get("created_at") else None))
     read = [u for u in (notes.get("read") or []) if isinstance(u, str)][:1000]
     for i in range(0, len(read), 400):
@@ -499,7 +513,7 @@ async def _after(db, rep: sync.Report, user: dict, notes: bool = True):
             c = await cur.fetchone()
             if c:
                 people = await _members(db, c["task_id"], "assignee") | await _members(db, c["task_id"], "mention") | {c["owner_id"]}
-                await notify(db, people, c["task_id"], user, "comment", f"{_who(user)} 在「{c['title']}」留言：{(c['body'] or '')[:60]}")
+                await notify(db, people, c["task_id"], user, "comment", f"{_who(user)} 在「{c['title']}」留言：{richtext.excerpt(c['body'], 60)}")
         elif table == "task_members":
             cur = await db.execute("""SELECT m.user_id, m.role, m.task_id, t.title FROM task_members m
                                       JOIN tasks t ON t.id = m.task_id WHERE m.rowid = ?""", (rowid,))
@@ -524,7 +538,15 @@ async def push(request: Request):
             return tuple(r) if r else None
         if isinstance(payload.get("users"), dict):
             await _known_accounts(db, list(payload["users"]))
-        rep = await sync.merge(db, payload, server=True, guard=_guard(db, user), blob_for=staged)
+        rewritten: set = set()
+        rep = await sync.merge(db, payload, server=True, guard=_guard(db, user, rewritten), blob_for=staged)
+        refused = {(t, u) for t, u, _ in rep.rejected}
+        for t, u, f in rewritten - {(t, u, f) for t, u, f in rewritten if (t, u) in refused}:
+            # kept differently from what the copy sent (a link removed, cut to length): a newer clock here,
+            # so the copy's next pull takes the kept text (the copy already holds the clock it sent)
+            await db.execute(f"""UPDATE sync_clock SET ts = max({sync.NOW}, strftime('%Y-%m-%dT%H:%M:%f', ts, '+0.001 seconds')),
+                                  dev = {sync.DEV}, seq = ? WHERE tbl = ? AND uid = ? AND field = ?""",
+                             (await sync.next_seq(db), t, u, f))
         for table, uid, _ in rep.inserted:
             if table == "task_images":
                 await db.execute("DELETE FROM sync_blobs WHERE uid = ?", (uid,))

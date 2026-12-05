@@ -354,6 +354,7 @@ async def export_all():
         return {
             "format": "tool-table",
             "version": 1,
+            "text": "markdown",                      # descriptions are Markdown (26.4.1+); older files hold plain text
             "exported_at": datetime.now().isoformat(timespec="seconds"),
             # Only customised settings, so defaults can evolve
             "settings": {k: v for k, v in settings.items() if k in stored_keys},
@@ -449,7 +450,7 @@ async def import_all(payload: ImportPayload, request: Request):
                     remapped.append(sec)
                 incoming["home_sections"] = remapped
             await write_settings(db, incoming)
-        tasks = await import_tasks(db, data.get("tasks"))
+        tasks = await import_tasks(db, data.get("tasks"), markdown=data.get("text") == "markdown")
         for i, link in enumerate(data.get("quick_links", [])):
             if not link.get("name") or not link.get("url") or unsafe_url(link["url"]):
                 continue

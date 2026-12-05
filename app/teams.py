@@ -22,6 +22,7 @@ from every path count: the editor, drag and drop, closing, standalone copies syn
 """
 import json
 import logging
+import re
 import secrets
 import time
 import urllib.error
@@ -29,7 +30,7 @@ import urllib.request
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from . import sysconfig
+from . import richtext, sysconfig
 from .database import CAPTURE, get_db
 
 log = logging.getLogger("tool_table.teams")
@@ -284,6 +285,14 @@ async def digest(now: Optional[float] = None) -> int:
         await db.close()
 
 
+def _comment_text(body: Optional[str]) -> str:
+    """A comment's first 200 characters (as change_log keeps it) → one plain line of at most 120."""
+    body = body or ""
+    if len(body) >= 200:                       # cut there: a link the cut went through keeps only its text
+        body = re.sub(r"!?(?<!\\)\[([^\[\]\n]*)(?:\]\([^)\n]*)?$", r"\1", body)
+    return richtext.excerpt(body, 120)
+
+
 async def _lines(db, rows: List[dict], L: str) -> List[str]:
     """One line per (item, field): the first old value → the last new value, by whom."""
     names: Dict[int, str] = {}
@@ -324,7 +333,7 @@ async def _lines(db, rows: List[dict], L: str) -> List[str]:
         elif r["tbl"] == "s" and r["field"] == "-":
             out.append(w("del_sub", L, r["old"]) + by)
         elif r["tbl"] == "c":
-            out.append(w("comment", L, (r["new"] or "")[:120]) + by)
+            out.append(w("comment", L, _comment_text(r["new"])) + by)
         elif r["tbl"] == "m":
             name = await _fmt(db, "assignee", r["new"] or r["old"], L)
             out.append(w("add_owner" if r["new"] else "del_owner", L, name) + by)
