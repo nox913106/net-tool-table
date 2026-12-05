@@ -1765,7 +1765,7 @@ const TTBoard = window.TTBoard = (() => {
 
   /** 「AI 建議」: suggested content, execution flow and screenshots for this card / subtask (app/ai_assist.py);
    *  「加到說明」 appends the text to the description box (saved with the form). Shown only when AI is on. */
-  /** AiPM for this card (its project when it belongs to one), pointed at the card or subtask. */
+  /** 賈維斯 for this card (its project when it belongs to one), pointed at the card or subtask. */
   function aipmBtn(cardId, sub = null) {
     return window.TTAIPM ? TTAIPM.button(cardId, { target: { card: cardId, sub } }, 'btn btn-ghost') : null;
   }

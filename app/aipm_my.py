@@ -1,20 +1,20 @@
 """
-我的 AiPM: each person's work secretary and project manager, for every department.
+我的賈維斯: each person's work secretary and project manager, for every department.
 
-The main way to work with the system: people talk to AiPM instead of filling in boards. Everything here stays
+The main way to work with the system: people talk to 賈維斯 instead of filling in boards. Everything here stays
 within what the person can already see, and the hard rules of app/aipm.py hold:
 
-  chat       say what happened (with screenshots), across all one's work. AiPM works out which item each part
+  chat       say what happened (with screenshots), across all one's work. 賈維斯 works out which item each part
              belongs to and offers 「記錄」 entries — one click by the person who said it records them as that
              person's own comments on those items (screenshots attached). Changes it suggests (dates, new work …)
-             go to the project's AiPM panel and wait for the project's lead or a board administrator.
+             go to the project's 賈維斯 panel and wait for the project's lead or a board administrator.
   daily      at the 巡檢 time, a personal check-in for each person with open items of their own: what is overdue,
              due today, blocked or quiet; answering it is an ordinary chat (no AI call is spent on the check-in).
   meeting    paste the notes of a meeting (no recording): minutes with attendees, points, decisions, action
              items (→ suggested new work, approved as usual), open questions, and records per item.
   recall     every chat also gets the meeting minutes, comments and own notes that match its words (only from
-             cards the person can see), so AiPM can answer 「上週跟廠商開會決定了什麼？」 with sources.
-  closure    when a leaf item is completed, the person responsible is asked to align the closure with AiPM
+             cards the person can see), so 賈維斯 can answer 「上週跟廠商開會決定了什麼？」 with sources.
+  closure    when a leaf item is completed, the person responsible is asked to align the closure with 賈維斯
              (checklist + a 結案摘要 kept as a comment). Not aligned = flagged, never blocked.
 """
 import asyncio
@@ -198,7 +198,7 @@ async def recall(request, text: str, limit: int = 20) -> List[str]:
 
 
 # ---------------------------------------------------------------- the prompts
-MY_SYSTEM = """你是 AiPM：這位同事的工作秘書兼專案經理。公司各部門都在用你——行政、管理、PM、基礎架構（Infra）、研發（RD）、採購、人資、財務、業務等；依每件事的領域用相應的專業判斷。
+MY_SYSTEM = """你是賈維斯：這位同事的工作秘書兼專案經理。公司各部門都在用你——行政、管理、PM、基礎架構（Infra）、研發（RD）、採購、人資、財務、業務等；依每件事的領域用相應的專業判斷。
 同事很忙：他跟你說話、貼截圖、開完會貼筆記，你負責記錄、整理、追蹤與回想，讓他不用自己記筆記、不用回憶會議內容。
 你主動、比他多想一步：預判風險與連鎖影響，提醒該補的工作、完成條件、該留的紀錄與要協調的人。
 你提出的變更（日期、狀態、負責人、新增工作…）都要專案負責人或看板管理人核准才會生效；已完成或取消的項目不能變更。
@@ -258,7 +258,7 @@ def _records(raw_records, snap) -> List[dict]:
 
 
 async def _file(plan: Dict, snap: Dict, request, source: str) -> List[dict]:
-    """Suggested changes and follow-ups go to each project's AiPM panel (approval rules there); approvers are told."""
+    """Suggested changes and follow-ups go to each project's 賈維斯 panel (approval rules there); approvers are told."""
     from .routes.tasks import notify
     user = request.state.user
     codes = {it["code"]: it for it in snap["items"]}
@@ -289,7 +289,7 @@ async def _file(plan: Dict, snap: Dict, request, source: str) -> List[dict]:
             cur = await db.execute("SELECT title FROM tasks WHERE id = ?", (root,))
             r = await cur.fetchone()
             to = {a["id"] for a in await aipm.approvers(db, root)}
-            await notify(db, to, root, user, "aipm", f"AiPM「{r['title'] if r else ''}」：{n} 項變更等你核准")
+            await notify(db, to, root, user, "aipm", f"賈維斯「{r['title'] if r else ''}」：{n} 項變更等你核准")
             for s in sent:
                 if s["root"] == root:
                     s["approvers"] = [a["name"] for a in await aipm.approvers(db, root)]
@@ -383,7 +383,7 @@ async def record(entries: List[dict], upload_ids: List[int], request) -> List[di
 # ---------------------------------------------------------------- chat
 async def chat(request, text: str, upload_ids: List[int]) -> Dict:
     if not aipm.enabled():
-        raise ValueError("AiPM 尚未啟用（後台 AI 接入點）")
+        raise ValueError("賈維斯尚未啟用（後台 AI 接入點）")
     user = request.state.user
     snap = await context(request)
     hits = await recall(request, text)
@@ -398,7 +398,7 @@ async def chat(request, text: str, upload_ids: List[int]) -> Dict:
     finally:
         await db.close()
     today = snap["today"]
-    convo = "\n".join(f"{'我' if h['role'] == 'user' else 'AiPM'}（{h['at'][5:16]}）：{(h['text'] or '')[:400]}" for h in hist) or "（無）"
+    convo = "\n".join(f"{'我' if h['role'] == 'user' else '賈維斯'}（{h['at'][5:16]}）：{(h['text'] or '')[:400]}" for h in hist) or "（無）"
     prompt = (f"今天 {today.isoformat()}（週{'一二三四五六日'[today.weekday()]}）。同事：{user.get('display_name') or user.get('username')}"
               f"（帳號 {user.get('username')}）\n\n## 他的工作與看得到的卡片（[代號]｜名稱｜狀態｜…）\n{_lines(snap)}"
               f"\n\n## 可能相關的過去紀錄（回想時引用來源編號）\n" + ("\n".join(hits) or "（沒有找到）")
@@ -419,7 +419,7 @@ async def chat(request, text: str, upload_ids: List[int]) -> Dict:
     db = await get_db()
     try:
         cur = await db.execute("INSERT INTO aipm_personal (user_id, role, kind, text, payload) VALUES (?, 'aipm', 'chat', ?, ?)",
-                               (user.get("id"), plan["reply"] or "（AiPM 沒有回覆文字）", json.dumps(payload, ensure_ascii=False)))
+                               (user.get("id"), plan["reply"] or "（賈維斯沒有回覆文字）", json.dumps(payload, ensure_ascii=False)))
         await db.commit()
         return {"id": cur.lastrowid}
     finally:
@@ -429,7 +429,7 @@ async def chat(request, text: str, upload_ids: List[int]) -> Dict:
 # ---------------------------------------------------------------- meetings
 async def meeting(request, title: str, held_on: Optional[str], text: str, project_id: Optional[int]) -> Dict:
     if not aipm.enabled():
-        raise ValueError("AiPM 尚未啟用（後台 AI 接入點）")
+        raise ValueError("賈維斯尚未啟用（後台 AI 接入點）")
     user = request.state.user
     snap = await context(request, project_id)
     hits = await recall(request, title + " " + text[:2000], 10)
@@ -586,7 +586,7 @@ async def daily(force: bool = False) -> int:
                 continue                                 # nothing in the next 14 days, nothing late or stuck: no message
             await db.execute("INSERT INTO aipm_personal (user_id, role, kind, text, payload) VALUES (?, 'aipm', 'daily', ?, ?)",
                              (u["id"], text, json.dumps({"items": total, "urgent": urgent})))
-            await notify(db, {u["id"]}, None, aipm.SYSTEM, "aipm_my", f"AiPM 每日對齊：未來 {DAILY_DAYS} 天有 {total} 項工作" + (f"，{urgent} 項要注意" if urgent else ""))
+            await notify(db, {u["id"]}, None, aipm.SYSTEM, "aipm_my", f"賈維斯每日對齊：未來 {DAILY_DAYS} 天有 {total} 項工作" + (f"，{urgent} 項要注意" if urgent else ""))
             n += 1
         await db.commit()
     finally:
@@ -595,7 +595,7 @@ async def daily(force: bool = False) -> int:
 
 
 async def closures() -> int:
-    """Leaf items completed since the last look: ask the person responsible to align the closure with AiPM."""
+    """Leaf items completed since the last look: ask the person responsible to align the closure with 賈維斯."""
     from .routes.tasks import notify
     conf = _conf()
     db = await get_db()
@@ -623,7 +623,7 @@ async def closures() -> int:
                 continue
             n += 1
             if who and await aipm.sees(db, who, [card]):
-                await notify(db, {who}, card, aipm.SYSTEM, "aipm_close", f"「{title}」已完成：請跟 AiPM 做結案對齊（完成條件、紀錄、結案摘要）")
+                await notify(db, {who}, card, aipm.SYSTEM, "aipm_close", f"「{title}」已完成：請跟賈維斯做結案對齊（完成條件、紀錄、結案摘要）")
         await db.commit()
         _save(closure_since=now)
         return n

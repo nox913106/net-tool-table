@@ -2457,7 +2457,7 @@
       temperature: input(S.temperature, { type: 'number', min: '0', max: '2', step: '0.1' }),
       system_prompt: el('textarea', { class: 'textarea', rows: '4' }),
       images_to_cloud: switchCtl(S.images_to_cloud, _t('允許把截圖送到雲端服務（預設只送地端）'), () => {}),
-      aipm_enabled: switchCtl(S.aipm_enabled, _t('啟用 AiPM（AI 專案經理）'), () => {}),
+      aipm_enabled: switchCtl(S.aipm_enabled, _t('啟用賈維斯（AI 專案經理）'), () => {}),
       aipm_patrol: input(S.aipm_patrol || '08:30', { type: 'time' }),
       aipm_daily: switchCtl(S.aipm_daily !== false, _t('每日對齊：巡檢時間私訊每個人未來 14 天的工作（只列他自己的項目，含逾期與卡住）'), () => {}),
       aipm_autostart: switchCtl(S.aipm_autostart !== false, _t('開始日自動開工：還是「新建」的工作在開始時間到了時自動改為「進行中」——有填時間的到那個時間、只填日期的在當天巡檢時間（每 10 分鐘檢查；可復原，通知負責人；硬性規則唯一的例外；不需要 AI 服務也會執行）'), () => {}),
@@ -2485,8 +2485,8 @@
         field(_t('溫度（只送給勾選「傳送溫度」的服務）'), sf.temperature)),
       field(_t('系統提示詞（預設）'), sf.system_prompt, _t('功能沒有指定時使用；用來約束語氣、語言與「只根據提供的內容回答」')),
       sf.images_to_cloud,
-      el('h4', { class: 'sys-sub', text: 'AiPM' }),
-      el('p', { class: 'hint', text: _t('AiPM 會讀整個專案、預估風險、追問、建議補充的工作與截圖紀錄；專案有變動時（每 10 分鐘檢查，同一專案最多每 30 分鐘一次）與每天的巡檢時間會主動檢視。硬性規則：AiPM 不會自己改任何東西，每一項變更都要專案負責人或看板管理人（看板總管理者 RW、該部門的部門看板管理者 RW）核准，已完成或取消的項目不會被變更；通知只送給相關、而且本來就看得到該卡片的帳號。') }),
+      el('h4', { class: 'sys-sub', text: '賈維斯' }),
+      el('p', { class: 'hint', text: _t('賈維斯會讀整個專案、預估風險、追問、建議補充的工作與截圖紀錄；專案有變動時（每 10 分鐘檢查，同一專案最多每 30 分鐘一次）與每天的巡檢時間會主動檢視。硬性規則：賈維斯不會自己改任何東西，每一項變更都要專案負責人或看板管理人（看板總管理者 RW、該部門的部門看板管理者 RW）核准，已完成或取消的項目不會被變更；通知只送給相關、而且本來就看得到該卡片的帳號。') }),
       sf.aipm_enabled, sf.aipm_daily, sf.aipm_autostart,
       el('div', { class: 'sys-form' }, field(_t('每日巡檢時間'), sf.aipm_patrol, _t('進行中的專案每天檢視一次，結果通知專案負責人'))),
       el('div', { class: 'sys-actions' }, saveS));
@@ -2605,7 +2605,7 @@
       f.extra_body = el('textarea', { class: 'textarea mono', rows: '2', placeholder: '{"top_p": 0.9}' }); f.extra_body.value = v.extra_body || '';
       f.note = el('textarea', { class: 'textarea', rows: '2' }); f.note.value = v.note || '';
       f.send_temperature = switchCtl(!!v.send_temperature, _t('傳送溫度（目前的 Claude 模型不接受，預設不傳）'), () => {});
-      f.vision = switchCtl(!!v.vision, _t('可看圖片（模型支援看圖；AiPM 的截圖只送給勾選的服務）'), () => {});
+      f.vision = switchCtl(!!v.vision, _t('可看圖片（模型支援看圖；賈維斯的截圖只送給勾選的服務）'), () => {});
       const kindSel = sel('kind', D.kinds);
       const billSel = sel('billing', D.billing);
       const rowsFor = {};

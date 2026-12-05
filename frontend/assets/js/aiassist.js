@@ -85,8 +85,8 @@
   const AIPM_INTRO = '以下是 AI 助理的建議與後續討論。請依此檢視，提出需要核准的具體變更與要追蹤的事項；不清楚或需要人決定的地方，請向相關的人追問。\n\n';
   /**
    * An AI answer you keep working with: ask a follow-up or add what the AI didn't know (the server rebuilds the
-   * same request from what you may see now, plus the conversation), and hand the result to AiPM, which turns it
-   * into concrete changes that wait for the project owner's approval (AiPM never changes anything by itself).
+   * same request from what you may see now, plus the conversation), and hand the result to 賈維斯, which turns it
+   * into concrete changes that wait for the project owner's approval (賈維斯 never changes anything by itself).
    */
   function conversation(first, ctx, { onUse, aipm } = {}) {
     const history = [];
@@ -97,8 +97,8 @@
     const input = el('textarea', { class: 'textarea ai-follow-input', rows: '2',
       placeholder: _t('追問或補充，例如：「第 2 點已經做完了」、「供應商延到 12/20，請重排」、「這一步誰來做比較好？」（Ctrl+Enter 送出）') });
     const send = el('button', { class: 'btn btn-sm btn-primary', type: 'button', html: svg('send') + _t('追問／補充') });
-    const toPm = aipm && window.TTAIPM ? el('button', { class: 'btn btn-sm', type: 'button', html: svg('sparkles') + _t('交給 AiPM 變成專案行動'),
-      title: _t('AiPM 依這段對話提出具體的變更（等負責人核准）與追問，不會自己改任何東西') }) : null;
+    const toPm = aipm && window.TTAIPM ? el('button', { class: 'btn btn-sm', type: 'button', html: svg('sparkles') + _t('交給賈維斯變成專案行動'),
+      title: _t('賈維斯依這段對話提出具體的變更（等負責人核准）與追問，不會自己改任何東西') }) : null;
     const ask = async () => {
       const q = input.value.trim();
       if (!q) return;
@@ -214,7 +214,7 @@
   }
 
   function reportView(r, req) {
-    // the project's AiPM for a project report; "我的 AiPM" (which works out which project each point belongs to) otherwise
+    // the project's 賈維斯 for a project report; "我的賈維斯" (which works out which project each point belongs to) otherwise
     const aipm = req && req.scope === 'project'
       ? async text => { await api(`/api/aipm/${req.project_id}/chat`, { method: 'POST', body: { text, record: false } }); TTAIPM.open(req.project_id); }
       : async text => {

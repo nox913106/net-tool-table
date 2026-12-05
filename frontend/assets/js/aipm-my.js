@@ -1,8 +1,8 @@
-/* IPMS — 我的 AiPM (#/aipm): each person's work secretary and project manager (app/aipm_my.py, /api/aipm-my).
-   對話: say what happened (paste screenshots); AiPM sorts it onto the right items — one click records them as my
+/* IPMS — 我的賈維斯 (#/aipm): each person's work secretary and project manager (app/aipm_my.py, /api/aipm-my).
+   對話: say what happened (paste screenshots); 賈維斯 sorts it onto the right items — one click records them as my
    own comments; changes it suggests wait for the project's lead / a board administrator; ask it what was said or
    decided before (answers cite their sources). 會議: paste a meeting's notes → minutes, decisions, action items.
-   結案對齊: items finished recently — checklist and a 結案摘要 (AiPM can draft it). Right: today's work. */
+   結案對齊: items finished recently — checklist and a 結案摘要 (賈維斯 can draft it). Right: today's work. */
 (() => {
   const { el, svg, api, toast, esc } = TT;
   const md = t => (window.TTAI ? TTAI.md(t) : esc(t));
@@ -19,13 +19,13 @@
 
   async function render(view, { tab = 'chat', id = null } = {}) {
     const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' }, el('span', { class: 'page-icon', html: svg('message') }),
-      el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('我的 AiPM') }),
+      el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('我的賈維斯') }),
         el('p', { class: 'page-desc', text: _t('你的工作秘書兼專案經理：跟它說發生了什麼、貼截圖、貼會議筆記，它幫你記到對的項目、追蹤、提醒，也記得之前說過與決定過的事。') }))));
     view.replaceChildren(head, el('p', { class: 'hint', text: _t('載入中…') }));
     try { S = await api('/api/aipm-my'); } catch (e) { view.replaceChildren(head, el('p', { class: 'ai-err', text: e.message })); return; }
     if (!S.enabled) {
-      view.replaceChildren(head, el('div', { class: 'empty' }, el('div', { class: 'empty-icon', html: svg('sparkles') }), el('h3', { text: _t('AiPM 尚未啟用') }),
-        el('p', { text: _t('請系統管理員到後台「AI 接入點」啟用 AI 與 AiPM。') })));
+      view.replaceChildren(head, el('div', { class: 'empty' }, el('div', { class: 'empty-icon', html: svg('sparkles') }), el('h3', { text: _t('賈維斯尚未啟用') }),
+        el('p', { text: _t('請系統管理員到後台「AI 接入點」啟用 AI 與賈維斯。') })));
       return;
     }
     const tabs = [['chat', _t('對話')], ['meetings', _t('會議')], ['closures', _t('結案對齊')]];
@@ -63,20 +63,20 @@
     };
     return el('aside', { class: 'my-side' }, el('h3', { html: svg('calendar') + esc(_t('今天的工作（{0}）', w.length)) }),
       w.length ? el('div', { class: 'my-works' }, ...w.slice(0, 40).map(row)) : el('p', { class: 'hint', text: _t('目前沒有進行中的工作。') }),
-      el('p', { class: 'hint', text: _t('點一項開啟該專案的 AiPM。卡住、逾期的排在前面。') }));
+      el('p', { class: 'hint', text: _t('點一項開啟該專案的賈維斯。卡住、逾期的排在前面。') }));
   }
 
   // ---------------------------------------------------------------- conversation
   function chatView() {
     const msgs = el('div', { class: 'aipm-msgs my-msgs' });
     if (!S.messages.length) {
-      msgs.append(el('div', { class: 'aipm-intro' }, el('h3', { html: svg('sparkles') + esc(_t('{0}，我是你的 AiPM', S.name)) }),
+      msgs.append(el('div', { class: 'aipm-intro' }, el('h3', { html: svg('sparkles') + esc(_t('{0}，我是你的賈維斯', S.name)) }),
         el('p', { text: _t('有什麼事直接跟我說：做了什麼、遇到什麼、下一步、需要誰幫忙，可以貼截圖。一段話裡有好幾件事也沒關係，我會分別記到對的項目，你按一下確認就好。') }),
         el('p', { text: _t('也可以問我：「上週跟廠商開會決定了什麼？」「這台交換器之前出過什麼問題？」我會從會議紀錄、留言與你說過的話裡找，並附上來源。') }),
         el('p', { class: 'hint', text: _t('每天巡檢時間我會跟你對齊一次今天的工作。我建議的變更（日期、負責人、新增工作…）要專案負責人或看板管理人核准才會生效。') })));
     }
     for (const m of S.messages) msgs.append(m.role === 'user' ? userMsg(m) : aiMsg(m));
-    msgs.append(el('div', { class: 'aipm-thinking', hidden: true }, el('i', { html: svg('sparkles') }), el('span', { text: _t('AiPM 正在思考…') })));
+    msgs.append(el('div', { class: 'aipm-thinking', hidden: true }, el('i', { html: svg('sparkles') }), el('span', { text: _t('賈維斯正在思考…') })));
     return el('section', { class: 'my-chat' }, msgs, composer(msgs));
   }
 
@@ -103,7 +103,7 @@
       el('small', { class: 'hint', text: [m.at.slice(5, 16), p.model || '', p.images_seen ? _t('已看過截圖') : ''].filter(Boolean).join(' · ') }));
   }
 
-  /** Entries AiPM wants to record: tick, change the item or the text, press 記錄. */
+  /** Entries 賈維斯 wants to record: tick, change the item or the text, press 記錄. */
   function recordsBox(records, send, nPics) {
     const box = el('div', { class: 'my-records' });
     const paint = () => {
@@ -141,7 +141,7 @@
   }
 
   function composer(msgs) {
-    const text = el('textarea', { class: 'textarea', rows: '3', placeholder: _t('跟 AiPM 說：例如「UPS 報價收到了，比預算高 8%，要等主管簽核；機房門禁卡今天發完了」或「上次跟廠商開會決定了什麼？」') });
+    const text = el('textarea', { class: 'textarea', rows: '3', placeholder: _t('跟賈維斯說：例如「UPS 報價收到了，比預算高 8%，要等主管簽核；機房門禁卡今天發完了」或「上次跟廠商開會決定了什麼？」') });
     text.value = draft;
     text.addEventListener('input', () => { draft = text.value; });
     const thumbs = el('div', { class: 'aipm-thumbs' });
@@ -184,7 +184,7 @@
     send.addEventListener('click', go);
     text.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } });
     zone.append(text, thumbs, el('div', { class: 'aipm-row' }, attach, el('span', { class: 'spacer' }), el('small', { class: 'hint', text: 'Ctrl+Enter' }), send),
-      ...(S.vision ? [] : [el('p', { class: 'hint', text: _t('目前的 AI 服務看不到圖片（或不允許把圖片送到雲端）：截圖會在記錄時附上，AiPM 只依文字判斷。') })]));
+      ...(S.vision ? [] : [el('p', { class: 'hint', text: _t('目前的 AI 服務看不到圖片（或不允許把圖片送到雲端）：截圖會在記錄時附上，賈維斯只依文字判斷。') })]));
     return zone;
   }
 
@@ -193,21 +193,21 @@
     const title = el('input', { class: 'input', maxlength: '200', placeholder: _t('例如：UPS 更換協調會') });
     const day = el('input', { class: 'input', type: 'date', value: iso(new Date()) });
     const projects = (window.TTBoard?.all?.() || []).filter(t => t.kind === 'project' && !t.history);
-    const proj = el('select', { class: 'select' }, el('option', { value: '', text: _t('（由 AiPM 判斷）') }), ...projects.map(p => el('option', { value: p.id, text: p.title })));
+    const proj = el('select', { class: 'select' }, el('option', { value: '', text: _t('（由賈維斯判斷）') }), ...projects.map(p => el('option', { value: p.id, text: p.title })));
     const text = el('textarea', { class: 'textarea', rows: '10', placeholder: _t('貼上會議筆記、逐字稿或重點（誰說了什麼、決定了什麼、誰要做什麼、什麼時候）') });
     const go = el('button', { class: 'btn btn-primary', type: 'button', html: svg('sparkles') + _t('整理會議紀錄') });
     const out = el('div', {});
     go.addEventListener('click', async () => {
       if (text.value.trim().length < 10) { toast(_t('請貼上會議內容'), true); text.focus(); return; }
       go.disabled = true;
-      out.replaceChildren(el('div', { class: 'ai-wait', html: svg('sparkles') + esc(_t('AiPM 正在整理會議紀錄…')) }));
+      out.replaceChildren(el('div', { class: 'ai-wait', html: svg('sparkles') + esc(_t('賈維斯正在整理會議紀錄…')) }));
       try {
         const r = await api('/api/aipm-my/meetings', { method: 'POST', body: { title: title.value.trim(), held_on: day.value || null, text: text.value, project_id: proj.value ? Number(proj.value) : null } });
         location.hash = `#/aipm/meetings/${r.id}`;
       } catch (e) { out.replaceChildren(el('p', { class: 'ai-err', text: e.message })); go.disabled = false; }
     });
     return el('section', { class: 'ai-card' }, el('h2', { html: svg('users') + esc(_t('整理一場會議')) }),
-      el('p', { class: 'hint', text: _t('不錄音：開完會把筆記或重點貼上來，AiPM 整理出摘要、決議、待辦與未決問題。待辦會變成建議的新工作，由專案負責人或看板管理人核准；相關項目可以一鍵記錄。') }),
+      el('p', { class: 'hint', text: _t('不錄音：開完會把筆記或重點貼上來，賈維斯整理出摘要、決議、待辦與未決問題。待辦會變成建議的新工作，由專案負責人或看板管理人核准；相關項目可以一鍵記錄。') }),
       el('div', { class: 'sys-form' }, el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('會議名稱') }), title),
         el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('日期') }), day),
         el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('相關專案') }), proj)),
@@ -245,15 +245,15 @@
   function closuresView() {
     const cs = S.closures;
     if (!cs.length) return el('section', { class: 'ai-card' }, el('h2', { html: svg('check') + esc(_t('結案對齊')) }),
-      el('p', { class: 'hint', text: _t('沒有等你對齊的結案。項目完成後，AiPM 會請負責的人在這裡確認完成條件與紀錄，並留下結案摘要；沒對齊的會被標記，但不會擋住結案。') }));
+      el('p', { class: 'hint', text: _t('沒有等你對齊的結案。項目完成後，賈維斯會請負責的人在這裡確認完成條件與紀錄，並留下結案摘要；沒對齊的會被標記，但不會擋住結案。') }));
     return el('section', { class: 'ai-card' }, el('h2', { html: svg('check') + esc(_t('結案對齊（{0}）', cs.length)) }),
-      el('p', { class: 'hint', text: _t('確認完成條件與紀錄，寫一段結案摘要（可以請 AiPM 先寫草稿）。摘要會用你的名義記成該項目的留言。') }),
+      el('p', { class: 'hint', text: _t('確認完成條件與紀錄，寫一段結案摘要（可以請賈維斯先寫草稿）。摘要會用你的名義記成該項目的留言。') }),
       ...cs.map(closure));
   }
 
   function closure(c) {
     const ta = el('textarea', { class: 'textarea', rows: '4', placeholder: _t('做了什麼、結果、是否達到完成條件、留下哪些紀錄、遺留事項') });
-    const draftBtn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('sparkles') + _t('AiPM 幫我寫') });
+    const draftBtn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('sparkles') + _t('賈維斯幫我寫') });
     draftBtn.addEventListener('click', async () => {
       draftBtn.disabled = true;
       try { const r = await api(`/api/aipm-my/closures/${c.id}/draft`, { method: 'POST' }); ta.value = r.text; } catch (e) { toast(e.message, true); }

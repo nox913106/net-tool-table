@@ -103,7 +103,7 @@ async def _scheduler():
                 await loop.run_in_executor(None, cleanup_images, DB_PATH)
             except Exception:
                 pass
-        if tick % 10 == 3:                      # every 10 minutes: AiPM's review after changes and the daily 巡檢 (app/aipm.py)
+        if tick % 10 == 3:                      # every 10 minutes: 賈維斯's review after changes and the daily 巡檢 (app/aipm.py)
             try:
                 from .aipm import start_tick
                 start_tick()

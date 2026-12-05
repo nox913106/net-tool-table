@@ -1,13 +1,13 @@
 """
-我的 AiPM API (app/aipm_my.py) — everything here is the signed-in person's own, or what they can already see.
+我的賈維斯 API (app/aipm_my.py) — everything here is the signed-in person's own, or what they can already see.
 
   GET  /api/aipm-my                        my conversation, closures to align, meetings, today's work
   GET  /api/aipm-my/count                  closures waiting (for the sidebar badge)
-  POST /api/aipm-my/chat                   text + screenshots (multipart) → AiPM's reply with records to confirm
+  POST /api/aipm-my/chat                   text + screenshots (multipart) → 賈維斯's reply with records to confirm
   POST /api/aipm-my/messages/{id}/record   record the chosen entries as my comments on those items
   POST /api/aipm-my/meetings               meeting notes → minutes          GET .../meetings/{id}   one meeting
   POST /api/aipm-my/meetings/{id}/record   record the minutes' entries on the items
-  POST /api/aipm-my/closures/{id}/draft    AiPM drafts the 結案摘要       POST .../closures/{id}/align   align
+  POST /api/aipm-my/closures/{id}/draft    賈維斯 drafts the 結案摘要       POST .../closures/{id}/align   align
 """
 import json
 from typing import Dict, List, Optional
@@ -257,7 +257,7 @@ async def _closure(cid: int, request) -> dict:
 
 @router.post("/closures/{cid}/draft")
 async def draft_closure(cid: int, request: Request):
-    """AiPM drafts the 結案摘要 from the item's description and comments."""
+    """賈維斯 drafts the 結案摘要 from the item's description and comments."""
     import asyncio
     c = await _closure(cid, request)
     user = request.state.user

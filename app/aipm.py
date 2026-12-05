@@ -1,8 +1,8 @@
 """
-AiPM: a proactive AI project manager on top of the AI 接入點 (app/ai.py).
+賈維斯: a proactive AI project manager on top of the AI 接入點 (app/ai.py).
 
 For every department (administration, management, PM, infrastructure, R&D …), not only engineers.
-A member pastes screenshots and writes a line about what happened; AiPM reads the whole project (every
+A member pastes screenshots and writes a line about what happened; 賈維斯 reads the whole project (every
 level, dates, owners, notes, attachments), what the system computes on its own (overdue, blocked, stale,
 milestones coming up, no owner / no date / no estimate, done without any record, schedule behind plan) and
 its own open items, and answers with
@@ -12,10 +12,10 @@ its own open items, and answers with
   questions    up to 3 precise follow-up questions with clickable options, sent to the right person
   proposals    changes to the project: append_note (acceptance criteria, screenshot checklist, notes) — low risk;
                add_subtask / set_dates / set_status / set_assignee / set_priority / set_blocked — high risk.
-               HARD RULE: AiPM never changes anything by itself. Every change waits until the project's lead
+               HARD RULE: 賈維斯 never changes anything by itself. Every change waits until the project's lead
                (負責人, the owner of the project card) or a board administrator with edit rights over it
                (看板總管理者 RW, or the 部門看板管理者 RW of its departments) approves it; items that are complete
-               or canceled are never changed by AiPM. The one exception (a setting, on by default): autostart()
+               or canceled are never changed by 賈維斯. The one exception (a setting, on by default): autostart()
                moves work still 「新建」 on its start date to 「進行中」 at the morning 巡檢 — undoable, owners told.
   tracking     things to follow up (a vendor reply, a change window, a check after go-live …)
 
@@ -28,7 +28,7 @@ approvers) and only if that person can already see the card it is about. In the 
 messages and items about cards they can see (each message keeps the cards its context covered).
 
 An approved change goes through the board's own route functions with the approver's request (the usual
-permissions apply too); the background review reads as 「AiPM」 (a system account that can see every card) but
+permissions apply too); the background review reads as 「賈維斯」 (a system account that can see every card) but
 changes nothing.
 Screenshots are sent only to services marked 「可看圖片」 that are on-premises, unless cloud images are
 allowed (ai.sees_images). Tables are local to each copy and never synced.
@@ -50,15 +50,24 @@ from .database import get_db
 
 log = logging.getLogger("tool_table")
 
-SYSTEM = {**ANON, "username": "aipm", "display_name": "AiPM", "role": "superadmin", "sys_admin": 0}
+SYSTEM = {**ANON, "username": "aipm", "display_name": "賈維斯", "role": "superadmin", "sys_admin": 0}
 LOW = ("append_note",)
 HIGH = ("add_subtask", "set_dates", "set_status", "set_assignee", "set_priority", "set_blocked")
 ACTION_ZH = {"append_note": "補充說明", "add_subtask": "新增工作", "set_dates": "調整日期", "set_status": "變更狀態",
              "set_assignee": "指派負責人", "set_priority": "調整優先度", "set_blocked": "標記卡住"}
 MAX_IMAGES, MAX_IMAGE_BYTES = 6, 5 * 1024 * 1024
 STALE_DAYS = 5
+# questions: asked only when an answer changes a decision. How many one review may ask, by what started it
+# (a reply to its own questions and a review after a change ask none, so answering never starts another round);
+# at most OPEN_QUESTIONS waiting per project and PER_PERSON per person; never the same (or a similar) question
+# twice, answered, skipped or not; one item at most once in QUESTION_GAP_DAYS; unanswered after
+# QUESTION_EXPIRE_DAYS days it is set aside by itself.
+ASK = {"chat": 2, "manual": 1, "patrol": 1, "event": 0, "answer": 0}
+OPEN_QUESTIONS, PER_PERSON = 3, 2
+QUESTION_GAP_DAYS, QUESTION_EXPIRE_DAYS = 7, 7
+SIMILAR = 0.4
 EVENT_GAP_MIN, EVENT_SETTLE_MIN = 30, 10
-NOTE_MARK = "【AiPM】"
+NOTE_MARK = "【賈維斯】"
 
 
 def sys_request():
@@ -100,7 +109,7 @@ async def _root(db, card_id: int) -> Dict:
     if not r:
         raise ValueError("找不到這張卡片")
     r = dict(r)
-    if r["kind"] != "project" and r["project_id"]:            # a card of a project: AiPM works on the whole project
+    if r["kind"] != "project" and r["project_id"]:            # a card of a project: 賈維斯 works on the whole project
         cur = await db.execute("SELECT id, title, kind, status, project_id FROM tasks WHERE id = ? AND kind = 'project'", (r["project_id"],))
         p = await cur.fetchone()
         if p:
@@ -157,7 +166,7 @@ async def snapshot(request, card_id: int) -> Dict:
             it["last_act"] = A._d(it.get("updated"))
     sig = signals(items, today)
     db = await get_db()
-    try:                                     # closed without being aligned with AiPM: flagged (never blocked)
+    try:                                     # closed without being aligned with 賈維斯: flagged (never blocked)
         cl = await _rows(db, f"SELECT card_id, sub_id, title, closed_at FROM aipm_closures WHERE aligned = 0 AND card_id IN ({marks})", cards)
     finally:
         await db.close()
@@ -166,7 +175,7 @@ async def snapshot(request, card_id: int) -> Dict:
         it = where.get((c["card_id"], c["sub_id"]))
         if it:
             sig.append({"code": it["code"], "kind": "unaligned", "severity": "medium", "title": it["title"],
-                        "text": f"已結案但還沒跟 AiPM 做結案對齊（{str(c['closed_at'] or '')[:10]}）"})
+                        "text": f"已結案但還沒跟賈維斯做結案對齊（{str(c['closed_at'] or '')[:10]}）"})
     return {"root": root, "items": items, "people": people, "signals": sig, "today": today}
 
 
@@ -223,10 +232,10 @@ def signals(items: List[Dict], today: date) -> List[Dict]:
 
 
 # ---------------------------------------------------------------- prompt
-SYSTEM_PROMPT = """你是 AiPM：一位資深的專案經理，協助全公司各部門的專案——行政、管理、PM、基礎架構（Infra）、研發（RD）、採購、人資、財務、業務等。
+SYSTEM_PROMPT = """你是賈維斯：一位資深的專案經理，協助全公司各部門的專案——行政、管理、PM、基礎架構（Infra）、研發（RD）、採購、人資、財務、業務等。
 先從專案內容判斷它屬於哪個領域，用那個領域的專業來看：例如 Infra 的變更管理與停機窗口、RD 的需求、測試與發佈、行政與採購的簽核、合約與交期、活動的場地與人員。
 你主動、比負責的人多想一步：預判接下來可能發生的事與連鎖影響（相依工作、時程、簽核、採購交期、人力負荷），指出該補的工作項目、完成或驗收條件、該留的截圖與紀錄、要協調的人。
-成員應該專注在自己的專業，你負責把專案內容與追蹤做完整：寫好的補充要能直接放進文件；問題要具體、一次最多 3 個，並附上可以直接點選的選項。
+成員應該專注在自己的專業，你負責把專案內容與追蹤做完整：寫好的補充要能直接放進文件；只有在答案會改變決定、而且資料裡查不到時才發問，一次最多 1–2 個，附上可以直接點選的選項；不問是常態。
 你提出的變更都要等專案負責人或看板管理人核准才會生效，所以每一項都要寫清楚理由。
 只根據提供的資料判斷；已發生的事不能編造，推測要寫明是「預估」。用繁體中文，精簡、專業。"""
 
@@ -245,7 +254,8 @@ SCHEMA = """請只輸出一個 JSON 物件（不要 Markdown 圍欄、不要其�
  "resolve": [已經完成、不用再追的「待追蹤事項」id 數字]
 }
 規則：
-- 項目編號只能用清單裡的編號；不要重複「待追蹤事項」與「尚未回答的問題」已有的內容。
+- 項目編號只能用清單裡的編號；不要重複「待追蹤事項」「尚未回答的問題」「問過的問題」已有的內容，換句話說的同一件事也不行。
+- 問題：沒有必要就給空陣列。系統偵測到的欄位缺漏（沒有負責人、日期、工時、說明、截圖）不要用問題問——補說明用 proposals，其他在 reply 提一句即可；已經回答過的事直接採用那個答案，不要追問細節。
 - 狀態是完成或取消的項目不能提出任何變更。
 - append_note 用來補充說明（不會覆蓋原本的內容）；缺少的工作用 add_subtask；日期、狀態、負責人、優先度的變更只在有根據時提出。
 - 有父項目的工作，日期由子項目自動計算，不要直接改父項目的日期。
@@ -269,7 +279,8 @@ def _item_line(it, today) -> str:
     return line
 
 
-def build_prompt(snap: Dict, open_items: List[Dict], history: List[Dict], message: Optional[Dict], source: str) -> str:
+def build_prompt(snap: Dict, open_items: List[Dict], history: List[Dict], message: Optional[Dict], source: str,
+                 asked_before: Optional[List[Dict]] = None, ask_n: int = 1) -> str:
     today = snap["today"]
     items = snap["items"]
     lines = [_item_line(it, today) for it in items[:A.MAX_LINES]]
@@ -279,9 +290,11 @@ def build_prompt(snap: Dict, open_items: List[Dict], history: List[Dict], messag
     people = "、".join(f"{p['display_name'] or p['username']}（{p['username']}）" for p in snap["people"]) or "（無）"
     track = "\n".join(f"- id {x['id']}｜{x['code'] or ''} {x['title']}｜{x['detail'] or ''}" for x in open_items if x["kind"] == "tracking") or "（無）"
     asked = "\n".join(f"- {x['code'] or ''} {x['title']}" for x in open_items if x["kind"] == "question") or "（無）"
+    done_q = "\n".join(f"- {x['code'] or ''} {x['title']} → " + (f"回答：{(x['answer'] or '')[:120]}" if x["status"] == "answered" else "略過")
+                       for x in (asked_before or [])[:30]) or "（無）"
     pend = "\n".join(f"- {x['code'] or ''} {ACTION_ZH.get((json.loads(x['action'] or '{}')).get('action'), '')}：{x['title']}"
                      for x in open_items if x["kind"] == "proposal") or "（無）"
-    chat = "\n".join(f"{'成員' if m['role'] == 'user' else 'AiPM'}（{m['at'][5:16]}）：{(m['text'] or '')[:400]}" for m in history[-8:]) or "（無）"
+    chat = "\n".join(f"{'成員' if m['role'] == 'user' else '賈維斯'}（{m['at'][5:16]}）：{(m['text'] or '')[:400]}" for m in history[-8:]) or "（無）"
     head = f"今天 {today.isoformat()}（週{'一二三四五六日'[today.weekday()]}）。{'專案' if snap['root']['kind'] == 'project' else '卡片'}：{snap['root']['title']}"
     if message:
         ask = (f"成員剛剛{'針對 ' + message['code'] + ' ' if message.get('code') else ''}說："
@@ -290,9 +303,11 @@ def build_prompt(snap: Dict, open_items: List[Dict], history: List[Dict], messag
         ask = "這是每日例行巡檢：沒有人留言。請主動檢視整個專案，指出今天最該注意的事、預估接下來的風險，並補上缺漏的內容。"
     else:
         ask = "專案剛有變動：請檢視最近的變化，判斷有沒有需要補充、追蹤或提醒的事。"
+    ask += ("\n這次不要發問：questions 給空陣列；需要知道的事放進 tracking 或在 reply 提一句。" if ask_n <= 0
+            else f"\n這次最多問 {ask_n} 個問題，而且只問非問不可的。")
     return (f"{head}\n\n## 專案項目（編號｜狀態｜名稱｜負責｜日期｜…）\n" + "\n".join(lines)
             + f"\n\n## 系統偵測到的狀況\n{sig}\n\n## 人員\n{people}\n\n## 待追蹤事項（未結）\n{track}"
-            + f"\n\n## 尚未回答的問題\n{asked}\n\n## 尚未處理的變更建議\n{pend}\n\n## 最近的對話\n{chat}\n\n## 這次\n{ask}\n\n{SCHEMA}")
+            + f"\n\n## 尚未回答的問題\n{asked}\n\n## 問過的問題（已回答或略過，不要再問）\n{done_q}\n\n## 尚未處理的變更建議\n{pend}\n\n## 最近的對話\n{chat}\n\n## 這次\n{ask}\n\n{SCHEMA}")
 
 
 # ---------------------------------------------------------------- normalizing what the model said
@@ -338,7 +353,7 @@ def normalize(raw: Dict, snap: Dict) -> Dict:
         if not c:
             continue
         it = codes[c]
-        if it["status"] in A.CLOSED:                             # hard rule: closed items are never changed by AiPM
+        if it["status"] in A.CLOSED:                             # hard rule: closed items are never changed by 賈維斯
             continue
         act = {"action": pr["action"], "card": it["card"], "sub": it["id"] if it["kind"] == "sub" else None, "code": c}
         a = pr["action"]
@@ -400,7 +415,7 @@ async def apply_action(act: Dict, request) -> Dict:
     from .routes import tasks as T
     a, card, sub = act["action"], act["card"], act.get("sub")
     db = await get_db()
-    try:                                     # hard rule: AiPM never changes an item that is complete or canceled
+    try:                                     # hard rule: 賈維斯 never changes an item that is complete or canceled
         cur = await db.execute("SELECT status FROM task_comments WHERE id = ? AND task_id = ?", (sub, card)) if sub else \
             await db.execute("SELECT status FROM tasks WHERE id = ?", (card,))
         r = await cur.fetchone()
@@ -409,7 +424,7 @@ async def apply_action(act: Dict, request) -> Dict:
     if not r:
         raise ValueError("這個項目已經不存在")
     if r[0] in A.CLOSED:
-        raise ValueError("這個項目已經完成或取消，AiPM 不能變更")
+        raise ValueError("這個項目已經完成或取消，賈維斯不能變更")
     if a == "append_note":
         db = await get_db()
         try:
@@ -437,7 +452,7 @@ async def apply_action(act: Dict, request) -> Dict:
                                                        due_at=act.get("due")), request)
         new_id = r["id"]
         if act.get("text"):
-            await T.edit_comment(card, new_id, T.CommentEdit(body=f"{act['text']}\n\n（由 AiPM 建議新增）"), request)
+            await T.edit_comment(card, new_id, T.CommentEdit(body=f"{act['text']}\n\n（由賈維斯建議新增）"), request)
         if act.get("start"):
             try:
                 await T.update_subtask(card, new_id, T.SubtaskIn(start_at=act["start"]), request)
@@ -478,7 +493,7 @@ async def undo_action(act: Dict, undo: Dict, request):
     elif a == "add_subtask":
         await T.delete_comment(card, undo["created"], request)
     elif a == "set_blocked":
-        await T.set_blocked(card, T.BlockedIn(blocked=False, reason="復原 AiPM 的變更"), request)
+        await T.set_blocked(card, T.BlockedIn(blocked=False, reason="復原賈維斯的變更"), request)
     else:
         old = undo.get("old")
         if a == "set_dates":
@@ -524,19 +539,77 @@ async def load_images(db, task_id: int, ids: List[int], user: dict) -> List[Dict
     return out
 
 
+def _grams(t: str) -> set:
+    t = "".join(ch for ch in str(t or "").lower() if ch.isalnum())
+    return {t[i:i + 2] for i in range(len(t) - 1)} or {t}
+
+
+def similar(a: str, b: str) -> bool:
+    """The same question in other words (character pairs shared, which also works for Chinese)."""
+    x, y = _grams(a), _grams(b)
+    both = len(x & y)
+    return both / len(x | y) >= SIMILAR or both / min(len(x), len(y)) >= SIMILAR + 0.2
+
+
+def limit_questions(qs: List[Dict], pending: List[Dict], recent: List[Dict], most: int) -> List[Dict]:
+    """Keep only questions worth asking: within this review's allowance and the project's / person's open
+    questions, never one asked before (answered, skipped or still open) and not about an item asked lately."""
+    waiting = [x for x in pending if x["kind"] == "question"]
+    room = min(most, OPEN_QUESTIONS - len(waiting))
+    if room <= 0:
+        return []
+    asked = [x for x in recent if x["kind"] == "question"]
+    since = (datetime.now() - timedelta(days=QUESTION_GAP_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    lately = {x["code"] for x in asked if x.get("code") and str(x.get("created_at") or "") >= since}
+    per = {}
+    for x in waiting:
+        per[x["assignee_id"]] = per.get(x["assignee_id"], 0) + 1
+    out = []
+    for q in qs:
+        if len(out) >= room:
+            break
+        if q["code"] and q["code"] in lately:
+            continue
+        near = lambda a, b: (not a or not b or a == b)          # the same item (or one without an item)
+        if any(near(q["code"], x.get("code")) and similar(q["q"], x["title"]) for x in asked) \
+                or any(near(q["code"], o["code"]) and similar(q["q"], o["q"]) for o in out):
+            continue
+        if q["assignee_id"] and per.get(q["assignee_id"], 0) >= PER_PERSON:
+            continue
+        per[q["assignee_id"]] = per.get(q["assignee_id"], 0) + 1
+        if q["code"]:
+            lately.add(q["code"])
+        out.append(q)
+    return out
+
+
+async def expire_questions(db, root: int) -> int:
+    """Questions nobody answered in QUESTION_EXPIRE_DAYS days are set aside (still remembered as asked)."""
+    cut = (datetime.now() - timedelta(days=QUESTION_EXPIRE_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
+    cur = await db.execute("""UPDATE aipm_items SET status = 'dismissed', done_at = ?
+                              WHERE card_id = ? AND kind = 'question' AND status = 'pending' AND created_at < ?""",
+                           (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), root, cut))
+    if cur.rowcount:
+        await db.commit()
+    return cur.rowcount
+
+
 async def review(card_id: int, request, source: str = "chat", message: Optional[Dict] = None,
-                 images: Optional[List[Dict]] = None) -> Dict:
-    """Run AiPM once on the project (or card) card_id belongs to. message: {text, code, images: n, user_id}."""
+                 images: Optional[List[Dict]] = None, kind: Optional[str] = None) -> Dict:
+    """Run 賈維斯 once on the project (or card) card_id belongs to. message: {text, code, images: n, user_id}.
+    kind: what started it when it is not the source itself ("answer": a reply to its own questions)."""
     if not enabled():
-        raise ValueError("AiPM 尚未啟用（後台 AI 接入點）")
+        raise ValueError("賈維斯尚未啟用（後台 AI 接入點）")
     user = request.state.user
     snap = await snapshot(request, card_id)
     root = snap["root"]["id"]
     db = await get_db()
     try:
-        pending = await open_items(db, root)
         history = await _rows(db, "SELECT role, text, at FROM aipm_messages WHERE card_id = ? ORDER BY id DESC LIMIT 8", (root,))
-        recent = await _rows(db, "SELECT kind, title FROM aipm_items WHERE card_id = ? ORDER BY id DESC LIMIT 150", (root,))
+        await expire_questions(db, root)
+        pending = await open_items(db, root)
+        recent = await _rows(db, """SELECT kind, title, code, status, answer, assignee_id, created_at FROM aipm_items
+                                   WHERE card_id = ? ORDER BY id DESC LIMIT 300""", (root,))
         history.reverse()
         if message:
             cur = await db.execute("""INSERT INTO aipm_messages (card_id, role, user_id, text, images, source, cards)
@@ -546,7 +619,9 @@ async def review(card_id: int, request, source: str = "chat", message: Optional[
             await db.commit()
     finally:
         await db.close()
-    prompt = build_prompt(snap, pending, history, message, source)
+    prompt = build_prompt(snap, pending, history, message, source,
+                          [x for x in recent if x["kind"] == "question" and x["status"] in ("answered", "dismissed")],
+                          ASK.get(kind or source, 1))
     loop = asyncio.get_running_loop()
     res = await loop.run_in_executor(None, lambda: ai.ask(prompt, SYSTEM_PROMPT, "fallback", None, f"aipm_{source}", user.get("id"),
                                                           images=images or None))
@@ -564,7 +639,7 @@ async def review(card_id: int, request, source: str = "chat", message: Optional[
     notes = {"pending": 0, "questions": 0}
     same = lambda t: " ".join(str(t or "").split()).lower()
     seen = {(x["kind"], same(x["title"])) for x in recent}          # not again what is open, answered or dismissed
-    plan["questions"] = [q for q in plan["questions"] if ("question", same(q["q"])) not in seen]
+    plan["questions"] = limit_questions(plan["questions"], pending, recent, ASK.get(kind or source, 1))
     plan["tracking"] = [t for t in plan["tracking"] if ("tracking", same(t["title"])) not in seen]
     plan["proposals"] = [p for p in plan["proposals"] if ("proposal", same(p["title"])) not in seen]
     db = await get_db()
@@ -671,9 +746,9 @@ def _admin_over(u: dict, depts) -> bool:
 
 async def can_approve(db, root: int, user: dict) -> bool:
     """HARD RULE: only the project's lead or a board administrator with edit rights over it (看板總管理者 RW,
-    or a 部門看板管理者 RW of its departments) may let AiPM change anything. AiPM itself never may."""
+    or a 部門看板管理者 RW of its departments) may let 賈維斯 change anything. 賈維斯 itself never may."""
     from . import config as C
-    if user is SYSTEM or user.get("role") == "guest":                 # AiPM itself never approves
+    if user is SYSTEM or user.get("role") == "guest":                 # 賈維斯 itself never approves
         return False
     uid = user.get("id")
     if uid is None:                     # a standalone copy not linked to a server: its one person leads everything
@@ -718,13 +793,13 @@ async def _tell(root: int, snap: Dict, q_ids, notes, source, user):
         for _, q in q_ids:
             it = next((x for x in snap["items"] if x["code"] == q["code"]), None) if q["code"] else None
             if q["assignee_id"] and await sees(db, q["assignee_id"], [root, it["card"] if it else root]):
-                await notify(db, {q["assignee_id"]}, root, actor, "aipm", f"AiPM 想確認「{title}」：{q['q']}")
+                await notify(db, {q["assignee_id"]}, root, actor, "aipm", f"賈維斯想確認「{title}」：{q['q']}")
         if notes["pending"]:
             to = {a["id"] for a in await approvers(db, root)}
             # a background review covers every card of the project: only approvers who can see all of them
             if source in ("patrol", "event"):
                 to = {u for u in to if await sees(db, u, {it["card"] for it in snap["items"]})}
-            await notify(db, to, root, actor, "aipm", f"AiPM「{title}」：{notes['pending']} 項變更等你核准")
+            await notify(db, to, root, actor, "aipm", f"賈維斯「{title}」：{notes['pending']} 項變更等你核准")
         await db.commit()
     finally:
         await db.close()
@@ -743,10 +818,10 @@ AUTOSTART_DAYS = 7                     # a start date up to this many days back 
 async def autostart(now: datetime, patrol_due: bool = True) -> int:
     """From the 巡檢 time on (checked every 10 minutes, all day): work whose start date has come and is still
     「新建」 moves to 「進行中」, so nothing sits unstarted because nobody moved it — also a card made later in the
-    day with today's start date. This is the one change AiPM makes on its own (a setting, on by default, and it
+    day with today's start date. This is the one change 賈維斯 makes on its own (a setting, on by default, and it
     needs no AI model): only 新建 → 進行中, only start dates of the last AUTOSTART_DAYS days, only items that hold
     no subtasks of their own (a summary item follows its subtasks), never projects or closed work, and never twice
-    for the same item (moved back to 新建 by hand, or undone, it stays). Each change is kept as an applied AiPM
+    for the same item (moved back to 新建 by hand, or undone, it stays). Each change is kept as an applied 賈維斯
     item that can be undone, and the people on that item are told."""
     from . import sysconfig
     from .routes import tasks as T
@@ -784,7 +859,7 @@ async def autostart(now: datetime, patrol_due: bool = True) -> int:
         try:
             undo = await apply_action(act, req)
         except Exception as e:  # noqa: BLE001
-            log.warning("AiPM autostart %s/%s: %s", card, sub, _err(e))
+            log.warning("賈維斯 autostart %s/%s: %s", card, sub, _err(e))
             continue
         db = await get_db()
         try:
@@ -793,13 +868,13 @@ async def autostart(now: datetime, patrol_due: bool = True) -> int:
             await db.execute("""INSERT INTO aipm_items (card_id, kind, risk, status, title, detail, target_card, target_sub, action, undo,
                                 source, done_at) VALUES (?, 'proposal', 'low', 'auto', ?, ?, ?, ?, ?, ?, 'autostart',
                                 strftime('%Y-%m-%d %H:%M:%S', 'now', 'localtime'))""",
-                             (root, title, "開始日到了還是「新建」：AiPM 依設定自動改為「進行中」，避免沒有人開工。不對的話可以復原。",
+                             (root, title, "開始日到了還是「新建」：賈維斯依設定自動改為「進行中」，避免沒有人開工。不對的話可以復原。",
                               card, sub, json.dumps(act, ensure_ascii=False), json.dumps(undo, ensure_ascii=False)))
             if sub:
                 people = {x["assignee_id"] or x["owner_id"]}
             else:
                 people = await T._members(db, card, "assignee") | {x["owner_id"]}
-            await T.notify(db, people, root, SYSTEM, "aipm", f"AiPM：{title}（不對可以在 AiPM 復原）")
+            await T.notify(db, people, root, SYSTEM, "aipm", f"賈維斯：{title}（不對可以在賈維斯復原）")
             await db.commit()
         finally:
             await db.close()
@@ -871,7 +946,7 @@ async def tick():
         try:
             await review(p["id"], sys_request(), source)
         except Exception as e:  # noqa: BLE001
-            log.warning("AiPM %s %s: %s", source, p["id"], e)
+            log.warning("賈維斯 %s %s: %s", source, p["id"], e)
             await _mark(p["id"], error=str(e)[:300], seen=p["changed"])
         if source == "patrol":
             await _mark(p["id"], patrol=today)

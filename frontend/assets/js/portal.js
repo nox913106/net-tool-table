@@ -276,7 +276,7 @@
       boardOn() && { href: '#/board', icon: 'kanban', label: _t('待辦看板'), board: true },
       boardOn() && { href: '#/projects', icon: 'layout', label: _t('專案總覽'), projects: true },
       boardOn() && { href: '#/history', icon: 'archive', label: _t('歷史區') },
-      boardOn() && window.TTAI?.on && window.TTAIPMMY && { href: '#/aipm', icon: 'message', label: _t('我的 AiPM'), aipm: true },
+      boardOn() && window.TTAI?.on && window.TTAIPMMY && { href: '#/aipm', icon: 'message', label: _t('我的賈維斯'), aipm: true },
       boardOn() && window.TTAI?.on && { href: '#/ai', icon: 'sparkles', label: _t('AI 助理') },
       window.TTHelp && { href: '#/help', icon: 'help', label: _t('使用說明') },
     ].filter(Boolean);

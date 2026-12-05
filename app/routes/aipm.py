@@ -1,15 +1,15 @@
 """
-AiPM API (app/aipm.py).
+賈維斯 API (app/aipm.py).
 
-  GET  /api/aipm/inbox                     my questions from AiPM and the projects with suggestions waiting
+  GET  /api/aipm/inbox                     my questions from 賈維斯 and the projects with suggestions waiting
   GET  /api/aipm/{card_id}                 the conversation, open items, what the system sees, the items to point at
-  POST /api/aipm/{card_id}/chat            the engineer's note + screenshots (also kept as a comment) → AiPM's review
-  POST /api/aipm/{card_id}/review          ask AiPM to look at the project now
+  POST /api/aipm/{card_id}/chat            the engineer's note + screenshots (also kept as a comment) → 賈維斯's review
+  POST /api/aipm/{card_id}/review          ask 賈維斯 to look at the project now
   POST /api/aipm/items/{id}/apply          採用 a suggested change          POST .../dismiss   略過
   POST /api/aipm/items/{id}/undo           復原 a change                     POST .../resolve   追蹤事項完成
-  POST /api/aipm/items/{id}/answer         answer AiPM's question (kept as a comment; AiPM reviews again)
+  POST /api/aipm/items/{id}/answer         answer 賈維斯's question (kept as a comment; 賈維斯 reviews again)
 
-HARD RULE: AiPM changes nothing by itself. 採用 / 復原 / 略過 of a change: only the project's lead or a board
+HARD RULE: 賈維斯 changes nothing by itself. 採用 / 復原 / 略過 of a change: only the project's lead or a board
 administrator with edit rights over it (aipm.can_approve), and never on an item that is complete or canceled.
 Everyone sees only the messages and items about cards they can already see.
 Every change uses the board's route functions with the approver's request, so the usual permissions apply too.
@@ -247,7 +247,7 @@ async def _approver(root: dict, user: dict):
     finally:
         await db.close()
     if not ok:
-        raise HTTPException(status_code=403, detail="AiPM 的變更只有專案負責人或看板管理人可以核准")
+        raise HTTPException(status_code=403, detail="賈維斯的變更只有專案負責人或看板管理人可以核准")
 
 
 @router.post("/items/{item_id}/apply")
@@ -333,7 +333,7 @@ async def _record_answer(it: dict, root: dict, user: dict, answer: str, request:
     from .tasks import CommentIn, add_comment
     await _check_answer(it, root, user)
     await aipm._set(it["id"], status="answered", answer=answer, done_by=user.get("id"))
-    text = f"回覆 AiPM 的問題「{it['title']}」：{answer}"
+    text = f"回覆賈維斯的問題「{it['title']}」：{answer}"
     if not root["history"]:
         try:
             await add_comment(it["target_card"] or root["id"], CommentIn(body=text, parent_id=it["target_sub"]), request)
@@ -345,7 +345,7 @@ async def _record_answer(it: dict, root: dict, user: dict, answer: str, request:
 async def _review_answers(root: dict, request: Request, lines: List[str], code: Optional[str]):
     out_err = None
     try:
-        await aipm.review(root["id"], request, "chat", {"text": "\n".join(lines), "code": code, "images": 0})
+        await aipm.review(root["id"], request, "chat", {"text": "\n".join(lines), "code": code, "images": 0}, kind="answer")
     except (ValueError, RuntimeError) as e:
         out_err = aipm._err(e)
     out = await state(root, request)
@@ -373,7 +373,7 @@ class AnswersIn(BaseModel):
 
 @router.post("/{card_id}/answers")
 async def answer_many(card_id: int, body: AnswersIn, request: Request):
-    """Several of AiPM's questions answered at once: every answer is recorded, then AiPM reviews once with
+    """Several of 賈維斯's questions answered at once: every answer is recorded, then 賈維斯 reviews once with
     all of them together (instead of re-planning after each one)."""
     user = current_user(request)
     _member(user)
@@ -392,5 +392,5 @@ async def answer_many(card_id: int, body: AnswersIn, request: Request):
     for it, text in items:
         lines.append(await _record_answer(it, root, user, text, request))
         codes.add(it["code"])
-    head = f"一次回覆了 AiPM 的 {len(lines)} 個問題，請一起考慮後再調整：" if len(lines) > 1 else ""
+    head = f"一次回覆了賈維斯的 {len(lines)} 個問題，請一起考慮後再調整：" if len(lines) > 1 else ""
     return await _review_answers(root, request, ([head] if head else []) + lines, codes.pop() if len(codes) == 1 else None)

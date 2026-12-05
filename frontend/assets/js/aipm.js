@@ -1,7 +1,7 @@
-/* IPMS — AiPM: the AI project manager panel (app/aipm.py, /api/aipm), for every department.
-   Left: the conversation — paste screenshots, say what happened, pick the item it is about; AiPM answers,
+/* IPMS — 賈維斯: the AI project manager panel (app/aipm.py, /api/aipm), for every department.
+   Left: the conversation — paste screenshots, say what happened, pick the item it is about; 賈維斯 answers,
    forecasts and asks. Right: what is waiting — questions (answered by the person asked), suggested changes
-   (核准採用 / 略過 / 復原 only by the project's lead or a board administrator — AiPM changes nothing by itself),
+   (核准採用 / 略過 / 復原 only by the project's lead or a board administrator — 賈維斯 changes nothing by itself),
    things to follow up, and what the system sees. Everyone sees only what is about cards they can see.
    Opened from the project page, the card / subtask editors, a notification, or the AI 助理 page. */
 (() => {
@@ -20,7 +20,7 @@
     (panel.pics || []).forEach(p => URL.revokeObjectURL(p.preview));
     const after = panel.onClose, changed = panel.changed;
     panel = null;
-    if (changed) window.TTBoard?.load(true).catch(() => {});      // the board, Gantt and project page show AiPM's changes
+    if (changed) window.TTBoard?.load(true).catch(() => {});      // the board, Gantt and project page show 賈維斯's changes
     after?.(changed);
   }
 
@@ -28,8 +28,8 @@
   async function open(cardId, { target = null, onClose = null } = {}) {
     close();
     const wrap = el('div', { class: 'modal aipm-wrap' });
-    const box = el('div', { class: 'aipm', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'AiPM' },
-      el('div', { class: 'aipm-wait', html: svg('sparkles') + esc(_t('AiPM 正在讀取專案…')) }));
+    const box = el('div', { class: 'aipm', role: 'dialog', 'aria-modal': 'true', 'aria-label': '賈維斯' },
+      el('div', { class: 'aipm-wait', html: svg('sparkles') + esc(_t('賈維斯正在讀取專案…')) }));
     wrap.append(box);
     const onKey = e => { if (e.key === 'Escape' && !e.target.closest?.('.modal:not(.aipm-wrap)')) { e.stopImmediatePropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
@@ -48,16 +48,16 @@
     x.addEventListener('click', close);
     const meta = st ? el('div', { class: 'aipm-sub' },
       el('span', { text: st.root.kind === 'project' ? _t('專案') : _t('卡片') }),
-      el('span', { text: st.can_approve ? _t('你可以核准 AiPM 的變更') : _t('變更由 {0} 核准', st.approvers.join('、') || _t('專案負責人或看板管理人')) }),
+      el('span', { text: st.can_approve ? _t('你可以核准賈維斯的變更') : _t('變更由 {0} 核准', st.approvers.join('、') || _t('專案負責人或看板管理人')) }),
       el('span', { text: st.vision ? _t('可以看截圖') : _t('看不到截圖（只依文字）') }),
       el('span', { text: _t('每日巡檢 {0}', st.patrol) }),
       st.run?.last_at ? el('span', { text: _t('上次檢視 {0}', st.run.last_at.slice(5, 16)) }) : null,
       st.run?.last_error ? el('span', { class: 'aipm-bad', text: _t('上次背景檢視失敗：{0}', st.run.last_error) }) : null) : null;
-    const review = st && st.enabled && !st.history ? el('button', { class: 'btn btn-sm', type: 'button', html: svg('sparkles') + _t('請 AiPM 檢視') }) : null;
-    review?.addEventListener('click', () => run(review, () => api(`/api/aipm/${st.root.id}/review`, { method: 'POST' }), _t('AiPM 正在檢視整個專案…')));
+    const review = st && st.enabled && !st.history ? el('button', { class: 'btn btn-sm', type: 'button', html: svg('sparkles') + _t('請賈維斯檢視') }) : null;
+    review?.addEventListener('click', () => run(review, () => api(`/api/aipm/${st.root.id}/review`, { method: 'POST' }), _t('賈維斯正在檢視整個專案…')));
     return el('div', { class: 'aipm-head' },
       el('div', { class: 'aipm-title' }, el('span', { class: 'aipm-logo', html: svg('sparkles') }),
-        el('div', {}, el('h2', {}, el('b', { text: 'AiPM' }), st ? el('span', { text: ' · ' + st.root.title }) : null), meta)),
+        el('div', {}, el('h2', {}, el('b', { text: '賈維斯' }), st ? el('span', { text: ' · ' + st.root.title }) : null), meta)),
       el('span', { class: 'spacer' }), review, x);
   }
 
@@ -66,7 +66,7 @@
     if (!st) return;
     panel.box.querySelectorAll('button').forEach(b => { if (!b.classList.contains('icon-btn')) b.disabled = true; });
     const w = panel.box.querySelector('.aipm-thinking');
-    if (w) { w.hidden = false; w.querySelector('span').textContent = waitText || _t('AiPM 正在思考…'); }
+    if (w) { w.hidden = false; w.querySelector('span').textContent = waitText || _t('賈維斯正在思考…'); }
     try {
       const r = await call();
       panel.changed = true;
@@ -103,13 +103,13 @@
     const msgs = el('div', { class: 'aipm-msgs' });
     if (!st.messages.length) {
       msgs.append(el('div', { class: 'aipm-intro' },
-        el('h3', { html: svg('sparkles') + esc(_t('我是 AiPM，這個專案的 AI 專案經理')) }),
+        el('h3', { html: svg('sparkles') + esc(_t('我是賈維斯，這個專案的 AI 專案經理')) }),
         el('p', { text: _t('貼上截圖、用一兩句話說發生了什麼（完成了什麼、遇到什麼、下一步），選它屬於哪個項目。我會整理成紀錄、預估接下來的風險、問你需要補的資訊，並建議該補的工作與該留的截圖。') }),
         el('p', { class: 'hint', text: _t('你專心做自己的專業，文件與追蹤交給我。我不會自己改任何東西：每一項變更都要專案負責人或看板管理人核准，已完成或取消的項目不會被變更。') })));
     }
     for (const m of st.messages) msgs.append(m.role === 'user' ? userMsg(m) : aipmMsg(m));
-    msgs.append(el('div', { class: 'aipm-thinking', hidden: true }, el('i', { html: svg('sparkles') }), el('span', { text: _t('AiPM 正在思考…') })));
-    return el('section', { class: 'aipm-chat' }, msgs, st.enabled && !st.history ? composer(st) : el('p', { class: 'hint aipm-pad', text: st.history ? _t('歷史區的專案只能查看。') : _t('AiPM 尚未啟用：請系統管理員到後台「AI 接入點」啟用 AI 與 AiPM。') }));
+    msgs.append(el('div', { class: 'aipm-thinking', hidden: true }, el('i', { html: svg('sparkles') }), el('span', { text: _t('賈維斯正在思考…') })));
+    return el('section', { class: 'aipm-chat' }, msgs, st.enabled && !st.history ? composer(st) : el('p', { class: 'hint aipm-pad', text: st.history ? _t('歷史區的專案只能查看。') : _t('賈維斯尚未啟用：請系統管理員到後台「AI 接入點」啟用 AI 與賈維斯。') }));
   }
 
   function userMsg(m) {
@@ -191,7 +191,7 @@
         panel.pics.forEach(p => URL.revokeObjectURL(p.preview));
         panel.pics = []; panel.draft = '';
         return r;
-      }, panel.pics.length ? _t('AiPM 正在看截圖、讀專案…') : _t('AiPM 正在讀專案…'));
+      }, panel.pics.length ? _t('賈維斯正在看截圖、讀專案…') : _t('賈維斯正在讀專案…'));
       void ok;
     };
     send.addEventListener('click', go);
@@ -202,7 +202,7 @@
       el('div', { class: 'aipm-row' }, attach,
         el('label', { class: 'aipm-check', title: _t('文字與截圖會變成這個項目的一則留言，留下紀錄') }, record, el('span', { text: _t('同時記錄為留言') })),
         el('span', { class: 'spacer' }), el('small', { class: 'hint', text: 'Ctrl+Enter' }), send),
-      ...(st.vision ? [] : [el('p', { class: 'hint', text: _t('目前的 AI 服務看不到圖片（或不允許把圖片送到雲端）：截圖會留在留言，AiPM 只依文字判斷。') })]));
+      ...(st.vision ? [] : [el('p', { class: 'hint', text: _t('目前的 AI 服務看不到圖片（或不允許把圖片送到雲端）：截圖會留在留言，賈維斯只依文字判斷。') })]));
     return zone;
   }
 
@@ -219,7 +219,7 @@
     return el('section', { class: 'aipm-board' },
       el('div', { class: 'ai-chips aipm-chips' }, ...[[_t('項目'), c.items], [_t('完成'), `${c.done ?? 0}（${c.pct ?? 0}%）`], [_t('逾期'), c.overdue], [_t('卡住'), c.blocked]]
         .map(([k, v]) => el('span', { class: 'ai-chip' }, el('small', { text: k }), el('b', { text: String(v ?? 0) })))),
-      sec('message', _t('AiPM 的問題'), qs.length, qs.length ? questions(qs) : empty(_t('目前沒有問題。'))),
+      sec('message', _t('賈維斯的問題'), qs.length, qs.length ? questions(qs) : empty(_t('目前沒有問題。'))),
       sec('edit', _t('建議的變更（待核准）'), props.length, el('div', {},
         el('p', { class: 'hint aipm-rule', text: st.can_approve ? _t('你是這個專案的核准人：按「核准採用」才會變更。') : _t('只有專案負責人或看板管理人可以核准（{0}）。', st.approvers.join('、') || '—') }),
         ...(props.length ? props.map(proposal) : [empty(_t('目前沒有待核准的變更。'))]))),
@@ -236,8 +236,8 @@
   const itemApi = (id, what, body) => api(`/api/aipm/items/${id}/${what}`, { method: 'POST', body });
 
   /**
-   * AiPM's questions are answered together: picking an option or typing only fills in a draft (nothing is
-   * locked or sent), then one button sends every answer filled in and AiPM re-plans once with all of them.
+   * 賈維斯's questions are answered together: picking an option or typing only fills in a draft (nothing is
+   * locked or sent), then one button sends every answer filled in and 賈維斯 re-plans once with all of them.
    * Questions left blank stay for later. Drafts survive repaints of the panel.
    */
   const canAnswer = i => i.assignee_id === panel.st.me || panel.st.can_approve;
@@ -251,7 +251,7 @@
     const paintBar = () => {
       const n = filled().length;
       send.disabled = !n;
-      send.innerHTML = svg('send') + esc(n ? _t('送出 {0} 個回答，讓 AiPM 一起調整', n) : _t('送出回答'));
+      send.innerHTML = svg('send') + esc(n ? _t('送出 {0} 個回答，讓賈維斯一起調整', n) : _t('送出回答'));
       count.textContent = _t('已填 {0} / {1} 題', n, mine.length);
     };
     send.addEventListener('click', () => {
@@ -261,12 +261,12 @@
         const r = await api(`/api/aipm/${panel.st.root.id}/answers`, { method: 'POST', body: { answers } });
         answers.forEach(a => drafts.delete(a.id));
         return r;
-      }, _t('AiPM 正在依你的 {0} 個回答一起調整…', answers.length));
+      }, _t('賈維斯正在依你的 {0} 個回答一起調整…', answers.length));
     });
     const list = qs.map(q => question(q, paintBar));
     paintBar();
     return el('div', { class: 'aipm-qs' },
-      mine.length > 1 ? el('p', { class: 'hint', text: _t('可以一次回答多題，也可以只回答幾題（沒填的會留著）。選項與自己寫的回答都只是先填好，按下方「送出」才會一起交給 AiPM。') }) : null,
+      mine.length > 1 ? el('p', { class: 'hint', text: _t('可以一次回答多題，也可以只回答幾題（沒填的會留著）。選項與自己寫的回答都只是先填好，按下方「送出」才會一起交給賈維斯。') }) : null,
       ...list,
       mine.length ? el('div', { class: 'aipm-qbar' }, count, el('span', { class: 'spacer' }), send) : null);
   }
@@ -298,7 +298,7 @@
     }));
     input.addEventListener('input', () => set(input.value));
     input.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
-    const skip = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('略過'), title: _t('不回答這題（AiPM 不會再問）') });
+    const skip = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('略過'), title: _t('不回答這題（賈維斯不會再問）') });
     skip.addEventListener('click', () => { drafts.delete(i.id); run(null, () => itemApi(i.id, 'dismiss')); });
     box.append(...[
       el('div', { class: 'aipm-it-head' }, i.code ? el('code', { text: i.code }) : null, el('b', { text: i.title }), el('span', { class: 'aipm-q-ok', text: _t('已填') })),
@@ -348,14 +348,14 @@
       el('div', { class: 'aipm-row' }, el('span', { class: 'spacer' }), ok, no));
   }
 
-  /** For the AI 助理 page: my questions from AiPM and projects with suggestions waiting. */
+  /** For the AI 助理 page: my questions from 賈維斯 and projects with suggestions waiting. */
   async function inbox() {
     let d;
     try { d = await api('/api/aipm/inbox'); } catch { return null; }
     if (!d.enabled) return null;
-    const box = el('section', { class: 'ai-card aipm-inbox' }, el('h2', { html: svg('sparkles') + esc(_t('AiPM 待處理')) }));
+    const box = el('section', { class: 'ai-card aipm-inbox' }, el('h2', { html: svg('sparkles') + esc(_t('賈維斯待處理')) }));
     if (!d.questions.length && !d.projects.length) {
-      box.append(el('p', { class: 'hint', text: _t('目前沒有 AiPM 的問題或待確認的建議。在專案頁按「AiPM」開始對話。') }));
+      box.append(el('p', { class: 'hint', text: _t('目前沒有賈維斯的問題或待確認的建議。在專案頁按「賈維斯」開始對話。') }));
       return box;
     }
     const row = (title, sub, id) => {
@@ -363,7 +363,7 @@
       b.addEventListener('click', () => open(id));
       return b;
     };
-    box.append(...d.questions.map(q => row(q.title, `${q.card_title}${q.code ? ' · ' + q.code : ''} · ${_t('AiPM 的問題')}`, q.card_id)),
+    box.append(...d.questions.map(q => row(q.title, `${q.card_title}${q.code ? ' · ' + q.code : ''} · ${_t('賈維斯的問題')}`, q.card_id)),
       ...d.projects.map(p => row(p.title, _t('{0} 項建議待確認', p.n), p.card_id)));
     return box;
   }
@@ -371,7 +371,7 @@
   /** A button for the project page / card editors. */
   function button(cardId, opts = {}, cls = 'btn') {
     if (!window.TTAI?.on) return null;
-    const b = el('button', { class: cls, type: 'button', title: _t('AiPM：AI 專案經理（截圖、對話、預估、補齊專案內容）'), html: svg('sparkles') + 'AiPM' });
+    const b = el('button', { class: cls, type: 'button', title: _t('賈維斯：AI 專案經理（截圖、對話、預估、補齊專案內容）'), html: svg('sparkles') + '賈維斯' });
     b.addEventListener('click', () => open(cardId, opts));
     return b;
   }

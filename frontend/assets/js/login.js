@@ -15,7 +15,7 @@
   // left side: what the system is (as DailyReportDocSys's sign-in page)
   const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   $('intro-points').replaceChildren(...[
-    [_t('待辦看板'), _t('與多層子任務')], [_t('專案甘特圖'), _t('、里程碑與基準線')], [_t('AD 帳號'), _t('與組織架構')], ['AiPM', _t(' AI 專案經理')],
+    [_t('待辦看板'), _t('與多層子任務')], [_t('專案甘特圖'), _t('、里程碑與基準線')], [_t('AD 帳號'), _t('與組織架構')], [_t('賈維斯'), _t(' AI 專案經理')],
   ].map(([b, rest]) => el('li', { html: check }, el('span', {}, el('b', { text: b }), rest))));
   $('intro-flow').replaceChildren(...[_t('建立卡片'), _t('拆解子任務'), _t('指派負責人'), _t('甘特排程'), _t('追蹤進度'), _t('結案報告')]
     .map((s, i) => el('li', {}, el('span', { class: 'n', text: String(i + 1) }), s)));
