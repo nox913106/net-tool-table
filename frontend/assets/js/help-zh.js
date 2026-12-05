@@ -24,8 +24,10 @@ window.TT_HELP_ZH = [
         <li>左上角按鈕或 <kbd>Ctrl</kbd>＋<kbd>B</kbd> 收合成圖示列；收合時滑鼠移上去會浮出完整功能欄。</li>
       </ul>` },
       { h: '鍵盤快捷鍵', b: `<table>
-        <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>＋<kbd>K</kbd> 或 <kbd>/</kbd></td><td>開啟搜尋</td></tr>
-        <tr><td><kbd>Ctrl</kbd>＋<kbd>B</kbd></td><td>收合／展開功能欄</td></tr>
+        <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>＋<kbd>K</kbd> 或 <kbd>/</kbd></td><td>開啟搜尋（在說明、留言的編輯框裡：<kbd>Ctrl</kbd>＋<kbd>K</kbd> 是插入連結，<kbd>/</kbd> 就是輸入斜線）</td></tr>
+        <tr><td><kbd>Ctrl</kbd>＋<kbd>B</kbd></td><td>收合／展開功能欄（在編輯框裡是粗體）</td></tr>
+        <tr><td><kbd>Ctrl</kbd>＋<kbd>B</kbd>／<kbd>I</kbd>（編輯框）</td><td>粗體／斜體</td></tr>
+        <tr><td><kbd>Shift</kbd>＋<kbd>Enter</kbd>（編輯框）</td><td>換行（<kbd>Enter</kbd> 是新段落）</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>關閉視窗、取消專注、結束選取</td></tr>
         <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>＋點卡片</td><td>進入選取模式並勾選卡片</td></tr>
         <tr><td><kbd>Ctrl</kbd>＋<kbd>Enter</kbd></td><td>送出留言</td></tr>
@@ -169,7 +171,7 @@ window.TT_HELP_ZH = [
     intro: '點一張卡片開啟編輯視窗。以下依畫面由上到下說明每個欄位、按鈕與選項。上半部的欄位按「儲存」才生效；附件、卡住、基準線、留言與子任務則是按了就立即儲存。',
     items: [
       { h: '標題', b: '必填，最多 200 字。在標題欄按 <kbd>Enter</kbd> 就會儲存（新增卡片時就是新增）。' },
-      { h: '說明', b: '細節、連結、注意事項，選填。輸入 <code>@</code> 跳出同事清單，選了之後他成為協作人、看得到這張卡片並收到通知。' },
+      { h: '說明', b: '細節、連結、注意事項，選填。輸入 <code>@</code> 跳出同事清單，選了之後他成為協作人、看得到這張卡片並收到通知。文字可以加粗體、斜體、刪除線、項目清單、編號清單與<b>可命名的連結</b>，見「留言、回覆與 @」的「文字格式與連結」。' },
       { h: '標籤', b: `<ul>
         <li>輸入名稱後按 <kbd>Enter</kbd>、半形或全形逗號加入；開頭的 <code>#</code> 可打可不打。</li>
         <li>輸入框是空的時按 <kbd>Backspace</kbd> 刪掉最後一個；標籤上的 × 刪掉那一個。</li>
@@ -348,6 +350,14 @@ window.TT_HELP_ZH = [
       { h: '留言框', b: `<ul>
         <li>輸入後按「送出」或 <kbd>Ctrl</kbd>／<kbd>⌘</kbd>＋<kbd>Enter</kbd>。只有附件、沒有文字也可以送出。</li>
         <li>📎 按鈕、貼上或把檔案拖到留言區：附件先顯示在框上方（可按 × 拿掉），上傳完成才能送出。</li>
+      </ul>` },
+      { h: '文字格式與連結', b: `<ul>
+        <li>說明、留言、回覆、子任務說明的輸入框是文字編輯器，上方工具列：<b>B</b> 粗體、<i>I</i> 斜體、S 刪除線、項目清單、編號清單、🔗 連結、移除連結。也可以直接打：<code>- </code> 開始項目清單、<code>1. </code> 編號清單、<code>**文字**</code> 粗體。</li>
+        <li><kbd>Enter</kbd> 是新段落、<kbd>Shift</kbd>＋<kbd>Enter</kbd> 是換行；<kbd>Ctrl</kbd>／<kbd>⌘</kbd>＋<kbd>Enter</kbd> 仍是送出或儲存。</li>
+        <li><b>網址自動變成連結</b>：打或貼上 <code>https://…</code>、<code>www.…</code> 或 e-mail，打完空格就變成可點的連結，畫面上照原樣顯示網址。</li>
+        <li><b>命名連結</b>：選取一段文字後按 🔗（或 <kbd>Ctrl</kbd>／<kbd>⌘</kbd>＋<kbd>K</kbd>），填網址，這段文字就成為連結；沒選文字時在「顯示文字」填名稱（例如「報價單」），留空就直接顯示網址。游標在連結上按 🔗 可以改網址或名稱、或「移除連結」。網址可以省略 https://；只接受 http、https 與 e-mail。</li>
+        <li>編輯時要開啟連結：<kbd>Ctrl</kbd>／<kbd>⌘</kbd>＋點連結；卡片、留言顯示時直接點，在新分頁開啟（命名連結滑過會顯示網址）。</li>
+        <li>內容以 Markdown 文字儲存（連結記成 <code>[名稱](網址)</code>、@ 記成 <code>@帳號</code>），Excel 匯出、日報、通知與賈維斯讀到的是去掉格式的文字並保留網址。以前寫的說明與留言照原樣顯示，沒改過的內容按儲存不會被改寫。</li>
       </ul>` },
       { h: '回覆', b: '每則留言的「回覆」開啟回覆框（<kbd>Ctrl</kbd>＋<kbd>Enter</kbd> 送出、<kbd>Esc</kbd> 取消）。回覆別人的回覆會自動帶入 @對方，並通知整串的人。' },
       { h: '修改與刪除', b: '自己的留言有「編輯」（修改後顯示「（已編輯）」，<kbd>Ctrl</kbd>＋<kbd>Enter</kbd> 儲存、<kbd>Esc</kbd> 取消）與 🗑 刪除；有回覆或是子任務時會先確認，連同回覆一起刪除。' },

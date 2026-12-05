@@ -832,7 +832,7 @@ const TTBoard = window.TTBoard = (() => {
         el('div', { class: 'modal-head' }, el('h3', { html: svg('repeat') + _t('週期工作到期') })),
         el('div', { class: 'modal-body' },
           el('div', { class: 'kb-close-title' }, t.priority === 'high' ? el('span', { class: 'kb-flag', html: svg('flag') }) : null, el('strong', { text: t.title })),
-          t.description ? el('p', { class: 'kb-close-desc' }, TT.mentionText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])])) : null,
+          t.description ? TT.richText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { cls: 'kb-close-desc' }) : null,
           el('div', { class: 'kb-chips' },
             el('span', { class: `kb-chip due-${tm.due || 'later'}`, html: svg('clock') + `<span>${tm.dueText || fmt(t.due_at)}</span>` }),
             el('span', { class: 'kb-chip repeat', html: svg('repeat') + `<span>${repeatText(t.repeat, t.repeat_every, t.due_at)}</span>` })),
@@ -1289,7 +1289,7 @@ const TTBoard = window.TTBoard = (() => {
         })() : null,
         isBlocked(t) ? el('div', { class: 'kb-blocked-bar', title: _t("卡住（{0} 標記）：{1}", t.blocked.by || '', t.blocked.reason),
           text: _t("⛔ 卡住 {0}：{1}", blockedDays(t.blocked.since), t.blocked.reason) }) : null,
-        t.description ? el('p', { class: 'kb-card-desc' }, TT.mentionText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])])) : null,
+        t.description ? TT.richText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { inline: true, cls: 'kb-card-desc' }) : null,
         chips.length ? el('div', { class: 'kb-chips' }, chips) : null,
         (() => {
           const pr = progressOf(t);
@@ -1786,7 +1786,7 @@ const TTBoard = window.TTBoard = (() => {
     const title = el('input', { class: 'input kb-title-input', value: s.title || '', maxlength: '200', disabled: !edit });
     const desc = el('textarea', { class: 'textarea', rows: '4', placeholder: _t('細節、步驟、注意事項…'), disabled: !c.can_edit_body });
     desc.value = c.body && c.body.trim() !== (s.title || '').trim() ? c.body : '';
-    if (meInfo.people && c.can_edit_body) TT.mentionInput(desc);
+    TT.richInput(desc, { people: meInfo.people && c.can_edit_body });
     const status = el('select', { class: 'select', disabled: !s.can_update },
       STATUSES.filter(x => x.key !== 'recurring' && x.key !== 'overdue').map(x => el('option', { value: x.key, text: stName(x) })));
     status.value = s.status;
@@ -1893,6 +1893,7 @@ const TTBoard = window.TTBoard = (() => {
       if (changed) await onSaved?.();
     };
     const onKey = e => {
+      if (TT.popupOpen()) return;                         // the @ list / link box handles its own keys
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); ok.click(); }
     };
@@ -1964,7 +1965,7 @@ const TTBoard = window.TTBoard = (() => {
     const title = el('input', { class: 'input kb-title-input', value: t.title, maxlength: '200', placeholder: _t('要做什麼？') });
     const desc = el('textarea', { class: 'textarea', rows: '4', placeholder: meInfo.people ? _t('細節、連結、注意事項（選填）。輸入 @ 可以找同事一起協作') : _t('細節、連結、注意事項（選填）') });
     desc.value = t.description || '';
-    if (meInfo.people) TT.mentionInput(desc);
+    TT.richInput(desc, { people: meInfo.people });
 
     // --- images (existing card: saved right away; new card: uploaded after 新增)
     const canImage = !task || task.can_edit !== false;
@@ -2237,7 +2238,7 @@ const TTBoard = window.TTBoard = (() => {
       const listBox = el('div', { class: 'kb-comment-list' });
       const rollBox = el('div', { class: 'kb-rollup' });
       const input = el('textarea', { class: 'textarea kb-comment-input', rows: '2', placeholder: meInfo.people ? _t('留言…（輸入 @ 提到同事，他會收到通知）') : _t('留言…') });
-      if (meInfo.people) TT.mentionInput(input);
+      TT.richInput(input, { people: meInfo.people });
       const send = el('button', { class: 'btn btn-sm btn-primary', type: 'button', html: svg('message') + _t('送出') });
       const attach = el('button', { class: 'btn btn-sm kb-comment-attach', type: 'button', title: _t('附加圖片或檔案（也可以貼上或拖曳）'), 'aria-label': _t('附加檔案'), html: svg('paperclip') });
       const pendingBox = el('div', { class: 'kb-comment-pending' });
@@ -2312,9 +2313,7 @@ const TTBoard = window.TTBoard = (() => {
         catch (e) { toast(e.message, true); await loadComments(); }
       };
       const renderBody = text => {
-        const body = el('p', { class: 'kb-comment-body' });
-        body.append(TT.mentionText(text, [task.owner, ...(task.assignees || []), ...(task.mentions || [])]));
-        return body;
+        return TT.richText(text, [task.owner, ...(task.assignees || []), ...(task.mentions || [])], { cls: 'kb-comment-body' });
       };
       const delBtn = (c, isRoot) => {
         if (!c.can_delete) return null;
@@ -2474,7 +2473,7 @@ const TTBoard = window.TTBoard = (() => {
       function editBox(c) {
         const box = el('textarea', { class: 'textarea kb-reply-input', rows: '3' });
         box.value = c.body || '';
-        if (meInfo.people) TT.mentionInput(box);
+        TT.richInput(box, { people: meInfo.people });
         const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('儲存') });
         const cancel = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
         cancel.addEventListener('click', () => { editing = null; paint(); });
@@ -2493,7 +2492,7 @@ const TTBoard = window.TTBoard = (() => {
 
       function replyBox(root) {
         const box = el('textarea', { class: 'textarea kb-reply-input', rows: '2', placeholder: _t("回覆 {0}…（Ctrl+Enter 送出，Esc 取消）", TT.nameOf(root.author)) });
-        if (meInfo.people) TT.mentionInput(box);
+        TT.richInput(box, { people: meInfo.people });
         if (replyTo.mention) box.value = `@${replyTo.mention} `;
         const go = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('回覆') });
         const cancel = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
@@ -3077,7 +3076,7 @@ const TTBoard = window.TTBoard = (() => {
     const cols = el('div', { class: 'kb-nav-cols' });
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); clearInterval(tick);
       if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open'); };
-    const onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && !TT.popupOpen()) { e.stopPropagation(); close(); } };
     const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
     closeBtn.addEventListener('click', close);
     const full = el('button', { class: 'btn btn-sm', type: 'button', html: svg('edit') + _t('完整編輯') });
@@ -3172,7 +3171,7 @@ const TTBoard = window.TTBoard = (() => {
           t.due_at ? el('span', { text: _t("到期 {0}", fmt(t.due_at)) }) : null,
           el('span', { text: _t("工時 {0}", fmtMin(subs().reduce((n, c) => n + (c.task.spent_minutes || 0), 0))) })),
         pr != null ? el('div', { class: 'kb-progress' }, el('span', { class: 'kb-progress-bar' }, el('span', { style: { width: pr + '%' } })), el('span', { class: 'kb-progress-text', text: `${pr}%` })) : null,
-        t.description ? el('p', { class: 'kb-nav-desc' }, TT.mentionText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])])) : null,
+        t.description ? TT.richText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { cls: 'kb-nav-desc' }) : null,
         el('div', { class: 'kb-nav-sec' }, _t('子任務'), TT.helpTip(TIPS.navSubs)),
         childList(null, 1, 0),
         el('div', { class: 'kb-nav-sec', text: _t("卡片留言（{0}）", threads.filter(c => !c.task).length) }),
@@ -3192,7 +3191,7 @@ const TTBoard = window.TTBoard = (() => {
       if (editing) {
         const ta = el('textarea', { class: 'textarea kb-nav-reply', rows: '3' });
         ta.value = r.body || '';
-        if (meInfo.people) TT.mentionInput(ta);
+        TT.richInput(ta, { people: meInfo.people });
         const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('儲存') });
         const no = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
         no.addEventListener('click', () => { editCmt = null; paint(); });
@@ -3200,7 +3199,7 @@ const TTBoard = window.TTBoard = (() => {
         ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ok.click(); } if (e.key === 'Escape') { e.stopPropagation(); no.click(); } });
         setTimeout(() => ta.isConnected && ta.focus(), 30);
         body = el('div', { class: 'kb-nav-edit' }, ta, el('div', { class: 'kb-nav-edit-btns' }, no, ok));
-      } else body = el('div', { class: 'kb-nav-cmt-body' }, TT.mentionText(r.body));
+      } else body = TT.richText(r.body, null, { cls: 'kb-nav-cmt-body' });
       return el('div', { class: 'kb-nav-cmt' },
         el('div', { class: 'kb-nav-cmt-head' }, TT.avatar(r.author, 18), el('strong', { text: TT.nameOf(r.author) }),
           el('small', { text: (r.created_at || '').slice(5, 16) + (r.edited_at ? _t('（已編輯）') : '') }), el('span', { class: 'spacer' }), rp, ed, del),
@@ -3209,7 +3208,7 @@ const TTBoard = window.TTBoard = (() => {
 
     function newBox(parent, placeholder) {
       const input = el('textarea', { class: 'textarea kb-nav-reply', rows: '2', placeholder: placeholder + (meInfo.people ? _t('（@ 提到同事，Ctrl+Enter 送出）') : _t('（Ctrl+Enter 送出）')) });
-      if (meInfo.people) TT.mentionInput(input);
+      TT.richInput(input, { people: meInfo.people });
       const send = el('button', { class: 'btn btn-sm', type: 'button', text: _t('送出') });
       send.addEventListener('click', async () => {
         if (!input.value.trim()) return;
@@ -3362,7 +3361,7 @@ const TTBoard = window.TTBoard = (() => {
       if (editDesc === c.id) {
         const ta = el('textarea', { class: 'textarea kb-nav-reply', rows: '4', placeholder: _t('細節、步驟、注意事項…') });
         ta.value = text;
-        if (meInfo.people) TT.mentionInput(ta);
+        TT.richInput(ta, { people: meInfo.people });
         const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('儲存') });
         const no = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
         no.addEventListener('click', () => { editDesc = null; paint(); });
@@ -3374,7 +3373,7 @@ const TTBoard = window.TTBoard = (() => {
       const ed = c.can_edit_body ? el('button', { class: 'kb-link-btn', type: 'button', html: svg('edit') + `<span>${text ? _t('修改說明') : _t('加說明')}</span>` }) : null;
       ed?.addEventListener('click', () => { editDesc = c.id; paint(); });
       return el('div', { class: 'kb-nav-descbox' },
-        text ? el('p', { class: 'kb-nav-desc' }, TT.mentionText(text)) : (ed ? null : el('p', { class: 'hint', text: _t('沒有說明') })),
+        text ? TT.richText(text, null, { cls: 'kb-nav-desc' }) : (ed ? null : el('p', { class: 'hint', text: _t('沒有說明') })),
         c.images?.length ? thumbs(c.images, { size: 'sm' }) : null, ed);
     }
 

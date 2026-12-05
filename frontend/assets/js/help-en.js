@@ -24,8 +24,10 @@ window.TT_HELP_EN = [
         <li>The top-left button or <kbd>Ctrl</kbd>+<kbd>B</kbd> collapses it to an icon rail; hover over the rail to see the full sidebar.</li>
       </ul>` },
       { h: 'Keyboard shortcuts', b: `<table>
-        <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> or <kbd>/</kbd></td><td>Open search</td></tr>
-        <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Collapse / expand the sidebar</td></tr>
+        <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd> or <kbd>/</kbd></td><td>Open search (in a description or comment editor <kbd>Ctrl</kbd>+<kbd>K</kbd> inserts a link and <kbd>/</kbd> is just a slash)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Collapse / expand the sidebar (bold in an editor)</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> (editor)</td><td>Bold / italic</td></tr>
+        <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd> (editor)</td><td>Line break (<kbd>Enter</kbd> starts a new paragraph)</td></tr>
         <tr><td><kbd>Esc</kbd></td><td>Close a dialog, leave focus mode, end selection</td></tr>
         <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+click a card</td><td>Enter selection mode and tick the card</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Send a comment</td></tr>
@@ -169,7 +171,7 @@ window.TT_HELP_EN = [
     intro: 'Click a card to open its editor. Below, every field, button and option from top to bottom. The fields at the top take effect when you press Save; attachments, blocked, the baseline, comments and subtasks are saved the moment you use them.',
     items: [
       { h: 'Title', b: 'Required, up to 200 characters. Pressing <kbd>Enter</kbd> in the title saves (or adds, for a new card).' },
-      { h: 'Description', b: 'Details, links, notes; optional. Type <code>@</code> to pick a colleague: they become a collaborator, can see the card and are notified.' },
+      { h: 'Description', b: 'Details, links, notes; optional. Type <code>@</code> to pick a colleague: they become a collaborator, can see the card and are notified. Text can be bold, italic, struck through, in bulleted or numbered lists, and have <b>named links</b>: see “Formatting and links” under “Comments, replies and @”.' },
       { h: 'Tags', b: `<ul>
         <li>Type a name and press <kbd>Enter</kbd> or a comma; a leading <code>#</code> is optional.</li>
         <li><kbd>Backspace</kbd> in the empty box removes the last tag; × on a tag removes it.</li>
@@ -348,6 +350,14 @@ window.TT_HELP_EN = [
       { h: 'The comment box', b: `<ul>
         <li>Type and press “Send” or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd>. Files alone, without text, can be sent too.</li>
         <li>📎, paste, or drop files on the comments: they show above the box (× to drop one) and can be sent once uploaded.</li>
+      </ul>` },
+      { h: 'Formatting and links', b: `<ul>
+        <li>The boxes for descriptions, comments, replies and subtask descriptions are text editors with a toolbar: <b>B</b> bold, <i>I</i> italic, S strikethrough, bulleted list, numbered list, 🔗 link, remove link. Typing works too: <code>- </code> starts a bulleted list, <code>1. </code> a numbered one, <code>**text**</code> is bold.</li>
+        <li><kbd>Enter</kbd> starts a new paragraph, <kbd>Shift</kbd>+<kbd>Enter</kbd> breaks the line; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> still sends or saves.</li>
+        <li><b>Addresses become links</b>: type or paste <code>https://…</code>, <code>www.…</code> or an e-mail address and it becomes a clickable link after the space, shown exactly as typed.</li>
+        <li><b>Named links</b>: select some text and press 🔗 (or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>), enter the address, and the text becomes the link; with nothing selected, put a name (e.g. “Quotation”) in “Text shown”, or leave it empty to show the address. With the cursor on a link, 🔗 changes its address or name, or removes it. https:// may be left out; only http, https and e-mail are accepted.</li>
+        <li>To open a link while editing: <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+click it; on cards and comments just click it (a new tab; hovering a named link shows its address).</li>
+        <li>The text is stored as Markdown (a link as <code>[name](address)</code>, a mention as <code>@username</code>); Excel exports, daily reports, notifications and Jarvis read it without the formatting, addresses kept. Older descriptions and comments show as they were, and saving text nobody changed does not rewrite it.</li>
       </ul>` },
       { h: 'Replies', b: '“Reply” on a comment opens a reply box (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends, <kbd>Esc</kbd> cancels). Replying to someone\'s reply @mentions them and notifies the whole thread.' },
       { h: 'Editing and deleting', b: 'Your own comments have “Edit” (shows “(edited)” afterwards; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels) and 🗑 delete; with replies, or on a subtask, it asks first and deletes the replies too.' },

@@ -212,8 +212,10 @@
     $('search-trigger').addEventListener('click', openPalette);
 
     document.addEventListener('keydown', e => {
-      const typing = /input|textarea|select/i.test(document.activeElement.tagName);
-      if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openPalette(); }
+      const a = document.activeElement;                    // a text editor (contenteditable) is typing too: "/" in a URL
+      const typing = /input|textarea|select/i.test(a.tagName) || !!a.isContentEditable;
+      const inRich = e.target.closest && e.target.closest('.rt, .rt-linkpop, [data-rt]');   // Ctrl+K there makes a link
+      if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { if (!inRich && !e.defaultPrevented) { e.preventDefault(); openPalette(); } }
       else if (e.key === '/' && !typing) { e.preventDefault(); openPalette(); }
       else if (e.key === 'Escape' && document.body.classList.contains('nav-open')) document.body.classList.remove('nav-open');
       else if ((e.key === 'b' || e.key === 'B') && (e.ctrlKey || e.metaKey) && !typing) { e.preventDefault(); $('menu-btn').click(); }

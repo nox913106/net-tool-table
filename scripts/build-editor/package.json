@@ -1,0 +1,20 @@
+{
+  "name": "ipms-rich-editor-build",
+  "private": true,
+  "description": "Builds frontend/assets/vendor/tiptap/tiptap.min.js (global TTRich): the rich-text editor for card descriptions and comments",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --format=iife --global-name=TTRich --minify --target=es2019 --legal-comments=none --outfile=../../frontend/assets/vendor/tiptap/tiptap.min.js && node licenses.js > ../../frontend/assets/vendor/tiptap/THIRD-PARTY-LICENSES.txt"
+  },
+  "devDependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/extension-link": "3.35.1",
+    "@tiptap/extension-hard-break": "3.35.1",
+    "@tiptap/extension-mention": "3.35.1",
+    "@tiptap/extensions": "3.35.1",
+    "@tiptap/markdown": "3.35.1",
+    "@tiptap/suggestion": "3.35.1",
+    "esbuild": "0.25.12"
+  }
+}

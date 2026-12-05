@@ -546,6 +546,59 @@ kbd {
 .mention-bubble { display: inline-block; padding: 0 8px; margin: 0 1px; border-radius: 99px; line-height: 1.55; font-weight: 650; white-space: nowrap;
   background: var(--accent-soft); color: var(--accent-text); vertical-align: baseline; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .mention-editor .mention-bubble { user-select: all; cursor: default; }
+
+/* rich text — card descriptions and comments (common.js richEditor / richText, Markdown) */
+.rt { display: flex; flex-direction: column; gap: 4px; height: auto; cursor: text; }
+.rt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.rt-bar { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin: -4px -6px 0; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+.rt-compact .rt-bar { display: none; }
+.rt-compact:focus-within .rt-bar { display: flex; }
+.rt.is-readonly .rt-bar { display: none; }
+.rt.is-disabled { opacity: .6; cursor: default; }
+.rt-btn { width: 28px; height: 26px; display: inline-grid; place-items: center; border-radius: 7px; border: 0; background: none; color: var(--text-2);
+  font: 600 13.5px/1 var(--font, inherit); cursor: pointer; }
+.rt-btn svg { width: 16px; height: 16px; }
+.rt-btn:hover:not(:disabled) { background: var(--surface-3, var(--accent-soft)); color: var(--text); }
+.rt-btn.on { background: var(--accent-soft); color: var(--accent-text); }
+.rt-btn:disabled { opacity: .35; cursor: default; }
+.rt-sep { width: 1px; height: 16px; margin: 0 4px; background: var(--border); }
+.rt-body { flex: 1; overflow-y: auto; max-height: 50vh; }
+.rt-content { outline: none; min-height: inherit; overflow-wrap: anywhere; }
+.rt-content > * + * { margin-top: .45em; }
+.rt-content p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-3); pointer-events: none; }
+.rt-content .mention-bubble { user-select: all; cursor: default; }
+.rt-content a { cursor: text; }
+.mention-bubble.is-unknown { background: none; border-color: transparent; color: var(--text-2); font-weight: 500; padding: 0; }
+.rt-linkpop { position: fixed; z-index: 140; display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--surface-solid);
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); }
+.rt-link-field { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.rt-link-field .input { height: 34px; font-size: 13.5px; }
+.rt-link-err { color: var(--danger); font-size: 12px; }
+.rt-link-btns { display: flex; align-items: center; gap: 6px; }
+.rt-link-btns .spacer { flex: 1; }
+.rt-link-btns svg { width: 14px; height: 14px; }
+.rich, .rt-content { line-height: 1.55; }
+.rich { white-space: pre-wrap; }
+.rich > :first-child, .rt-content > :first-child { margin-top: 0; }
+.rich > :last-child, .rt-content > :last-child { margin-bottom: 0; }
+.rich p, .rt-content p { margin: 0 0 .45em; }
+.rich ul, .rich ol, .rt-content ul, .rt-content ol { margin: .2em 0 .45em; padding-left: 1.5em; }
+.rich li > p, .rt-content li > p { margin: 0; }
+.rich h1, .rich h2, .rich h3, .rich h4, .rt-content h1, .rt-content h2, .rt-content h3, .rt-content h4 { margin: .5em 0 .3em; font-size: 1.08em; line-height: 1.35; }
+.rich blockquote, .rt-content blockquote { margin: .3em 0; padding-left: 10px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
+.rich code, .rt-content code { font: .92em var(--mono, monospace); background: var(--surface-2); padding: 0 4px; border-radius: 4px; }
+.rich pre, .rt-content pre { margin: .3em 0; padding: 8px 10px; overflow-x: auto; background: var(--surface-2); border-radius: 8px; white-space: pre; }
+.rich pre code, .rt-content pre code { background: none; padding: 0; }
+.rich a, .rt-content a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.rich a:hover { text-decoration-thickness: 2px; }
+.rich hr, .rt-content hr { border: 0; border-top: 1px solid var(--border); margin: .6em 0; }
+/* one flowing line (the description on a board card) */
+.rich-inline p, .rich-inline ul, .rich-inline ol, .rich-inline li, .rich-inline h1, .rich-inline h2, .rich-inline h3, .rich-inline h4,
+.rich-inline blockquote, .rich-inline pre { display: inline; margin: 0; padding: 0; border: 0; font-size: inherit; font-weight: inherit; background: none; }
+.rich-inline li::before { content: '• '; }
+.rich-inline :is(p, ul, ol, li, h1, h2, h3, h4, blockquote, pre) + :is(p, ul, ol, li, h1, h2, h3, h4, blockquote, pre)::before { content: ' '; }
+.rich-inline li + li::before { content: ' • '; }
+.rich-inline hr { display: none; }
 .mention-rel { margin-left: auto; flex: none; font-style: normal; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
 .mention-rel.rel-up { background: color-mix(in srgb, #f59e0b 18%, transparent); color: #b45309; }
 .mention-rel.rel-down { background: color-mix(in srgb, #3b82f6 16%, transparent); color: #1d4ed8; }

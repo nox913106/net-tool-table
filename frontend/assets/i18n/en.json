@@ -2416,5 +2416,18 @@
  "日報範本只用於標籤 {0} 的卡片或專案；選取的卡片都沒有這個標籤": "The daily report template is only for cards or projects tagged {0}; none of the selected cards is",
  "只有 {0} 張有標籤 {1}，其他略過": "Only {0} carry {1}; the others are skipped",
  "每日對齊：巡檢時間私訊每個人未來 14 天的工作（只列他自己的項目，含逾期與卡住）": "Daily check-in: at the patrol time, message everyone their work for the next 14 days (only their own items, overdue and blocked included)",
- "賈維斯": "Jarvis"
+ "賈維斯": "Jarvis",
+ "Ctrl+點選開啟連結": "Ctrl+click to open the link",
+ "或 e-mail": "or e-mail",
+ "可留空：直接顯示網址": "Optional: the address is shown",
+ "插入連結": "Insert link",
+ "移除連結": "Remove link",
+ "顯示文字": "Text to show",
+ "請輸入網址（http、https）或 e-mail": "Enter an address (http, https) or an e-mail",
+ "文字格式": "Formatting",
+ "粗體": "Bold",
+ "斜體": "Italic",
+ "刪除線": "Strikethrough",
+ "項目清單": "Bulleted list",
+ "編號清單": "Numbered list"
 }

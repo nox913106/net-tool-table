@@ -501,7 +501,7 @@
       // ---- description
       const descBox = el('div', { class: 'gs-descbox' });
       const paintDesc = (text, canEdit, save) => {
-        if (!canEdit) { descBox.replaceChildren(text ? el('div', { class: 'gs-desc' }, TT.mentionText(text)) : el('p', { class: 'hint', text: _t('沒有說明') })); return; }
+        if (!canEdit) { descBox.replaceChildren(text ? TT.richText(text, null, { cls: 'gs-desc' }) : el('p', { class: 'hint', text: _t('沒有說明') })); return; }
         const ta = el('textarea', { class: 'textarea gs-desc-in', rows: '4', placeholder: _t('細節、步驟、注意事項…（輸入 @ 提到同事）') });
         ta.value = text || '';
         TT.mentionInput(ta);

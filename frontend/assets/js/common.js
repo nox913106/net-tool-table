@@ -88,6 +88,9 @@ const TT = (() => {
     paperclip: '<path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/>',
     file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    unlink: '<path d="M10 13a5 5 0 0 0 7.5.5l1.2-1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/><path d="m16 3 1 3M21 8l-3-1M3 21l18-18"/>',
+    'list-ul': '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+    'list-ol': '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 4.5h1.5V9M4 9h3M4 14.5a1.5 1.5 0 0 1 3 .3c0 1.2-3 2.2-3 3.7h3"/>',
     external: '<path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/>',
     star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><path d="M12 17.5v.01"/>',
@@ -517,12 +520,13 @@ const TT = (() => {
   }
   const MENTION_SPLIT = /(?<![\w@])(@[A-Za-z0-9._\-]*[A-Za-z0-9_\-])/;
   /** A mention as a bubble with the person's name (the text behind it stays "@username"). */
-  function mentionBubble(username, { editable = false } = {}) {
+  function mentionBubble(username, { editable = false, keep = false } = {}) {
     const u = username.toLowerCase(), p = peopleCache.get(u);
     const b = el('span', { class: 'mention-bubble', 'data-u': p ? p.username : username, title: '@' + (p ? p.username : username), text: p ? nameOf(p) : '@' + username });
     if (editable) b.contentEditable = 'false';
     if (!p) personOf(u).then(x => {
       if (x) { b.textContent = nameOf(x); b.dataset.u = x.username; b.title = '@' + x.username; }
+      else if (keep) b.classList.add('is-unknown');                  // inside the editor the piece stays (as "@name")
       else b.replaceWith(document.createTextNode('@' + username));     // not an account: plain text
     });
     return b;
@@ -624,13 +628,353 @@ const TT = (() => {
     return ed;
   }
 
+  // ---------------------------------------------------------------- rich text (Markdown) — Tiptap, vendored as TTRich
+  /*
+   * Card descriptions, subtask descriptions and comments are Markdown: **bold**, *italic*, ~~strike~~, lists,
+   * [name](url) named links (a URL typed or pasted on its own becomes a link and stays as typed), "@username"
+   * mentions, and a single newline is a line break — so the plain text written before is already valid.
+   * Editing: richEditor(textarea) mounts the editor (vendor/tiptap/tiptap.min.js) next to the textarea, which stays
+   * the source of truth (hidden), exactly like mentionEditor: read and assign .value, listen to its input / keydown.
+   * Reading: richText(markdown) renders through the editor's own schema, so raw HTML and unsafe links never reach
+   * the page. Without the bundle (admin pages) both fall back to the plain-text versions.
+   */
+  const RT = () => window.TTRich || null;
+  const SAFE_HREF = /^(https?:|mailto:|#|\/(?!\/))/i;
+  const RICHY = /[*_~`[\]<>#|\\]|^\s*(?:[-+]\s|\d+[.)]\s)|:\/\/|www\.|\S@|@\S*\./m;   // could hold Markdown, a link or an e-mail
+  let rtKit = null;
+  function richKit() {
+    if (rtKit) return rtKit;
+    const T = RT();
+    const bare = (text, href) => !!href && (text === href || href === 'mailto:' + text || href === 'http://' + text || href === 'https://' + text);
+    // "@username" stays literal in the Markdown; in the editor it is one piece with the person's name
+    const Person = T.Mention.extend({
+      addProseMirrorPlugins() { return []; },              // our own popup (mentionInput) instead of the suggestion plugin
+      addNodeView() { return ({ node }) => ({ dom: mentionBubble(node.attrs.id, { editable: true, keep: true }) }); },
+      renderMarkdown: node => '@' + node.attrs.id,
+      markdownTokenizer: {
+        name: 'mention', level: 'inline',
+        start: src => { const m = /(^|[^\w@/.])@[A-Za-z0-9._-]/.exec(src); return m ? m.index + m[1].length : -1; },
+        tokenize: (src, tokens) => {
+          const prev = (tokens && tokens.length ? tokens[tokens.length - 1].raw || '' : '').slice(-1);
+          if (/[\w@/.:]/.test(prev)) return undefined;
+          const m = /^@([A-Za-z0-9._-]*[A-Za-z0-9_])/.exec(src);
+          return m ? { type: 'mention', raw: m[0], attributes: { id: m[1] } } : undefined;
+        },
+      },
+      parseMarkdown: (token, h) => h.createNode('mention', { id: token.attributes.id, label: null }),
+    }).configure({ renderText: ({ node }) => '@' + node.attrs.id,
+      renderHTML: ({ node }) => ['span', { 'data-type': 'mention', 'data-id': node.attrs.id }, '@' + node.attrs.id] });
+    // a single newline is a line break, stored as a plain "\n" (Shift+Enter; Ctrl+Enter is the page's "send")
+    const Break = T.HardBreak.extend({
+      renderMarkdown: () => '\n',
+      addKeyboardShortcuts() { return { 'Shift-Enter': () => this.editor.commands.setHardBreak() }; },
+    });
+    // a link whose text is its address is stored as the bare address; typing after a link is plain text again
+    const Link = T.Link.extend({
+      inclusive() { return false; },
+      renderMarkdown: (node, h, ctx) => {
+        const href = node.attrs?.href || '', text = h.renderChildren(node), raw = ctx?.meta?.markText;
+        if (bare(raw, href)) return text;
+        return `[${text}](${href.replace(/[()\s<>]/g, c => encodeURIComponent(c))})`;
+      },
+    }).configure({ autolink: true, linkOnPaste: true, openOnClick: false, defaultProtocol: 'https',
+      HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer nofollow', title: _t('Ctrl+點選開啟連結') } });
+    const Keys = T.Extension.create({
+      name: 'ttKeys',
+      addKeyboardShortcuts() {
+        return { 'Mod-k': () => { this.editor.view.dom.dispatchEvent(new CustomEvent('tt-link', { bubbles: true })); return true; } };
+      },
+    });
+    // escape only what would change the meaning when read back: no HTML entities, "a_b" and URLs stay as typed
+    T.MarkdownManager.prototype.encodeTextForMarkdown = function (text, node, parent) {
+      const marks = node.marks || [];
+      if (marks.some(m => (m.type || m) === 'code') || (parent && parent.type === 'codeBlock')) return text;
+      const link = marks.find(m => (m.type || m) === 'link');
+      if (link && bare(text, link.attrs && link.attrs.href)) return text;
+      return text
+        .replace(/[\\`*[\]]/g, '\\$&')
+        .replace(/~/g, (m, i, s) => (s.indexOf('~') !== s.lastIndexOf('~') ? '\\~' : '~'))
+        .replace(/_/g, (m, i, s) => (/[A-Za-z0-9]/.test(s[i - 1] || '') && /[A-Za-z0-9]/.test(s[i + 1] || '') ? '_' : '\\_'))
+        .replace(/<(?=[A-Za-z/!?])/g, '\\<')
+        .replace(/&(?=[A-Za-z]+;|#\d+;)/g, '\\&');
+    };
+    rtKit = {
+      exts: placeholder => [
+        T.StarterKit.configure({ hardBreak: false, link: false, underline: false, trailingNode: false }),
+        Break, Link, Person, Keys,
+        T.Placeholder.configure({ placeholder: placeholder || '' }),
+        T.Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
+      ],
+    };
+    return rtKit;
+  }
+
+  let rtReader = null;
+  const rtCache = new Map();
+  /** Markdown → HTML through the editor schema (cached); null when it cannot be read. */
+  function mdHtml(md) {
+    if (rtCache.has(md)) return rtCache.get(md);
+    let html = null;
+    try {
+      rtReader ||= new (RT().Editor)({ element: document.createElement('div'), extensions: richKit().exts(''), editable: false, content: '' });
+      const schema = rtReader.schema;
+      html = RT().getHTMLFromFragment(schema.nodeFromJSON(rtReader.markdown.parse(md)).content, schema);
+    } catch (e) { console.warn('rich text', e); }
+    if (rtCache.size > 800) rtCache.delete(rtCache.keys().next().value);
+    rtCache.set(md, html);
+    return html;
+  }
+
+  /**
+   * Text for reading (descriptions, comments): Markdown with clickable links and name bubbles for mentions.
+   * inline: one flowing line (the description on a board card, clamped by CSS). cls: classes of the box.
+   */
+  function richText(md, people, { inline = false, cls = '' } = {}) {
+    for (const p of people || []) if (p && p.username && !peopleCache.has(p.username.toLowerCase())) peopleCache.set(p.username.toLowerCase(), p);
+    const text = String(md || '').replace(/\r\n?/g, '\n');
+    const box = el('div', { class: `rich${inline ? ' rich-inline' : ''}${cls ? ' ' + cls : ''}` });
+    const html = RT() && RICHY.test(text) ? mdHtml(text) : null;
+    if (html === null) {                                    // plain text: paragraphs, line breaks and mentions
+      for (const par of text.split(/\n{2,}/)) {
+        if (!par.trim()) continue;
+        const p = el('p');
+        par.split('\n').forEach((line, i) => { if (i) p.append(el('br')); p.append(mentionText(line)); });
+        box.append(p);
+      }
+      return box;
+    }
+    box.innerHTML = html;
+    box.querySelectorAll('span[data-type="mention"]').forEach(s => s.replaceWith(mentionBubble(s.dataset.id || '')));
+    box.querySelectorAll('a').forEach(a => {
+      const href = (a.getAttribute('href') || '').trim();
+      if (!SAFE_HREF.test(href)) { a.replaceWith(...a.childNodes); return; }
+      a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; a.removeAttribute('title');
+      if (/^https?:/i.test(href) && a.textContent.trim() !== href) a.title = href;
+      a.addEventListener('click', e => e.stopPropagation());          // a link on a card does not open the card
+    });
+    box.querySelectorAll('img, iframe, script, style').forEach(x => x.remove());
+    return box;
+  }
+
+  /** "www.x.com" → https://…, "a@b.com" → mailto:…; '' when it is not an address we allow (http, https, e-mail, #/ in IPMS). */
+  function linkHref(v) {
+    v = String(v || '').trim();
+    if (!v || /\s/.test(v)) return '';
+    if (/^[^@/:]+@[^@/:]+\.[^@/:]+$/.test(v)) return 'mailto:' + v;
+    if (/^(https?:\/\/[^/]|mailto:[^@]+@)/i.test(v)) return v;
+    if (/^#\/|^\/(?!\/)/.test(v)) return v;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v)) return '';
+    if (/^(www\.)?[\w-]+(\.[\w-]+)+([/:?#]|$)/i.test(v)) return 'https://' + v;
+    return '';
+  }
+
+  /** The link box: address + text shown. done({href, text}) / done({remove: true}) / done(null). */
+  function linkDialog(anchor, { href = '', text = '' }, done) {
+    document.querySelector('.rt-linkpop')?.dispatchEvent(new Event('rt-close'));
+    const url = el('input', { class: 'input', type: 'text', value: href.replace(/^mailto:/, ''), placeholder: 'https://… ' + _t('或 e-mail'), spellcheck: 'false', autocomplete: 'off' });
+    const name = el('input', { class: 'input', type: 'text', value: text, placeholder: _t('可留空：直接顯示網址') });
+    const err = el('small', { class: 'rt-link-err', hidden: true });
+    const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: href ? _t('更新') : _t('插入連結') });
+    const rm = href ? el('button', { class: 'btn btn-sm btn-ghost', type: 'button', html: svg('unlink') + _t('移除連結') }) : null;
+    const no = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
+    const pop = el('div', { class: 'rt-linkpop', role: 'dialog', 'aria-label': _t('連結') },
+      el('label', { class: 'rt-link-field' }, el('span', { text: _t('網址') }), url),
+      el('label', { class: 'rt-link-field' }, el('span', { text: _t('顯示文字') }), name), err,
+      el('div', { class: 'rt-link-btns' }, rm, el('span', { class: 'spacer' }), no, ok));
+    let closed = false;
+    const close = res => {
+      if (closed) return;
+      closed = true; pop.remove(); document.removeEventListener('mousedown', outside, true); done(res);
+    };
+    const outside = e => { if (!pop.contains(e.target)) close(null); };
+    const apply = () => {
+      const h = linkHref(url.value);
+      if (!h) { err.textContent = _t('請輸入網址（http、https）或 e-mail'); err.hidden = false; url.focus(); return; }
+      close({ href: h, text: name.value.trim() });
+    };
+    ok.addEventListener('click', apply);
+    no.addEventListener('click', () => close(null));
+    rm?.addEventListener('click', () => close({ remove: true }));
+    pop.addEventListener('rt-close', () => close(null));
+    pop.addEventListener('keydown', e => {
+      e.stopPropagation();                                  // the dialog's keys are its own (not the card's Esc / Ctrl+Enter)
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); apply(); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(null); }
+    });
+    document.body.append(pop);
+    const r = anchor.getBoundingClientRect(), w = Math.min(360, innerWidth - 16);
+    pop.style.width = `${w}px`;
+    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+    const h = pop.offsetHeight;
+    pop.style.top = `${r.top + 34 + h < innerHeight ? r.top + 34 : Math.max(8, r.top - h - 6)}px`;
+    setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
+    (href && !text ? name : url).focus();
+  }
+  /** A popup of ours (people list, link box) is open: Esc belongs to it, not to the dialog around it. */
+  const popupOpen = () => !!document.querySelector('.rt-linkpop, .mention-pop:not([hidden])');
+
+  /**
+   * The rich editor on a textarea (same contract as mentionEditor): returns the box shown instead of it, with
+   * query() / insertMention() for the @ list. The textarea's value is the Markdown; text nobody changed is handed
+   * back exactly as it was given, so opening and saving never rewrites a description.
+   */
+  function richEditor(ta) {
+    const T = RT();
+    const rows = Number(ta.getAttribute('rows')) || 2;
+    const bar = el('div', { class: 'rt-bar', role: 'toolbar', 'aria-label': _t('文字格式') });
+    const body = el('div', { class: 'rt-body' });
+    body.style.minHeight = `${rows * 1.5}em`;
+    const wrap = el('div', { class: `${ta.className} rt${rows <= 2 ? ' rt-compact' : ''}` }, bar, body);
+    ta.style.display = 'none';
+    ta.setAttribute('data-rt', '');                       // the page's keys reach it too: Ctrl+K here is the editor's
+    const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+    let syncing = false, orig = proto.get.call(ta), origMd = '';
+    const editor = new T.Editor({
+      element: body, extensions: richKit().exts(ta.placeholder), content: orig, contentType: 'markdown',
+      editable: !(ta.disabled || ta.readOnly),
+      editorProps: {
+        attributes: { class: 'rt-content', role: 'textbox', 'aria-multiline': 'true', 'aria-label': ta.getAttribute('aria-label') || ta.placeholder || '' },
+        handleDOMEvents: {
+          keydown: (view, e) => {                           // the page's own shortcuts on the textarea first (Ctrl+Enter sends, Esc cancels …)
+            const k = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
+              repeat: e.repeat, isComposing: e.isComposing, cancelable: true });
+            let stopped = false;
+            k.stopPropagation = () => { stopped = true; };
+            ta.dispatchEvent(k);
+            if (stopped) e.stopPropagation();
+            if (k.defaultPrevented) { e.preventDefault(); return true; }
+            return false;
+          },
+        },
+        handlePaste: (view, e) => [...(e.clipboardData?.items || [])].some(i => i.kind === 'file'),   // files: the page's paste handler
+        handleClick: (view, pos, e) => {
+          const a = e.target.closest?.('a[href]');
+          if (a && (e.ctrlKey || e.metaKey) && SAFE_HREF.test(a.getAttribute('href') || '')) { window.open(a.href, '_blank', 'noopener'); return true; }
+          return false;
+        },
+      },
+    });
+    const md = () => (editor.isEmpty ? '' : editor.getMarkdown().replace(/\s+$/, ''));
+    origMd = md();
+    const sync = () => {
+      const now = md();
+      syncing = true; proto.set.call(ta, now === origMd ? orig : now); syncing = false;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      wrap.dispatchEvent(new Event('rt-query'));
+    };
+    editor.on('update', sync);
+    Object.defineProperty(ta, 'value', { configurable: true, get: () => proto.get.call(ta), set: v => {
+      proto.set.call(ta, v);
+      if (syncing) return;
+      orig = String(v ?? '');
+      editor.commands.setContent(orig, { contentType: 'markdown', emitUpdate: false });
+      origMd = md();
+    } });
+    ta.focus = () => editor.commands.focus('end');
+    ta.blur = () => editor.commands.blur();
+
+    // toolbar
+    const tool = (html, title, run, on) => {
+      const b = el('button', { class: 'rt-btn', type: 'button', title, 'aria-label': title, html, tabindex: '-1' });
+      b.addEventListener('mousedown', e => e.preventDefault());           // keep the selection in the text
+      b.addEventListener('click', () => { if (editor.isEditable) run(); });
+      b.on = on;
+      return b;
+    };
+    const openLink = () => {
+      if (!editor.isEditable) return;
+      if (editor.isActive('link')) editor.commands.extendMarkRange('link');
+      const { from, to } = editor.state.selection;
+      const href = editor.isActive('link') ? editor.getAttributes('link').href || '' : '';
+      const text = editor.state.doc.textBetween(from, to, ' ', '');
+      linkDialog(wrap, { href, text }, res => {
+        const ch = editor.chain().focus().setTextSelection({ from, to });
+        if (!res) return ch.run();
+        if (res.remove) return ch.unsetLink().run();
+        if (from < to && (!res.text || res.text === text)) return ch.setLink({ href: res.href }).setTextSelection(to).run();   // keeps bold etc.
+        ch.insertContentAt({ from, to }, [{ type: 'text', text: res.text || res.href.replace(/^mailto:/, ''), marks: [{ type: 'link', attrs: { href: res.href } }] }]).run();
+      });
+    };
+    const unlink = tool(svg('unlink'), _t('移除連結'), () => editor.chain().focus().extendMarkRange('link').unsetLink().run());
+    const tools = [
+      tool('<b>B</b>', _t('粗體') + ' (Ctrl+B)', () => editor.chain().focus().toggleBold().run(), () => editor.isActive('bold')),
+      tool('<i>I</i>', _t('斜體') + ' (Ctrl+I)', () => editor.chain().focus().toggleItalic().run(), () => editor.isActive('italic')),
+      tool('<s>S</s>', _t('刪除線'), () => editor.chain().focus().toggleStrike().run(), () => editor.isActive('strike')),
+      el('span', { class: 'rt-sep' }),
+      tool(svg('list-ul'), _t('項目清單'), () => editor.chain().focus().toggleBulletList().run(), () => editor.isActive('bulletList')),
+      tool(svg('list-ol'), _t('編號清單'), () => editor.chain().focus().toggleOrderedList().run(), () => editor.isActive('orderedList')),
+      el('span', { class: 'rt-sep' }),
+      tool(svg('link'), _t('連結') + ' (Ctrl+K)', openLink, () => editor.isActive('link')),
+      unlink,
+    ];
+    bar.append(...tools);
+    const paintBar = () => {
+      for (const b of tools) if (b.on) b.classList.toggle('on', !!b.on());
+      unlink.disabled = !editor.isActive('link');
+    };
+    editor.on('transaction', paintBar);
+    paintBar();
+    body.addEventListener('tt-link', openLink);
+    body.addEventListener('mousedown', e => { if (e.target === body) { e.preventDefault(); editor.commands.focus('end'); } });   // the empty area under the text
+
+    const lock = () => {
+      const off = ta.disabled || ta.readOnly;
+      if (editor.isEditable === off) editor.setEditable(!off, false);
+      wrap.classList.toggle('is-disabled', ta.disabled);
+      wrap.classList.toggle('is-readonly', off);
+    };
+    new MutationObserver(lock).observe(ta, { attributes: true, attributeFilter: ['disabled', 'readonly'] });
+    lock();
+
+    // for the @ list (mentionInput)
+    wrap.rich = true;
+    wrap.editor = editor;
+    editor.on('selectionUpdate', () => wrap.dispatchEvent(new Event('rt-query')));
+    wrap.query = () => {
+      const sel = editor.state.selection;
+      if (!sel.empty || !sel.$from.parent.isTextblock) return null;
+      const $f = sel.$from;
+      const before = $f.parent.textBetween(Math.max(0, $f.parentOffset - 40), $f.parentOffset, null, '￼');
+      const m = /(^|[^\w@])@([A-Za-z0-9._\-㐀-鿿]{0,30})$/.exec(before);
+      return m ? { q: m[2], from: sel.from - m[2].length - 1, to: sel.from } : null;
+    };
+    wrap.insertMention = p => {
+      peopleCache.set(p.username.toLowerCase(), p);
+      const at = wrap.query(), { from, to } = at || editor.state.selection;
+      editor.chain().focus().insertContentAt({ from, to }, [{ type: 'mention', attrs: { id: p.username, label: null } }, { type: 'text', text: ' ' }]).run();
+    };
+    wrap.focus = () => editor.commands.focus();
+    wrap.destroy = () => { document.querySelector('.rt-linkpop')?.dispatchEvent(new Event('rt-close')); editor.destroy(); };
+    return wrap;
+  }
+
+  /** Keep an editor box right after its textarea; when the textarea leaves the page, so does the box. */
+  function attachBox(input, box, gone) {
+    if (input.isConnected) input.after(box);
+    const obs = new MutationObserver(() => {
+      if (input.isConnected && box.previousSibling !== input) input.after(box);
+      if (!input.isConnected) { gone?.(); box.remove(); box.destroy?.(); obs.disconnect(); }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+
+  /**
+   * A card text box (description, comment, reply): the rich editor, with the @ list when people can be looked
+   * up (people: false — the editor alone). Returns the textarea, which keeps working as before.
+   */
+  function richInput(ta, { people = true } = {}) {
+    if (people) return mentionInput(ta);
+    if (RT()) attachBox(ta, richEditor(ta));
+    return ta;
+  }
+
   /**
    * @mention autocomplete. A textarea becomes an editor where typing "@ab" lists accounts (known ones and,
    * when the AD service account is set, the directory) and the pick is a bubble with the person's name
    * (saved as "@username"). With onPick (assignee pickers) the input is a search box that hands back the person.
    */
   function mentionInput(input, { onPick } = {}) {
-    const ed = !onPick && input.tagName === 'TEXTAREA' ? mentionEditor(input) : null;
+    const ed = !onPick && input.tagName === 'TEXTAREA' ? (RT() ? richEditor(input) : mentionEditor(input)) : null;
     const target = ed || input;
     const box = el('div', { class: 'mention-pop', hidden: true, role: 'listbox' });
     document.body.append(box);
@@ -666,7 +1010,7 @@ const TT = (() => {
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.focus();
     };
-    target.addEventListener('input', () => {
+    target.addEventListener(ed?.rich ? 'rt-query' : 'input', () => {
       let q = null;
       if (ed) { const at = ed.query(); q = at ? at.q : null; }
       else {
@@ -694,12 +1038,9 @@ const TT = (() => {
       else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation(); pick(index); }
       else if (e.key === 'Escape') { e.stopImmediatePropagation(); e.stopPropagation(); hide(); }
     }, true);
-    target.addEventListener('blur', () => setTimeout(hide, 120));
-    if (ed && input.isConnected) input.after(ed);
-    const obs = new MutationObserver(() => {
-      if (ed && input.isConnected && ed.previousSibling !== input) input.after(ed);       // keep the editor right where the textarea is
-      if (!input.isConnected) { box.remove(); if (ed) ed.remove(); obs.disconnect(); }
-    });
+    target.addEventListener(ed?.rich ? 'focusout' : 'blur', () => setTimeout(hide, 120));
+    if (ed) { attachBox(input, ed, () => box.remove()); return input; }       // keep the editor right where the textarea is
+    const obs = new MutationObserver(() => { if (!input.isConnected) { box.remove(); obs.disconnect(); } });
     obs.observe(document.body, { childList: true, subtree: true });
     return input;
   }
@@ -898,7 +1239,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, richInput, richText, popupOpen, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

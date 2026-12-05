@@ -220,7 +220,7 @@ body { font-family: var(--font); background: var(--bg); }
 
 /* ---------- inputs ---------- */
 .input, .select, .textarea { background: var(--surface-2); border: 1px solid var(--border); }
-.input:focus, .select:focus, .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.input:focus, .select:focus, .textarea:focus, .rt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .select option { background: var(--surface-solid); }
 .switch .track { background: var(--bg-2); border: 1px solid var(--reticle); width: 38px; height: 20px; }
 .switch .track::after { top: 2px; left: 2px; width: 14px; height: 14px; background: var(--reticle); box-shadow: none; }
