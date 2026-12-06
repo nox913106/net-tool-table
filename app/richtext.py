@@ -722,8 +722,8 @@ def _ASCII_ALNUM(c: str) -> bool:
 
 def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi: int) -> Optional[int]:
     """The open marks after a run w[a:b] of the line w[lo:hi] that turns marks on or off: a mark it opens has a
-    non-space after it, one it closes a non-space before it (the editor moves spaces out of marks; in "~~~" the
-    lone "~" may be the side next to the space: "~~10:00 ~~~12:00"); None if not. A lone * between two letters
+    non-space after it, one it closes a non-space before it (the editor moves spaces out of marks; a "~~~" that
+    closes ends with the struck text's own "~", which may follow a space: "~~10:00 ~~~12:00"); None if not. A lone * between two letters
     or digits ("5*60", "a*b") or opening before "." ("*.log") is no mark: that is how plain text has them, while
     the editor rarely starts or ends italic inside an English word or number."""
     if marks is None:
@@ -733,9 +733,7 @@ def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi:
         return None
     space_before = a <= lo or w[a - 1].isspace()
     space_after = b >= hi or w[b].isspace()
-    if b - a == 3 and w[a] == "~":
-        space_before = space_after = space_before and space_after
-    if marks & ~st and space_after or marks & st and space_before:
+    if marks & ~st and space_after or marks & st and space_before and not (b - a == 3 and w[a] == "~"):
         return None
     return st ^ marks
 
@@ -759,10 +757,13 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     """The links 26.4.0's editor wrote bare (_ED_LINKISH runs of t) → ([(start, end)], ok). Outside them every
     unescaped * and ~~ it wrote opens or closes bold / italic / strike, and each line closes what it opened (it
     closes marks at a line break). The * and ~ a link ends with ("https://a.com/api/*") may be such marks
-    ("**https://a.com/docs**", "~~www.a.com~~,"; the editor opens no mark right after a link it made) or linked
-    text: whichever leaves every line's marks paired, closing the mark at a link it wraps, else keeping the linked
-    text. w: t with what is no mark masked (same length). ok: False when some line pairs no way (its links then
-    keep what they end with)."""
+    ("**https://a.com/docs**", "~~www.a.com~~,", "https://a.com/x**已更新**": a mark typed right after a link) or
+    linked text: whichever leaves every line's marks paired. A mark opened there closes outside links (two
+    "https://a.com/api/*, https://b.com/api/*" are a list of addresses); when more than one way pairs, the marks
+    close at a link they wrap or one not ending in "/" or "." before its * ("*see https://wiki/ops* and
+    https://a.com/api/*"), and an address ending "/*" or "/**" keeps one * of its own where it can ("*see
+    https://a.com/x/** and https://b.com/y/* done"). w: t with what is no mark masked (same length). ok: False
+    when some line pairs no way (its links then keep what they end with)."""
     runs = []
     for m in _ED_LINKISH.finditer(t):
         x, y = m.span()
@@ -774,11 +775,11 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     w = "".join(w2)
     end = [y for _, _, _, y in runs]
     tails = [(cx, ce, i) for i, (_, cx, ce, _) in enumerate(runs) if cx < ce]
-    order = {}                                         # a link the mark wraps ("**https://a.com/docs**") ends where
-    for cx, ce, i in tails:                            # the mark closes; any other keeps what it ends with if it can
-        x = runs[i][0]
-        ks = range(min(ce - cx, 8) + 1)
-        order[i] = ks[::-1] if x and t[x - 1] in "*~" else ks
+    order = {}                                         # how many of a link's last characters are marks, the
+    for cx, ce, i in tails:                            # likeliest first: all of them after a link the mark wraps
+        x, n = runs[i][0], min(ce - cx, 8)             # ("**https://a.com/docs**") or not ending "/" "."; else
+        glob = t[cx - 1] in "/." and not (x and t[x - 1] in "*~")    # all but its own "*" ("https://a.com/api/*")
+        order[i] = [*range(n - 1, -1, -1), n] if glob else range(n, -1, -1)
     ok, r, lo = True, 0, 0
     for line in t.split("\n"):
         hi = lo + len(line)
@@ -788,24 +789,27 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
                 events.append(tails[r])
             r += 1
         events.sort()
-        best, back = {0: None}, []                     # open marks → (previous, how many the link left out), in
-        #                                                the order of preference of the way there
+        best, back = {0: None}, []                     # open marks (| those opened at a link << 3) → (previous,
+        #                                                how many the link left out), in order of preference
         for a, b, i in events:
             new = {}
             for st in best:
                 if i < 0:
                     s2 = _ed_step(st, _ed_marks(t[a], b - a), w, a, b, lo, hi)
-                    if s2 is not None and s2 not in new:
-                        new[s2] = (st, 0)
+                    if s2 is not None:
+                        s2 &= ~((st & ~s2 & 7) << 3)   # what it closed is open no more
+                        if s2 not in new:
+                            new[s2] = (st, 0)
                     continue
-                for k in order[i]:                     # its last k characters close marks
+                for k in order[i]:                     # its last k characters are marks
                     s2, p = st, b - k
                     while s2 is not None and p < b:
                         q = p
                         while q < b and t[q] == t[p]:
                             q += 1
                         marks = None if t[p] == "~" and q - p != 2 else _ed_marks(t[p], q - p)
-                        s2 = _ed_step(s2, marks, w, p, q, lo, hi) if marks and marks & s2 == marks else None
+                        s3 = None if not marks or s2 >> 3 & marks & s2 else _ed_step(s2, marks, w, p, q, lo, hi)
+                        s2 = None if s3 is None else s3 & ~((s2 & marks) << 3) | (marks & ~s2 & 7) << 3
                         p = q
                     if s2 is not None and s2 not in new:
                         new[s2] = (st, k)
@@ -878,21 +882,6 @@ def editor_like(md: Optional[str]) -> bool:
     return True
 
 
-_HTML_OPEN = re.compile(r"<(strong|em)>")
-
-
-def _html_spans(mask: str) -> List[Tuple[int, int]]:
-    """Where the board reads Markdown as HTML: from a <strong> / <em> to the next closing one on its line (Tiptap
-    joins what is between and parses it as HTML, so "\\*" there shows as typed: nothing in it is to be escaped)."""
-    out = []
-    for m in _HTML_OPEN.finditer(mask):
-        nl = mask.find("\n", m.end())
-        c = mask.find(f"</{m.group(1)}>", m.end(), len(mask) if nl < 0 else nl)
-        if c >= 0:
-            out.append((m.start(), c + len(m.group(1)) + 3))
-    return out
-
-
 _ED_MAILISH = re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*[A-Za-z0-9._]@[A-Za-z0-9_\-]+"
                          r"(?:\.[A-Za-z0-9_\-]*[A-Za-z0-9])+")
 
@@ -916,11 +905,10 @@ def editor_fix(md: Optional[str]) -> str:
         t = "".join(m2)
         _ed_mask_prefixes(s, mask, m2)
         runs = _ed_links(t, "".join(m2))[0] + [m.span() for m in _ED_MAILISH.finditer(t)]
-        html = _html_spans(mask)
         end = 0
         for x, y in sorted(runs):
-            if x < end or any(p <= x < q for p, q in html):
-                continue                                  # inside an earlier run, or read as HTML (as typed)
+            if x < end:
+                continue                                  # inside an earlier run
             end = y
             f = _FTP_TEXT.match(s, x, y)                  # "ftp://host" reads as typed: only what follows is written
             new = s[x:f.end()] + from_plain(s[f.end():y]) if f else from_plain(s[x:y])
@@ -939,14 +927,16 @@ _CUT_BLANK = re.compile(r"\n[ \t]*\n")
 _CUT_WORD = re.compile(r"(?<![A-Za-z0-9_.\-@/:%+#?=&~!])[A-Za-z0-9_.\-@/:%+#?=&~!]{1,64}$")
 _CUT_WORD_CH = re.compile(r"[A-Za-z0-9_.\-@/:%+#?=&~!]")
 _CUT_MENTION = re.compile(r"@[A-Za-z0-9._\-]*$")
+_CUT_LOCAL = re.compile(r"[A-Za-z0-9._%+\-]")
 
 
 def _word_cut(s: str, nxt: str) -> int:
     """Where to end s, the text before a cut (nxt: the character after it), so as not to end inside an @mention,
     address, URL, number or word: before that word (of up to 64 characters; in a longer run, before its last
-    @mention). len(s) when the cut is not inside one (before an "@" is not), or the word is all of s (not an
-    @mention)."""
-    if not nxt or nxt == "@" or not _CUT_WORD_CH.match(nxt):
+    @mention). len(s) when the cut is not inside one, or the word is all of s (not an @mention). Before an "@" is
+    inside one when s ends as an address does before it ("bob" of bob@corp.com, "@kevin" of @kevin@corp.com),
+    not after "/" or a space ("@frank.li/" "@george")."""
+    if not nxt or not _CUT_WORD_CH.match(nxt) or nxt == "@" and not _CUT_LOCAL.match(s[-1:]):
         return len(s)
     w = _CUT_WORD.search(s, max(0, len(s) - 65)) or _CUT_MENTION.search(s, max(0, len(s) - 65))
     return w.start() if w and (w.start() or s.startswith("@")) else len(s)
