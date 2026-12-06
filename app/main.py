@@ -48,8 +48,9 @@ async def _scheduler():
     the daily project notifications."""
     import asyncio
     from . import backup
-    from .database import DB_PATH
+    from .database import DB_PATH, SYSTEM
     from .routes.tasks import cleanup_images
+    SYSTEM.set(True)                            # what these jobs change (賈維斯 開始日自動開工) is 系統 in 活動紀錄
     loop = asyncio.get_running_loop()
     tick = 0
     while True:

@@ -191,7 +191,7 @@ window.TT_HELP_EN = [
       { h: 'Activity', b: `<ul>
         <li>The Activity tab lists every change to the card, newest first and grouped by day; each row is a time and a sentence, such as “Wang changed Due from 12/10 to 12/20”.</li>
         <li>It records every card field (for the description only “edited the description”, not the text), subtasks added, deleted, moved and each of their fields (named by their outline number and title), comments and replies (not their text), time entries, attachments, assignees and collaborators marking their part done. A deleted subtask’s entries stay readable.</li>
-        <li>When the card or a parent subtask changes on its own because of its subtasks, the row reads “The system (following the subtasks) …”; the automatic move to Overdue reads “The system …”.</li>
+        <li>When the card or a parent subtask changes on its own because of its subtasks, the row reads “The system (following the subtasks) …”; the automatic move to Overdue and Jarvis starting work on its start date read “The system …”. When a standalone copy was offline and it and the server both made the same automatic change, it is listed once after syncing.</li>
         <li>50 rows show at a time; “Load earlier” shows more. The last row is when the card was created, and by whom. Cards created before v26.5.0 have no record of earlier changes and show “The log starts at v26.5.0”.</li>
         <li>While the tab is open, new changes by you or others appear by themselves. Everyone who can see the card can see its activity; entries cannot be changed or deleted and go when the card is deleted. A standalone copy shows the same activity as the server once synced.</li>
       </ul>` },

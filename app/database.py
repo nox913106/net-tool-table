@@ -80,6 +80,7 @@ def _capture_sql() -> list:
 #   row_uid / label  the subtask concerned (its uid, and its title then: still readable once it is deleted)
 ACTIVITY_SINCE = "_activity_since"            # settings: when this database started logging (older cards say so)
 FRESH = contextvars.ContextVar("tt_fresh_cards", default=None)   # cards made earlier in this request (Excel import)
+SYSTEM = contextvars.ContextVar("tt_system", default=False)       # a background job (app/main.py's scheduler: 賈維斯 開始日自動開工): 系統
 AUTO_ROLLUP, AUTO_SYSTEM, AUTO_OFF = 1, 2, 3                       # temp.tt_auto kinds (activity())
 
 
@@ -316,7 +317,7 @@ _SQL_CALLS = {"execute", "executemany", "executescript", "_execute_insert", "_ex
 class _Db(aiosqlite.Connection):
     """A connection from get_db. The 活動紀錄 triggers go in just before its first write: a connection that only
     reads (most of them) never pays for them. Installed before any write, so never inside a transaction."""
-    _tt_todo = None                            # (actor, fresh cards) until the triggers are in
+    _tt_todo = None                            # (actor, fresh cards, system) until the triggers are in
 
     async def _execute(self, fn, *args, **kwargs):
         if (self._tt_todo is not None and getattr(fn, "__name__", "") in _SQL_CALLS and args
@@ -328,7 +329,7 @@ class _Db(aiosqlite.Connection):
                 pass
         return await super()._execute(fn, *args, **kwargs)
 
-    def _tt_install(self, actor, fresh):       # (on the connection's thread: one hop)
+    def _tt_install(self, actor, fresh, system=False):   # (on the connection's thread: one hop)
         con = self._conn
         if con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' "
                        "AND name IN ('task_activity', 'sync_ctx', 'sync_state')").fetchone()[0] != 3:
@@ -336,7 +337,8 @@ class _Db(aiosqlite.Connection):
         con.executescript(_activity_script()
                           + "INSERT INTO temp.tt_actor (user_id) SELECT "
                           + f"{int(actor) if actor is not None else 'NULL'} WHERE NOT EXISTS (SELECT 1 FROM temp.tt_actor);"
-                          + "".join(f"INSERT OR IGNORE INTO temp.tt_new (id) VALUES ({int(i)});" for i in (fresh or ())))
+                          + "".join(f"INSERT OR IGNORE INTO temp.tt_new (id) VALUES ({int(i)});" for i in (fresh or ()))
+                          + (f"INSERT INTO temp.tt_auto (kind) VALUES ({AUTO_SYSTEM});" if system else ""))
 
 
 async def get_db():
@@ -346,7 +348,7 @@ async def get_db():
     db.row_factory = aiosqlite.Row
     await db.execute("PRAGMA foreign_keys = ON")
     await db.create_function("md_plain", 1, _md_plain, deterministic=True)
-    db._tt_todo = (ACTOR.get(), FRESH.get())   # 活動紀錄: who, and the cards this request made (see _Db)
+    db._tt_todo = (ACTOR.get(), FRESH.get(), SYSTEM.get())   # 活動紀錄: who, the cards this request made, a background job (see _Db)
     if CAPTURE["on"]:
         try:
             await db.execute("CREATE TEMP TABLE IF NOT EXISTS tt_actor (user_id INTEGER)")

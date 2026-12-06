@@ -3366,7 +3366,8 @@ const TTBoard = window.TTBoard = (() => {
     }
     /** the newest page, or the next older one (more); a refresh keeps the older pages already shown */
     async function loadLog(older = false) {
-      if (!task || (older && log.busy)) return;
+      if (!task) return;
+      if (log.busy) { if (!older) log.again = true; return; }   // one at a time: a refresh asked meanwhile runs after it
       const id = task.id, my = ++log.seq, last = older ? log.items[log.items.length - 1] : null;
       log.busy = true;
       paintLog();
@@ -3375,15 +3376,20 @@ const TTBoard = window.TTBoard = (() => {
         if (my !== log.seq || task?.id !== id) return;
         const seen = new Set(log.items.map(x => x.id));
         if (older) { log.items.push(...r.items.filter(x => !seen.has(x.id))); log.more = r.more; }
-        else if (log.loaded && r.items.some(x => seen.has(x.id))) {
-          log.items = [...r.items.filter(x => !seen.has(x.id)), ...log.items]
-            .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id));
+        else if (log.loaded && r.more && r.items.some(x => seen.has(x.id))) {
+          // the newest page again: it replaces the part it covers (in the server's order), older pages shown stay
+          const got = new Set(r.items.map(x => x.id)), edge = r.items[r.items.length - 1].at;
+          log.items = [...r.items, ...log.items.filter(x => !got.has(x.id) && x.at <= edge)];
         } else { log.items = r.items; log.more = r.more; }
         log.created = r.created; log.since = r.since; log.loaded = true; log.err = null;
       } catch (e) {
         if (my === log.seq) log.err = e.message;
       } finally {
-        if (my === log.seq) { log.busy = false; paintLog(); }
+        if (my === log.seq) {
+          log.busy = false;
+          paintLog();
+          if (log.again) { log.again = false; loadLog(); }
+        }
       }
     }
     function paintLog() {
@@ -3417,12 +3423,14 @@ const TTBoard = window.TTBoard = (() => {
       }
       const kids = [list];
       if (log.more) {
-        const more = el('button', { class: 'btn btn-sm kb-log-more', type: 'button', disabled: log.busy, text: log.busy ? _t('載入中…') : _t('載入更早的') });
+        const more = el('button', { class: 'btn btn-sm kb-log-more', type: 'button', 'aria-disabled': String(log.busy), text: log.busy ? _t('載入中…') : _t('載入更早的') });
         more.addEventListener('click', () => loadLog(true));
         kids.push(more);
       }
       if (log.err) kids.push(el('p', { class: 'kb-ed-muted', text: _t('活動紀錄載入失敗：{0}', log.err) }));
+      const refocus = document.activeElement?.classList.contains('kb-log-more') && logPane.contains(document.activeElement);
       logPane.replaceChildren(...kids);
+      if (refocus) (logPane.querySelector('.kb-log-more') || tabBtns.log).focus({ preventScroll: true });   // keyboard: stay on it
     }
 
     // ================================================================ frame
@@ -4304,7 +4312,7 @@ const TTBoard = window.TTBoard = (() => {
       cardImages = [...(t.images || []), ...(t.files || [])].map(x => ({ ...x }));
       card.setAttribute('aria-label', _t('編輯卡片'));
       startThreads();
-      log = { ...log, items: [], more: false, loaded: false, err: null, seq: log.seq + 1 };
+      log = { ...log, items: [], more: false, loaded: false, busy: false, again: false, err: null, seq: log.seq + 1 };
       paintLog();
       repaint(true);
       paintTabs();

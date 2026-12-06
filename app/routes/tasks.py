@@ -2759,7 +2759,16 @@ async def card_activity(task_id: int, request: Request, before: Optional[int] = 
     db = await get_db()
     try:
         t = await _get_visible(db, task_id, user)
-        where, args = "a.task_id = ?", [task_id]
+        # an automatic change listed again right after the same one: the server and a standalone copy both ran it
+        # (the overdue sweep, 賈維斯 開始日自動開工, a roll-up) while apart — shown once, the same on every copy.
+        # p: the previous entry about the same thing (card field / subtask field)
+        where = """a.task_id = ? AND NOT (a.auto > 0 AND EXISTS (
+                       SELECT 1 FROM (SELECT d.auto, d.old, d.new FROM task_activity d
+                                      WHERE d.task_id = a.task_id AND d.kind = a.kind AND d.field IS a.field
+                                        AND d.row_uid IS a.row_uid AND (d.at, d.uid) < (a.at, a.uid)
+                                      ORDER BY d.at DESC, d.uid DESC LIMIT 1) p
+                       WHERE p.auto = a.auto AND p.old IS a.old AND p.new IS a.new))"""
+        args = [task_id]
         if before:
             where += " AND (a.at, a.uid) < (SELECT b.at, b.uid FROM task_activity b WHERE b.id = ? AND b.task_id = ?)"
             args += [before, task_id]

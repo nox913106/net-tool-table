@@ -390,10 +390,10 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
         card = changes.get("task_id") if op == "insert" else local["task_id"]
         if card is None or not await visible(card):
             return "你看不到這張卡片"
+        if table == "task_activity":                 # a record of a change already made: also on a card that has since
+            return await activity_row(card, changes)  # become history (closed on the copy, sent after board_history_hours)
         if await is_history(db, card):
             return HISTORY_MSG
-        if table == "task_activity":
-            return await activity_row(card, changes)
         if table == "task_comments":
             if op == "insert":
                 changes["user_id"] = me
