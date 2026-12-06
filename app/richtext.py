@@ -761,9 +761,10 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     closes marks at a line break). The * and ~ a link ends with ("https://a.com/api/*") may be such marks
     ("**https://a.com/docs**", "~~www.a.com~~,", "https://a.com/x**已更新**": a mark typed right after a link) or
     linked text: whichever leaves every line's marks paired. A mark opened there closes outside links (two
-    "https://a.com/api/*, https://b.com/api/*" are a list of addresses). When more than one way pairs: the one
+    "https://a.com/api/*, https://b.com/api/*" are a list of addresses), and not next to a path or word: plain
+    text has "https://a.com/static/*（備註）; /uploads/*", "url/*；*.log 除外" as more wildcards. When more than one way pairs: the one
     leaving the fewest addresses that end "/*", "/**" or ".*" (a link the mark wraps aside) without a * of their
-    own ("*see https://a.com/x/** and https://b.com/y/* done"), then the one closing marks at the earliest link,
+    own ("*see https://a.com/x/** and https://b.com/y/* done"; stars opening a mark leave none), then the one closing marks at the earliest link,
     as Markdown pairs them ("*see https://wiki/ops* and https://a.com/api/*"). w: t with what is no mark masked
     (same length). ok: False when some line pairs no way (its links then keep what they end with)."""
     runs = []
@@ -796,6 +797,9 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
             for st, (_, _, bare) in best.items():
                 if i < 0:
                     s2 = _ed_step(st, _ed_marks(t[a], b - a), w, a, b, lo, hi)
+                    if s2 is not None and st >> 3 & st & ~s2 and any(
+                            c in "/._-" or _ASCII_ALNUM(c) for c in (t[a - 1], t[b:b + 1] or " ")):
+                        s2 = None                      # a mark opened at a link closes next to no path or word
                     if s2 is not None:
                         s2 &= ~((st & ~s2 & 7) << 3)   # what it closed is open no more
                         if s2 not in new or bare < new[s2][2]:
@@ -813,7 +817,7 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
                         s2 = None if s3 is None else s3 & ~((s2 & marks) << 3) | (marks & ~s2 & 7) << 3
                         p = q
                     if s2 is not None:
-                        b2 = bare + (glob[i] and k == -glob[i])
+                        b2 = bare + (glob[i] and k == -glob[i] and not s2 & 7 & ~st)
                         if s2 not in new or b2 < new[s2][2]:
                             new.pop(s2, None)
                             new[s2] = (st, k, b2)
@@ -931,7 +935,7 @@ _CUT_BLANK = re.compile(r"\n[ \t]*\n")
 _CUT_WORD = re.compile(r"(?<![A-Za-z0-9_.\-@/:%+#?=&~!])[A-Za-z0-9_.\-@/:%+#?=&~!]{1,64}$")
 _CUT_WORD_CH = re.compile(r"[A-Za-z0-9_.\-@/:%+#?=&~!]")
 _CUT_MENTION = re.compile(r"@[A-Za-z0-9._\-]*$")
-_CUT_LOCAL = re.compile(r"[A-Za-z0-9._%+\-]")
+_CUT_LOCAL = re.compile(r"[A-Za-z0-9._]")
 
 
 def _word_cut(s: str, nxt: str) -> int:
