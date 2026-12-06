@@ -95,7 +95,7 @@ window.TT_HELP_EN = [
   },
   {
     id: 'numbering', icon: 'list', title: 'Card numbering',
-    intro: 'A card and every level of work under it are numbered. The outline in the card, the project page list, the Excel report, the Gantt sheet and the MS Project file all use the same rule.',
+    intro: 'A card and every level of work under it are numbered. The subtask list in the card, the project page list, the Excel report, the Gantt sheet and the MS Project file all use the same rule.',
     items: [
       { h: 'Numbers: a running count', b: 'The “No.” in the Gantt and the project list is a running number: <b>the project (main card) itself is 0</b>, then 1, 2, 3 … down the list (folded rows count too, so opening or closing rows never changes a number). On a project page the project and its attached cards run on; in the board\'s Gantt every card starts again at 0.' },
       { h: 'Level prefix (shown before titles)', b: `<p>Choose “Level prefix” in the editor of a project card (or a card on its own) — <b>once</b> — and every level under it shows that prefix before its title; attached cards follow the project by default and can be changed on their own.</p><table>
@@ -104,8 +104,8 @@ window.TT_HELP_EN = [
         <tr><td><b>Chinese document style</b></td><td><code>一、</code> / <code>（一）</code> / <code>1.</code> / <code>(1)</code> / <code>a.</code></td></tr>
         <tr><td><b>Phase / task</b></td><td><code>P1</code> (phase) / <code>T1.2</code> (task) / <code>S1.2.3</code> (sub-task) / <code>D1.2.3.4</code> (detail)</td></tr>
         <tr><td><b>No prefix</b></td><td>the title only</td></tr>
-      </table><p>The prefix shows in the Gantt, the project list and board, the card outline, subtasks and the navigator. The Excel report and import and the AI / Jarvis item codes keep the letters-and-numbers codes (A, A1, A1-1 …) so an import can tell the levels.</p>` },
-      { h: 'Numbers follow the order', b: 'Numbers are worked out from the current order, they are not fixed codes: reorder in the outline, or add or delete items, and the numbers after them change. To point at an item outside the system for good, use the report\'s “System ID” column (T12 card, S45 subtask, C7 collaborator).' },
+      </table><p>The prefix shows in the Gantt, the project list and board, the card's subtask list and the task window. The Excel report and import and the AI / Jarvis item codes keep the letters-and-numbers codes (A, A1, A1-1 …) so an import can tell the levels.</p>` },
+      { h: 'Numbers follow the order', b: 'Numbers are worked out from the current order, they are not fixed codes: reorder in the subtask list, or add or delete items, and the numbers after them change. To point at an item outside the system for good, use the report\'s “System ID” column (T12 card, S45 subtask, C7 collaborator).' },
       { h: 'Predecessors and importing', b: `<ul>
         <li>The report's “Predecessors” column uses numbers within the same card, e.g. “A1-2, B1 (+2 days)”; items in other cards or outside the report are written by name in 「…」.</li>
         <li>When you insert a row in Excel, its number says which level it is and where it belongs (in the nearest card above it): the parent of <code>A2</code> is <code>A</code>, the parent of <code>A2-3</code> is <code>A2</code>. The parent row must come before it.</li>
@@ -244,7 +244,7 @@ window.TT_HELP_EN = [
         <li>At the due time (18:00 for all-day cards) a dialog asks “Close and schedule the next” or “Ask again in an hour”; dragging to Complete also schedules the next. Subtasks and attachments are copied to the next card, statuses reset and dates moved on.</li>
       </ul>` },
       { h: 'Dates hint and created info', b: 'With the Dates row open, a live line reads “Start: … · Due: … (end of day) · Reminder: …”; the last line of the left column is “… created on … · completed on … · collaborators: …”.' },
-      { h: 'Subtasks and comments', b: 'For an existing card the right of the Contents tab holds the subtasks (type a name at the top and press <kbd>Enter</kbd> to add one; below are the summary, the outline and each subtask); the Comments tab is only for the card as a whole, comments on a subtask stay with that subtask, and the number on the tab is the comment count. See “Subtasks (in the editor)” and “Comments, replies and @”.' },
+      { h: 'Subtasks and comments', b: 'For an existing card the right of the Contents tab holds the subtasks (counts and filters on top, a list level by level below, and a click on a row changes it in place); the Comments tab is only for the card as a whole, comments on a subtask stay with that subtask, and the number on the tab is the comment count. See “Subtasks (in the editor)” and “Comments, replies and @”.' },
       { h: 'Buttons in the title bar and at the bottom', b: `<ul>
         <li>Title bar: <b>Open in task window</b> (saves first, then opens the task window), <b>⋯</b> (⛔ Flag as blocked…, AI suggestions, Jarvis, Copy link) and <b>×</b> to close.</li>
         <li>Bottom: <b>Delete</b> (red; only the creator or an admin who can edit all cards; asks first; subtasks, comments, time and files go too), <b>Export Excel</b> (a progress report of this card with subtasks, comments and time), <b>Daily report</b> (where it applies).</li>
@@ -267,53 +267,49 @@ window.TT_HELP_EN = [
   },
   {
     id: 'subtasks', icon: 'layout', title: 'Subtasks (in the editor)',
-    intro: 'Each subtask in the lower half of the card editor is a box whose common fields you can change in place, saved at once. Levels count from the card: the card is L1, its subtasks L2, then L3, L4 … with no limit.',
+    intro: 'The right of the editor\'s Contents tab holds the subtasks: counts and filters on top, a list level by level below it, and a click on a row opens its fields in place; each field saves as soon as it changes. Levels count from the card: the card is L1, its first-level subtasks (main items) L2, then L3, L4 … with no limit. Description, files, schedule and reminders are changed in the task window.',
     items: [
-      { h: 'Creating subtasks', b: `<ul>
-        <li>On a top-level comment press “<b>✓ Make subtask</b>”: the comment becomes a subtask (its text the description); “<b>× Undo subtask</b>” turns it back into a comment (asks first; time logs are kept). Deeper subtasks cannot become comments again, only be deleted.</li>
-        <li>Under a subtask press “<b>+ New L3 subtask</b>”, type a name and press <kbd>Enter</kbd> (the box stays for the next one), <kbd>Esc</kbd> to cancel.</li>
-        <li>Or “+ New L2 subtask (Enter)” in the task window.</li>
+      { h: 'Heading and adding', b: `<ul>
+        <li>“Subtasks N main items · M items”: the first level and all levels (canceled ones not counted).</li>
+        <li><b>Expand all / Collapse all</b>: opens or closes every item that has items below it (the “Fold completed main items” choice stays as it is).</li>
+        <li><b>+ New subtask</b> (people who can edit the card): type a name and press <kbd>Enter</kbd> to add a first-level subtask; the box stays for the next one, <kbd>Esc</kbd> cancels.</li>
+        <li>In an open row, “+ New item under X” adds an item under that one: type a name and press <kbd>Enter</kbd>.</li>
+        <li>“Make subtask” on a top-level comment in the Comments tab also makes a first-level subtask (the comment becomes its description).</li>
       </ul>` },
-      { h: 'Subtask summary (top of the section)', b: `<ul>
-        <li>“✓ Subtasks x / y done” with % and a bar (canceled ones not counted).</li>
-        <li>“Time logged / estimated”, “Period earliest start → latest due”, “N overdue”, “N canceled”. Time, estimate, period and overdue count the subtasks on every level; the done count and percentage count the top level only (as on the board card), and so does the canceled count.</li>
+      { h: 'The four tiles and the status bar', b: `<ul>
+        <li><b>Done</b>: done / all (every level, canceled ones not counted) and the percentage; “Main items x / y” below counts the first level only.</li>
+        <li><b>Overdue</b>: the number of overdue items, with the longest overdue one below; click the tile to see only the overdue items (with the items above them), click again for all. An item overdue only because an item below it is late is not counted twice.</li>
+        <li><b>Time</b>: logged / estimated over all levels. <b>Period</b>: earliest start → latest due, with “N days left” or “N days past”.</li>
+        <li>The status bar: one part per status (board colours), with the number of canceled items next to it.</li>
       </ul>` },
-      { h: 'Outline (the numbered list under the summary)', b: `<ul>
-        <li>Each line: number (A1, A1-1, A1-1.1 …, see “Card numbering”), status dot, name, assignee avatar, due date (red when overdue).</li>
-        <li>Click a line (or select it and press <kbd>Enter</kbd>) to scroll to that subtask and flash it; if it is hidden it switches back to all comments.</li>
-        <li>If you can edit: first-level lines (A1, A2 …) have a grip — drag to reorder, or select and press <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd>. The order also sets the order and numbers in the Excel report and the Gantt.</li>
+      { h: 'Filters and folding', b: `<ul>
+        <li><b>All / Open / Overdue / Mine</b>, each with the number of items that match; “Mine” only shows where people can be looked up. A filter also shows the items above each match, so you can see where it sits.</li>
+        <li><b>Fold completed main items</b>: complete or canceled first-level items show as one line, their items below folded and marked “+N”; ▸ opens one of them. Your choice is kept on your account.</li>
       </ul>` },
-      { h: 'Row 1: level, status, name', b: `<ul>
-        <li><b>L2 / L3 …</b>: the subtask's level.</li>
-        <li><b>Status</b>: New, On going, Pending, On hold, Complete, Canceled (subtasks have no Recurring or Overdue). The subtask's assignee and editors can change it.</li>
-        <li>🚩 high priority; the <b>name</b> can be edited in place — <kbd>Enter</kbd> or leaving the box saves, an empty name is put back.</li>
-        <li>🔔 reminder set; the <b>due mark</b> (due today, N days overdue …).</li>
-        <li><b>✎ Edit</b> (“View” without rights): opens the full subtask window.</li>
+      { h: 'Each row', b: `<ul>
+        <li>Grip, ▸ / ▾ (show or hide the items below), number (A1, A1-1, A1-1.1 …, see “Card numbering”), status, name, 🚩 high priority, “N days overdue”, the assignee's avatar (where people can be looked up), due date, items below done (e.g. 1/3). Phones leave out the avatar, due date and done count.</li>
+        <li><b>Click a row</b> (or press <kbd>Enter</kbd> on its name) to open its fields in place; click again or press <kbd>Esc</kbd> to close it. One row is open at a time.</li>
+        <li><b>Order</b> (people who can edit, with the “All” filter): drag the grip, or press <kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd> on the name. Every level can be ordered, within its own level; the order also sets the order and numbers in the Excel report and the Gantt.</li>
       </ul>` },
-      { h: 'Row 2: assignee, start, due, estimate', b: `<ul>
-        <li><b>Assignee</b>: avatar and name; “Assign / Reassign” opens a box to type a name or account (<kbd>Esc</kbd> to cancel), × unassigns. The new assignee is notified.</li>
-        <li><b>Start / Due</b>: pick a date; an existing time is kept (change the time under “Edit”). With deeper subtasks they come from below.</li>
+      { h: 'An open row: fields', b: `<ul>
+        <li><b>Name</b>: click the name of an open row to rename it; <kbd>Enter</kbd> or leaving the box saves, <kbd>Esc</kbd> puts it back; an empty name is put back.</li>
+        <li><b>Status</b>: New, On going, Pending, On hold, Complete, Canceled (subtasks have no Recurring or Overdue); Complete while items below are still open asks first.</li>
+        <li><b>Assignee</b> (where people can be looked up): avatar and name; “Assign / Reassign” takes a name or account (<kbd>Esc</kbd> cancels), × unassigns. The new assignee is notified.</li>
         <li><b>Estimate (hours)</b>: 0–1000, halves allowed; empty = no estimate.</li>
+        <li><b>Start / Due</b>: pick a date; an existing time of day is kept (change it in the task window). With items below, they show as text marked “from the lower items”.</li>
+        <li>Only the field you changed is saved: if someone just changed the same field you are asked “Use mine / Use theirs”; a refused change shows the reason below (<kbd>Esc</kbd> or “Discard this change” puts it back); without a connection there is “Retry”.</li>
       </ul>` },
-      { h: 'Row 3: time', b: `<ul>
-        <li>“Logged X / estimate Y” and a bar, red when over the estimate; “… timing” when someone else is timing it.</li>
-        <li><b>▶ Start timer</b>: shows the running time (h:mm:ss); <b>■ Stop</b> asks right away “What did you do in this time?” — correct hours, minutes and date and Save, or Skip. Closed subtasks cannot be timed; reassigning or closing stops a running timer.</li>
-        <li><b>+ Log time</b>: hours, minutes, date and what you did (optional), then “Log” or <kbd>Enter</kbd>.</li>
-        <li><b>Details (N)</b>: every entry — date, who, hours, note; ✎ edits the note, hours and date, 🗑 deletes (your own entries, or anyone who can edit the card; not while running).</li>
-        <li>A completed subtask shows “Completed on …”.</li>
+      { h: 'An open row: time', b: `<ul>
+        <li>“Logged / estimate”, red when over the estimate; “… timing” when someone else is timing it.</li>
+        <li><b>▶ Timer</b>: shows the running time (h:mm:ss); <b>■ Stop</b> asks right away “Timer stopped: …. What did you do in this time?” — correct the hours, minutes and date and Save, or Skip. Closed subtasks cannot be timed; reassigning or closing stops a running timer.</li>
+        <li>Logging time by hand and changing or deleting entries are in the task window. A completed subtask shows “Completed on …”.</li>
       </ul>` },
-      { h: 'Link buttons on a subtask', b: `<ul>
-        <li><b>Reply</b>: reply in this subtask's thread.</li>
-        <li><b>Task tree (N)</b>: opens the task window at this subtask, with every level above it open (N = items one level down).</li>
-        <li><b>Make subtask / Undo subtask</b>: see “Creating subtasks”.</li>
-        <li><b>🗑</b>: deletes the subtask with everything below it, its time and replies; asks first, cannot be undone.</li>
+      { h: 'An open row: comments and more', b: `<ul>
+        <li>The subtask's own comments (edit and delete your own), and one line to write a new one: <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line, and <kbd>Enter</kbd> while an input method is choosing characters does not send.</li>
+        <li><b>⋯</b>: “Open in task window →”, “Back to a comment” (first level with nothing below; asks first, time logs are kept), “Delete” (with everything below, its time and replies; asks first, cannot be undone).</li>
+        <li>The last line, “Description, files, schedule and reminders are in the task window” with “Open in task window →”, opens the task window with every level down to this item open.</li>
       </ul>` },
-      { h: 'Deeper subtasks', b: 'Under a subtask is “Subtasks below (L3) · N”; each one has the same three rows and buttons, and so on down. Status rolls up automatically (same rules as summary cards).' },
-      { h: 'The full subtask window (✎ Edit)', b: `<ul>
-        <li>Fields: title, description (with @), attachments (add, paste, drop — saved at once), assignee, status, priority (low / normal / high), start and due (with optional times), reminder (same choices as cards), estimate (hours), schedule (milestone, predecessors, shared window, actual start).</li>
-        <li>Below: “Time logged X / estimate Y” (timer and details live in the card's subtask section).</li>
-        <li>Save, or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>; <kbd>Esc</kbd> or a click outside closes. Without rights the title is “View subtask” with “Read-only: only card editors or the subtask's assignee can change it”.</li>
-      </ul>` },
+      { h: 'Read-only and closed cases', b: 'Fields you cannot change show as text, not as greyed-out boxes: read-only people see every value and can still comment on subtasks; closed cases can only be viewed and have no comment box.' },
       { h: 'Who can change subtasks', b: `<ul>
         <li>People who can edit the card: add, change, assign, reorder and delete at any level.</li>
         <li>A subtask's assignee: everything on their subtask except assigning it, status and time, plus adding, changing, assigning, logging and deleting below it — a higher assignee manages the whole branch.</li>
@@ -325,7 +321,7 @@ window.TT_HELP_EN = [
     id: 'navigator', icon: 'layout', title: 'Task window',
     intro: 'A floating window where subtasks open level by level from left to right — handy for deep work breakdowns.',
     items: [
-      { h: 'Opening it', b: '“Subtasks x/y ⧉” on a card, “Task window” at the bottom of the editor, “Task tree (N)” on a subtask, or a row in the project page list.' },
+      { h: 'Opening it', b: '“Subtasks x/y ⧉” on a card, “Open in task window” in the editor\'s header, “Open in task window →” in an open subtask row, or a row in the project page list.' },
       { h: 'Top: path and buttons', b: 'The path (card › subtask › …) jumps back to any level; “Full edit” opens the card editor; × closes (<kbd>Esc</kbd> too).' },
       { h: 'First column: the card', b: `<ul>
         <li>The card's status, start, due, hours and progress.</li>
@@ -362,7 +358,7 @@ window.TT_HELP_EN = [
       { h: 'Replies', b: '“Reply” on a comment opens a reply box (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends, <kbd>Esc</kbd> cancels). Replying to someone\'s reply @mentions them and notifies the whole thread.' },
       { h: 'Editing and deleting', b: 'Your own comments have “Edit” (shows “(edited)” afterwards; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels) and 🗑 delete; with replies, or on a subtask, it asks first and deletes the replies too.' },
       { h: '@ mentions', b: 'Type <code>@</code> for a list (yourself, then managers / reports / peers first; you can @ yourself); the person picked can see the card and is notified. With AD reachable you can also @ people who have never signed in. Mentions are always saved as <code>@username</code>: typing <code>@Full Name</code> without picking is changed to the username (left as typed when several people share the name; pick from the list then). A person picked is a name bubble in the box (hover for the username); Backspace / Delete removes the whole bubble, so one stray key cannot break or change the mention. Comments, descriptions and cards show mentions as name bubbles too.' },
-      { h: 'Sort and fold buttons', b: '“🕒 Oldest first / Newest first” at the top right of the Comments tab sorts by time (subtasks are on the Contents tab, not mixed into the comments). “Closed: folded / shown” above the subtasks on the Contents tab: finished or canceled subtasks fold to one line by default (status, title, items below, assignee, date) — click one to open it, “Fold” closes it again; the outline above does not list their items below either (shows +N), and jumping to an item inside one opens it. Your choices are kept on your account.' },
+      { h: 'Sort and fold buttons', b: '“🕒 Oldest first / Newest first” at the top right of the Comments tab sorts by time (subtasks are on the Contents tab, not mixed into the comments). “Fold completed main items” above the subtasks on the Contents tab: complete or canceled first-level subtasks show as one line with their items below folded (marked +N); ▸ opens one. Your choice is kept on your account.' },
       { h: 'When read-only', b: 'Read-only people can still comment, reply and attach files; read-only admins cannot change the card\'s files but can attach files to comments. Closed cases take no comments.' },
     ],
   },
