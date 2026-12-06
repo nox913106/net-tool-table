@@ -34,8 +34,11 @@ const TT = (() => {
       const detail = data && data.detail;
       const msg = typeof detail === 'string' ? detail
         : Array.isArray(detail) ? detail.map(d => d.msg).join('；')
+        : detail && typeof detail.msg === 'string' ? detail.msg           // e.g. 409 {msg, field, current}
         : `HTTP ${res.status}`;
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.status = res.status; err.detail = detail;                         // a network failure has no status
+      throw err;
     }
     return data;
   }
@@ -926,8 +929,8 @@ const TT = (() => {
     (href && !text ? name : url).focus();
   }
   /** A popup of ours takes this key, not the dialog around it: the people list and the link box take every key,
-   *  a「!」help bubble only Esc (it closes first; Ctrl+Enter still saves the dialog). */
-  const popupOpen = key => !!document.querySelector('.rt-linkpop, .mention-pop:not([hidden])' + (key === 'Escape' ? ', .help-bubble' : ''));
+   *  a「!」help bubble and an open menu (.kb-menu) only Esc (they close first). */
+  const popupOpen = key => !!document.querySelector('.rt-linkpop, .mention-pop:not([hidden])' + (key === 'Escape' ? ', .help-bubble, .kb-menu:not([hidden])' : ''));
   /** The dialog on top (the highest one painted; the later one when equal): an open .modal or the image viewer. Its keys
    *  are its own: Esc / Ctrl+Enter typed in a dialog opened over another one must not close or save the one below. */
   const topModal = () => {
