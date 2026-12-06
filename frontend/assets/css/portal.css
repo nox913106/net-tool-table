@@ -1146,7 +1146,9 @@ body.kb-is-dragging .kb-col.kb-col-empty.drop-over::after { content: "⬇"; disp
 .kb-selbar .btn svg { width: 14px; height: 14px; }
 body.kb-selecting .view { padding-bottom: 140px; }   /* the last cards scroll clear of the bar (two rows) */
 @media (max-width: 1160px) { body.kb-selecting .sidebar { padding-bottom: 140px; } }   /* narrower, the bar covers the side bar's row names */
-@media (max-width: 800px) { .kb-selbar { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; } .kb-selbar > * { flex: none; } }
+/* one row that scrolls sideways, always 56px: a scrollbar that takes room (Windows, Linux) goes inside it */
+@media (max-width: 800px) { .kb-selbar { flex-wrap: nowrap; overflow: auto hidden; overscroll-behavior-x: contain; box-sizing: border-box; height: 56px; padding-block: 0; }
+  .kb-selbar > * { flex: none; } }
 @media (max-width: 640px) { .kb-selbar .hint, .kb-selbar .btn-ghost:first-of-type { display: none; } }
 @media (max-width: 760px) { .kb-selbar-alt { display: none; } }
 /* bell: the whole popover scrolls (two lists sharing the height squeezed the reminders to a sliver) */
