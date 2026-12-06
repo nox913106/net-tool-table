@@ -739,18 +739,10 @@ body.kb-is-dragging .kb-col.kb-col-empty.drop-over::after { content: "⬇"; disp
 .kb-quick-box .btn { align-self: flex-end; }
 
 /* editor */
-.kb-editor { width: min(640px, 100%); }
-.kb-editor .modal-head h3 { display: flex; align-items: center; gap: 8px; }
-.kb-editor .modal-head h3 svg { width: 18px; height: 18px; color: var(--accent-text); }
-.kb-title-input { font-size: 16px; font-weight: 600; }
-.kb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.kb-row .field-label { display: inline-flex; align-items: center; gap: 6px; }
-.kb-row .field-label svg { width: 14px; height: 14px; }
 .kb-dt { display: grid; grid-template-columns: minmax(0, 1fr) 136px; gap: 6px; }
 .kb-time { padding-right: 6px; }
 .kb-date-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
 .kb-date-chip { height: 26px; padding: 0 10px; font-size: 12px; cursor: pointer; }
-.kb-remind-hint { margin-top: -6px; color: var(--text-2); }
 .modal-foot .spacer, .bell-foot .spacer { flex: 1; }
 .kb-del { margin-right: auto; }
 
@@ -1118,7 +1110,6 @@ span.kb-ed-file-name { cursor: default; }
 
 @media (max-width: 640px) {
   .kb { grid-auto-columns: 84%; --kb-col-min: 76vw; }
-  .kb-row { grid-template-columns: 1fr; }
 }
 
 /* ======================================================= collapsible sidebar */
@@ -1250,22 +1241,16 @@ span.kb-ed-file-name { cursor: default; }
 .bell-notes { border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .bell-note .bell-text strong { white-space: normal; font-weight: 600; font-size: 13px; }
 .board-who { width: auto; min-width: 150px; height: 38px; }
-.kb-editor .field-label { display: inline-flex; align-items: center; gap: 6px; }
-.kb-editor .field-label svg { width: 14px; height: 14px; flex: none; }
 
 .kb-readonly { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
   background: color-mix(in srgb, var(--warning) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
 .kb-readonly svg { width: 16px; height: 16px; color: var(--warning); flex: none; }
 .kb-card[draggable="false"] { cursor: pointer; }
-/* the old subtask dialog (until the task window takes it over): its locked fields are dimmed. The card editor shows them as text. */
-.kb-sub-modal :is(input, select, textarea, button):disabled { opacity: .55; cursor: not-allowed; }
 
 /* ---- images on cards and comments ---- */
 .kb-cover { margin: -2px 0 0; border-radius: 8px; overflow: hidden; background: var(--surface-2); }
 .kb-cover img { display: block; width: 100%; max-height: 140px; object-fit: cover; }
-.kb-images { display: flex; flex-direction: column; gap: 8px; border-radius: 10px; transition: background .15s, outline-color .15s; outline: 2px dashed transparent; outline-offset: 4px; }
-.kb-img-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.kb-img-tools .btn svg, .kb-comment-attach svg { width: 15px; height: 15px; }
+.kb-comment-attach svg { width: 15px; height: 15px; }
 .kb-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
 .kb-thumb { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: var(--surface-2); }
 .kb-thumbs.size-md .kb-thumb { width: 104px; height: 78px; }
@@ -1325,7 +1310,6 @@ span.kb-ed-file-name { cursor: default; }
 .kb-file-dl svg { width: 15px; height: 15px; }
 .kb-file .kb-thumb-x { position: static; flex: none; opacity: .75; background: var(--surface-2); color: var(--text-2); }
 .kb-file .kb-thumb-x:hover { opacity: 1; }
-.kb-img-tools .hint { font-size: 12px; }
 .kb-file-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
 .kb-file.has-link:hover { border-color: var(--accent); }
 
@@ -1363,7 +1347,6 @@ span.kb-ed-file-name { cursor: default; }
 @keyframes kb-flash { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: none; } }
 
 .kb-edited { color: var(--text-3); font-size: 11px; }
-.kb-sub-of { margin: -4px 0 0; }
 
 /* ---- multi-select + Excel export ---- */
 .kb.is-selecting .kb-card { cursor: pointer; }

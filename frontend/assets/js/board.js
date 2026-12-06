@@ -1655,7 +1655,6 @@ const TTBoard = window.TTBoard = (() => {
     cardProgress: _t('主卡的進度＝已完成的子任務佔全部子任務的比例（取消的不算）；主卡的狀態也由子任務彙總。'),
     navSubs: _t('點一個子任務，它的內容會在右邊新的一欄展開；可以一直往下一層看，不用開新視窗。'),
   };
-  const tipLabel = (html, tip) => { const s = el('span', { class: 'field-label', html }); s.append(TT.helpTip(TIPS[tip])); return s; };
 
   function scheduleBlock(opts) {
     const { key, item, editable } = opts;
@@ -1796,194 +1795,13 @@ const TTBoard = window.TTBoard = (() => {
   const PROBLEM_ZH = { overdue: _t('逾期'), blocked: _t('卡住'), conflict: _t('排程衝突'), xdep: _t('跨專案前置'), window: _t('時段衝突'), overload: _t('超載') };
 
   /** 「AI 建議」: suggested content, execution flow and screenshots for this card / subtask (app/ai_assist.py);
-   *  「加到說明」 appends the text to the description box (saved with the form). Shown only when AI is on. */
-  /** 賈維斯 for this card (its project when it belongs to one), pointed at the card or subtask. */
-  function aipmBtn(cardId, sub = null) {
-    return window.TTAIPM ? TTAIPM.button(cardId, { target: { card: cardId, sub } }, 'btn btn-ghost') : null;
-  }
-
+   *  「加到說明」 appends the text to descBox and fires its input event, so the box's own saving picks it up
+   *  (the card editor's autosave, the task window's description draft). Shown only when AI is on. */
   function aiSuggestBtn(target, descBox) {
     if (!window.TTAI?.on) return null;
     const b = el('button', { class: 'btn btn-ghost', type: 'button', title: _t('AI 建議：這項工作的內容、執行流程與需要保留的截圖'), html: svg('sparkles') + _t('AI 建議') });
     b.addEventListener('click', () => TTAI.suggest(target, descBox ? text => { descBox.value = (descBox.value.trim() ? descBox.value.trimEnd() + '\n\n' : '') + text; descBox.dispatchEvent(new Event('input')); } : null));
     return b;
-  }
-
-  function openSubtaskEditor(card, c, onSaved) {
-    const s = c.task;
-    const edit = s.can_edit;
-    const split = v => { const [d, tm] = (v || '').split('T'); return [d || '', tm || '']; };
-    const [sd, stt] = split(s.start_at);
-    const [dd, dtt] = split(s.due_at);
-    const title = el('input', { class: 'input kb-title-input', value: s.title || '', maxlength: '200', disabled: !edit });
-    const desc = el('textarea', { class: 'textarea', rows: '4', placeholder: _t('細節、步驟、注意事項…'), disabled: !c.can_edit_body });
-    desc.value = c.body && c.body.trim() !== (s.title || '').trim() ? c.body : '';
-    TT.richInput(desc, { people: meInfo.people && c.can_edit_body });
-    const status = el('select', { class: 'select', disabled: !s.can_update },
-      STATUSES.filter(x => x.key !== 'recurring' && x.key !== 'overdue').map(x => el('option', { value: x.key, text: stName(x) })));
-    status.value = s.status;
-    let priority = s.priority || 'normal';
-    const prio = el('div', { class: 'segmented', role: 'group' }, PRIORITIES.map(([v, label]) => {
-      const b = el('button', { type: 'button', dataset: { v }, disabled: !edit, html: (v === 'high' ? svg('flag') : '') + `<span>${label}</span>` });
-      b.addEventListener('click', () => { priority = v; paintPrio(); });
-      return b;
-    }));
-    const paintPrio = () => prio.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === priority)));
-    paintPrio();
-    const startD = el('input', { class: 'input', type: 'date', value: sd, disabled: !edit });
-    const startT = el('input', { class: 'input kb-time', type: 'time', value: stt, disabled: !edit, title: _t('時間（選填）') });
-    const dueD = el('input', { class: 'input', type: 'date', value: dd, disabled: !edit });
-    const dueT = el('input', { class: 'input kb-time', type: 'time', value: dtt, disabled: !edit, title: _t('時間（選填；不填＝當天結束前）') });
-    const remind = el('select', { class: 'select', disabled: !edit }, REMINDS.map(([v, l]) => el('option', { value: v, text: l })));
-    remind.value = s.remind == null ? '' : String(s.remind);
-    const est = el('input', { class: 'input', type: 'number', min: '0', max: '1000', step: '0.5', placeholder: _t('小時'), disabled: !edit,
-      value: s.estimate_minutes ? String(+(s.estimate_minutes / 60).toFixed(2)) : '' });
-    const value = (d, tm) => d.value ? d.value + (tm.value ? 'T' + tm.value : '') : null;
-    const hint = el('p', { class: 'hint kb-remind-hint' });
-    const paintHint = () => {
-      const due = value(dueD, dueT);
-      remind.disabled = !edit || !due;
-      const rm = due ? remindMoment({ due_at: due, remind: remind.value === '' ? null : Number(remind.value) }) : null;
-      hint.textContent = due ? _t("到期：{0}{1} · {2}", fmt(due, true), due.includes('T') ? '' : _t('（當天結束前）'), rm ? _t('提醒：') + fmtMoment(rm) : _t('不提醒')) : _t('沒有到期日就不會提醒');
-    };
-    [startD, startT, dueD, dueT, remind].forEach(x => x.addEventListener('input', paintHint));
-    paintHint();
-
-    // assignee
-    let assignee = s.assignee ? { ...s.assignee } : null;
-    const who = el('div', { class: 'kb-assignees' });
-    const paintWho = () => {
-      const chip = assignee ? el('span', { class: 'kb-person' }, TT.avatar(assignee, 22), el('span', { text: TT.nameOf(assignee) }),
-        s.can_assign ? (() => { const x = el('button', { type: 'button', class: 'kb-person-x', 'aria-label': _t('取消指派'), html: svg('x') }); x.addEventListener('click', () => { assignee = null; paintWho(); }); return x; })() : null) : null;
-      const inp = s.can_assign ? TT.mentionInput(el('input', { class: 'input kb-assign-input', placeholder: assignee ? _t('改派給…') : _t('輸入姓名或帳號，指派負責人…') }),
-        { onPick: p => { assignee = { username: p.username, name: TT.nameOf(p), department: p.department }; paintWho(); } }) : null;
-      who.replaceChildren(...[chip || (inp ? null : el('span', { class: 'hint', text: _t('未指派') })), inp].filter(Boolean));
-    };
-    paintWho();
-
-    // attachments: saved right away, like a card's
-    let files = (c.images || []).map(x => ({ ...x }));
-    const filesBox = el('div', { class: 'kb-images' });
-    const paintFiles = () => {
-      const add = c.can_edit_body ? el('button', { class: 'btn btn-sm kb-img-add', type: 'button', html: svg('paperclip') + _t('加入檔案') }) : null;
-      add?.addEventListener('click', () => pickFiles(addFiles));
-      filesBox.replaceChildren(...[
-        files.length ? thumbs(files, { onRemove: c.can_edit_body ? removeFile : null }) : null,
-        add ? el('div', { class: 'kb-img-tools' }, add, el('span', { class: 'hint', text: _t('也可以貼上（Ctrl+V）或拖進來；加入後立即儲存') })) : null,
-        !add && !files.length ? el('span', { class: 'hint', text: _t('沒有附件') }) : null].filter(Boolean));
-    };
-    async function addFiles(list) {
-      for (const f of list) {
-        const item = { ...localItem(f), file: null, uploading: true };
-        files.push(item); paintFiles();
-        try {
-          const form = new FormData();
-          form.append('file', f, f.name || 'image.png'); form.append('target', 'comment'); form.append('comment_id', String(c.id));
-          Object.assign(item, await api(`/api/tasks/${card.id}/images`, { method: 'POST', form }), { uploading: false });
-          changed = true;
-        } catch (e) { toast(e.message, true); files = files.filter(x => x !== item); }
-        paintFiles();
-      }
-    }
-    async function removeFile(im) {
-      if (!confirm(_t("移除「{0}」？", im.name || _t('這個附件')))) return;
-      try { await api(`/api/tasks/${card.id}/images/${im.id}`, { method: 'DELETE' }); files = files.filter(x => x !== im); changed = true; paintFiles(); }
-      catch (e) { toast(e.message, true); }
-    }
-    paintFiles();
-    let changed = false;
-
-    const field = (label, ...ctl) => el('label', { class: 'field' }, el('span', { class: 'field-label', text: label }), ...ctl);
-    const sched = scheduleBlock({ key: `s:${c.id}`, item: { ...s, deps: s.deps || [] }, editable: !!edit });
-    const ok = el('button', { class: 'btn btn-primary', type: 'button', html: svg('check') + _t('儲存') });
-    const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: edit || c.can_edit_body ? _t('取消') : _t('關閉') });
-    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
-    const spent = s.spent_minutes || 0;
-    const wrap = el('div', { class: 'modal kb-sub-modal' },
-      el('div', { class: 'modal-card kb-editor', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('子任務') },
-        el('div', { class: 'modal-head' }, el('h3', { html: svg('check') + (edit ? _t('編輯子任務') : _t('檢視子任務')) }), closeBtn),
-        el('div', { class: 'modal-body' },
-          el('p', { class: 'hint kb-sub-of', text: _t("「{0}」的子任務", card.title) }),
-          !edit && !c.can_edit_body ? el('div', { class: 'kb-readonly', html: svg('lock') + _t('<span>唯讀：只有能編輯卡片的人或子任務負責人可以修改。</span>') }) : null,
-          field(_t('標題'), title),
-          field(_t('說明'), desc),
-          el('div', { class: 'field' }, el('span', { class: 'field-label', html: svg('paperclip') + _t('附件') }), filesBox),
-          meInfo.people ? el('div', { class: 'field' }, tipLabel(svg('user') + _t('負責人'), 'owner'), who) : null,
-          el('div', { class: 'kb-row' }, field(_t('狀態'), status), el('div', { class: 'field' }, el('span', { class: 'field-label', text: _t('優先順序') }), prio)),
-          el('div', { class: 'kb-row' },
-            el('div', { class: 'field' }, el('span', { class: 'field-label', html: svg('play') + _t('開始日') }), el('div', { class: 'kb-dt' }, startD, startT)),
-            el('div', { class: 'field' }, el('span', { class: 'field-label', html: svg('clock') + _t('到期日') }), el('div', { class: 'kb-dt' }, dueD, dueT))),
-          el('div', { class: 'kb-row' }, el('label', { class: 'field' }, tipLabel(TT.esc(_t('提醒')), 'remind'), remind),
-            el('label', { class: 'field' }, tipLabel(TT.esc(_t('預估工時（小時）')), 'estimate'), est)),
-          el('div', { class: 'field' }, tipLabel(svg('calendar') + _t('排程（甘特圖）'), 'sched'), sched.el),
-          hint,
-          el('p', { class: 'hint', text: _t("已記錄工時 {0}{1}（計時在卡片的子任務區，明細在任務視窗）", fmtMin(spent), s.estimate_minutes ? _t(" / 預估 {0}", fmtMin(s.estimate_minutes)) : '') })),
-        el('div', { class: 'modal-foot' }, aiSuggestBtn({ card_id: card.id, comment_id: c.id, title: s.title }, c.can_edit_body ? desc : null), aipmBtn(card.id, c.id), el('span', { class: 'spacer' }), cancel, edit || c.can_edit_body || s.can_update ? ok : null)));
-
-    const close = async () => {
-      wrap.remove(); window.removeEventListener('keydown', onKey, true);
-      if (changed) await onSaved?.();
-    };
-    const onKey = e => {
-      if (TT.popupOpen(e.key) || TT.topModal() !== wrap) return;   // the @ list / link box / a dialog opened over this one handles its own keys
-      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
-      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); ok.click(); }
-    };
-    window.addEventListener('keydown', onKey, true);
-    wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
-    closeBtn.addEventListener('click', close);
-    cancel.addEventListener('click', close);
-    wrap.addEventListener('paste', e => {
-      if (!c.can_edit_body) return;
-      const items = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file');
-      if (!items.length) return;
-      e.preventDefault();
-      const okFiles = attachFiles(items);
-      if (okFiles.length) addFiles(okFiles);
-    });
-    wrap.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); e.stopPropagation(); } });
-    wrap.addEventListener('drop', e => {
-      if (![...(e.dataTransfer?.types || [])].includes('Files')) return;
-      e.preventDefault(); e.stopPropagation();
-      if (!c.can_edit_body) return;
-      const okFiles = attachFiles(e.dataTransfer.files);
-      if (okFiles.length) addFiles(okFiles);
-    });
-    ok.addEventListener('click', async () => {
-      if (edit && !title.value.trim()) { toast(_t('請輸入標題'), true); title.focus(); return; }
-      const start = value(startD, startT), due = value(dueD, dueT);
-      if (start && due && start.slice(0, 10) > due.slice(0, 10)) { toast(_t('開始日不能晚於到期日'), true); return; }
-      const body = {};
-      if (s.can_update && status.value !== s.status) body.status = status.value;
-      if (edit) {
-        if (title.value.trim() !== s.title) body.title = title.value.trim();
-        if (priority !== (s.priority || 'normal')) body.priority = priority;
-        if (start !== (s.start_at || null)) body.start_at = start;
-        if (due !== (s.due_at || null)) body.due_at = due;
-        const r = remind.value === '' ? null : Number(remind.value);
-        if (r !== (s.remind ?? null)) body.remind = r;
-        const h = parseFloat(est.value);
-        const m = Number.isFinite(h) && h > 0 ? Math.round(h * 60) : null;
-        if (m !== (s.estimate_minutes || null)) body.estimate_minutes = m;
-        Object.assign(body, sched.value());
-        if (body.milestone ?? s.milestone) delete body.start_at;
-        if ((body.milestone ?? s.milestone) && !(body.due_at ?? s.due_at)) { toast(_t('里程碑需要到期日'), true); return; }
-      }
-      if (s.can_assign && (assignee?.username || '') !== (s.assignee?.username || '')) body.assignee = assignee?.username || '';
-      const oldDesc = c.body && c.body.trim() !== (s.title || '').trim() ? c.body : '';
-      const newDesc = desc.value.trim();
-      ok.disabled = true;
-      try {
-        if (Object.keys(body).length) await api(`/api/tasks/${card.id}/comments/${c.id}/task`, { method: 'PUT', body });
-        if (c.can_edit_body && newDesc !== oldDesc.trim()) await api(`/api/tasks/${card.id}/comments/${c.id}`, { method: 'PUT', body: { body: newDesc || (body.title || s.title) } });
-        changed = true;
-        if (body.due_at && body.remind !== null && (body.remind ?? s.remind) != null) askPermission(true);
-        await close();
-        toast(_t('子任務已儲存'));
-      } catch (e) { toast(e.message, true); ok.disabled = false; }
-    });
-    document.body.append(wrap);
-    setTimeout(() => (edit ? title : cancel).focus(), 30);
   }
 
   // ----------------------------------------------------------------- autosave
@@ -2254,7 +2072,7 @@ const TTBoard = window.TTBoard = (() => {
    */
   function subFields(card, c, { compact = false, kit }) {
     const s = c.task, sv = kit.saver;
-    const fails = new Map(sv.failed(c.id));
+    let fails = new Map(sv.failed(c.id));
     const shown = f => sv.view(c, f);
     const people = !!kit.people;
     const dk = f => `${f}:${c.id}`;
@@ -2277,7 +2095,7 @@ const TTBoard = window.TTBoard = (() => {
     const grid = el('div', { class: 'kb-sf-grid' });
     const ro = (text, cls = '') => el('span', { class: 'kb-sf-ro' + (cls ? ' ' + cls : ''), text });
     const field = (label, ctl, key, more = null, cls = '') =>
-      el('div', { class: 'kb-sf-f' + (key && fails.has(key) && fails.get(key).kind !== 'conflict' ? ' is-invalid' : '') + (cls ? ' ' + cls : '') },
+      el('div', { class: 'kb-sf-f' + (key && fails.has(key) && fails.get(key).kind !== 'conflict' ? ' is-invalid' : '') + (cls ? ' ' + cls : ''), dataset: key ? { f: key } : null },
         el('span', { class: 'kb-sf-l' }, label), ctl, more);
 
     // 狀態 (the task window has it in its header, as a menu)
@@ -2434,7 +2252,7 @@ const TTBoard = window.TTBoard = (() => {
     if (stKey === 'complete' && s.completed_at) box.append(el('p', { class: 'kb-sf-hint', text: _t("完成於 {0}", s.completed_at.slice(0, 16)) }));
 
     // a refused save: the message, and what can be done about it (Esc puts the saved value back)
-    for (const [key, { err, kind }] of fails) {
+    const errRows = () => [...fails].map(([key, { err, kind }]) => {
       const drop = el('button', { class: 'kb-link-btn', type: 'button', text: _t('放棄這次修改') });
       drop.addEventListener('click', () => { sv.drop(c.id, key); kit.repaint(); });
       if (kind === 'conflict') {
@@ -2448,13 +2266,29 @@ const TTBoard = window.TTBoard = (() => {
           : f === 'estimate_minutes' ? (v ? fmtMin(v) : _t('（空白）')) : /_at$/.test(f) ? (v ? fmt(v) : _t('（空白）'))
           : f === 'priority' ? (PRIORITIES.find(p => p[0] === v) || [, v])[1] : f === 'remind' ? (REMINDS.find(r => r[0] === String(v ?? '')) || [, v])[1]
           : f === 'milestone' ? (v ? _t('是') : _t('否')) : f === 'deps' ? _t('{0} 個前置任務', (v || []).length) : String(v ?? _t('（空白）'));
-        box.append(el('div', { class: 'kb-ed-conflict', role: 'alert' }, el('span', { text: _t('「{0}」剛被別人改成 {1}', SUB_NAMES[f] || f, text) }), el('span', { class: 'spacer' }), mine, theirs));
-      } else if (kind === 'net') {
+        return el('div', { class: 'kb-ed-conflict', role: 'alert' }, el('span', { text: _t('「{0}」剛被別人改成 {1}', SUB_NAMES[f] || f, text) }), el('span', { class: 'spacer' }), mine, theirs);
+      }
+      if (kind === 'net') {
         const again = el('button', { class: 'kb-link-btn', type: 'button', html: svg('refresh') + `<span>${TT.esc(_t('重試'))}</span>` });
         again.addEventListener('click', () => sv.retry(c.id, key));
-        box.append(el('div', { class: 'kb-ed-err', role: 'alert' }, el('span', { text: _t('⚠ 沒有存到（連不上伺服器），你的修改還在') }), again, drop));
-      } else box.append(el('div', { class: 'kb-ed-err', role: 'alert' }, el('span', { text: `${SUB_NAMES[key] || key}：${err.message}` }), drop));
-    }
+        return el('div', { class: 'kb-ed-err', role: 'alert' }, el('span', { text: _t('⚠ 沒有存到（連不上伺服器），你的修改還在') }), again, drop);
+      }
+      return el('div', { class: 'kb-ed-err', role: 'alert' }, el('span', { text: `${SUB_NAMES[key] || key}：${err.message}` }), drop);
+    });
+    box.append(...errRows());
+    // the task window keeps a pane as it is while a box in it has the focus (the start date refused while the
+    // focus went on to its time box): the messages and red outlines come and go anyway, the boxes are not touched
+    box.classList.add('kb-nav-live');
+    const sigOf = m => JSON.stringify([...m].map(([k, f]) => [k, f.kind, f.err?.message]));
+    box.live = () => {
+      const now = new Map(sv.failed(c.id));
+      if (sigOf(now) === sigOf(fails)) return;
+      fails = now;
+      box.querySelectorAll(':scope > .kb-ed-err, :scope > .kb-ed-conflict').forEach(n => n.remove());
+      const form = box.querySelector(':scope > .kb-time-form');
+      if (form) form.before(...errRows()); else box.append(...errRows());
+      box.querySelectorAll('.kb-sf-f[data-f]').forEach(n => n.classList.toggle('is-invalid', fails.has(n.dataset.f) && fails.get(n.dataset.f).kind !== 'conflict'));
+    };
     box.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !fails.size || TT.popupOpen(e.key)) return;
       e.preventDefault(); e.stopPropagation();
@@ -4571,7 +4405,8 @@ const TTBoard = window.TTBoard = (() => {
     /** save one field of item c (view: what to show until the answer comes); the rows show it at once */
     function put(c, body, view = body) {
       sv.put(c, body, view, () => flash(savedMsg(c, body)));
-      if (body.remind != null && (V(c, 'due_at'))) askPermission(true);
+      // a reminder that can now fire (set with a due date, or a due date set under a reminder): ask once for desktop notices
+      if (('remind' in body || body.due_at) && V(c, 'remind') != null && V(c, 'due_at')) askPermission(true);
       paintAll();
     }
     const kit = {
@@ -4620,7 +4455,11 @@ const TTBoard = window.TTBoard = (() => {
       const a = document.activeElement;
       const inside = pane.contains(a);
       // typing in a box here, or a button held down (its click would be lost): later
-      if (!force && ((inside && isField(a)) || (pressed && pane.contains(pressed)))) { pane.dataset.later = '1'; return false; }
+      if (!force && ((inside && isField(a)) || (pressed && pane.contains(pressed)))) {
+        pane.dataset.later = '1';
+        pane.querySelectorAll('.kb-nav-live').forEach(n => n.live?.());   // texts that follow other fields (the reminder hint) stay right meanwhile
+        return false;
+      }
       delete pane.dataset.later;
       const key = inside ? a.closest('[data-k]')?.dataset.k : null;
       const top = pane.scrollTop;
@@ -5358,13 +5197,18 @@ const TTBoard = window.TTBoard = (() => {
           ctl.value = rv == null ? '' : String(rv);
           ctl.addEventListener('change', () => put(c, { remind: ctl.value === '' ? null : Number(ctl.value) }));
         } else ctl = roText(rText);
-        const rm = due ? remindMoment({ due_at: due, remind: rv ?? null }) : null;
-        const hint = due ? _t('到期：{0}{1} · {2}', fmt(due, true), due.includes('T') ? '' : _t('（當天結束前）'), rm ? _t('提醒：') + fmtMoment(rm) : _t('不提醒')) : _t('沒有到期日就不會提醒');
+        const hintOf = (d, r) => {
+          const rm = d ? remindMoment({ due_at: d, remind: r ?? null }) : null;
+          return d ? _t('到期：{0}{1} · {2}', fmt(d, true), d.includes('T') ? '' : _t('（當天結束前）'), rm ? _t('提醒：') + fmtMoment(rm) : _t('不提醒')) : _t('沒有到期日就不會提醒');
+        };
+        const hint = el('p', { class: 'kb-nav-hint kb-nav-live', text: hintOf(due, rv) });
+        // the due date was changed while a box keeps the pane from repainting: the hint and the select follow it
+        hint.live = () => { const d = V(c, 'due_at'); hint.textContent = hintOf(d, V(c, 'remind')); if (ctl.tagName === 'SELECT') ctl.disabled = !d; };
         const add = canFiles ? el('button', { class: 'btn btn-sm', type: 'button', dataset: { k: `addfile:${c.id}` }, html: svg('paperclip') + TT.esc(_t('＋ 附加檔案')) }) : null;
         add?.addEventListener('click', () => pickFiles(list => addFiles(c, list)));
         return el('div', { class: 'kb-nav-remind' },
           el('label', { class: 'kb-nav-field' }, el('span', { class: 'kb-sf-l' }, _t('提醒'), TT.helpTip(TIPS.remind)), ctl),
-          el('p', { class: 'kb-nav-hint', text: hint }),
+          hint,
           el('div', { class: 'kb-nav-field' }, el('span', { class: 'kb-sf-l', text: _t('附件') }),
             files.length ? thumbs(files, { size: 'sm', onRemove: canFiles ? im => removeFile(c, im) : null }) : el('span', { class: 'kb-nav-hint', text: _t('沒有附件') })),
           add ? el('div', { class: 'kb-nav-btns is-start' }, add, el('span', { class: 'kb-nav-hint', text: _t('也可以貼上（Ctrl+V）或拖進來；加入後立即儲存') })) : null);
