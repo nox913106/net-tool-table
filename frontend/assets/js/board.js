@@ -2267,6 +2267,8 @@ const TTBoard = window.TTBoard = (() => {
      *  (or a typed date waiting to be applied) sends nothing */
     const revert = (inp, f, saved) => inp.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || e.isComposing) return;
+      // the task window: the first Esc only puts a typed value back; the next one closes the window
+      if (!compact && (inp.value !== saved() || inp.validity?.badInput)) { e.preventDefault(); e.stopPropagation(); }
       inp.value = saved();
       kit.drafts?.delete(dk(f));
     });
@@ -4703,7 +4705,7 @@ const TTBoard = window.TTBoard = (() => {
       clearSearch();
       paintAll(true);
       if (moved) detail.scrollTop = 0;
-      if (moved && box.scrollTop) box.scrollTop = 0;            // phones: the window scrolls as a whole
+      if (moved && wrap.scrollTop) wrap.scrollTop = 0;          // phones: the window scrolls as a whole (in .modal)
       const a = document.activeElement;
       if (key || !a || a === document.body || !wrap.contains(a)) focusCur(key);
     }
@@ -4952,7 +4954,11 @@ const TTBoard = window.TTBoard = (() => {
         sending = false; send.disabled = false;
       };
       send.addEventListener('click', go_);
-      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); go_(); } });
+      ta.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); go_(); }
+        // Esc: the text editor keeps the key from the window, so close from here (a typed comment is asked about first)
+        else if (e.key === 'Escape' && !e.isComposing && TT.topModal() === wrap && !TT.popupOpen(e.key)) { e.preventDefault(); e.stopPropagation(); requestClose(); }
+      });
       return el('div', { class: 'kb-nav-composer' }, ta, send);
     }
     /** a facts grid of text (the card overview) */
@@ -5183,7 +5189,8 @@ const TTBoard = window.TTBoard = (() => {
       const key = `desc:${c.id}`;
       descSent.set(c.id, v);
       bodySv.put(key, { body: { cid: c.id, body: v }, view: { body: v },
-        match: () => ({ body: descBase.has(c.id) ? descBase.get(c.id).v : storedDesc(byId(c.id) || c) }),
+        // the stored text as it is (a comment made into a subtask keeps body = its title, shown as no description)
+        match: () => ({ body: descBase.has(c.id) ? descBase.get(c.id).v : (byId(c.id) || c).body || '' }),
         onOk: () => { descSent.delete(c.id); descBase.set(c.id, { v, at: Date.now() }); flash(_t('已儲存：{0}', `${nameOf(c)} ${_t('說明')}`)); soon(); },
         onFail: () => { descSent.delete(c.id); paintAll(); },
         onDrop: () => { descSent.delete(c.id); paintAll(); } });
@@ -5441,7 +5448,8 @@ const TTBoard = window.TTBoard = (() => {
     /** ↑ ↓ ← → and / when no box has the focus (and nothing is on top of the window): the window's, not the page's
      *  (the command palette does not open; the image viewer, on top, keeps its arrows) */
     const onKeyCap = e => {
-      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '/'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+      // ("/" needs Shift on some keyboards: still the window's search, not the page's command palette)
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '/'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && e.key !== '/') || e.isComposing || e.defaultPrevented) return;
       if (TT.topModal() !== wrap || TT.popupOpen(e.key) || document.querySelector('.kb-menu, .help-bubble')) return;   // a menu has its own arrows
       const a = document.activeElement;
       if (isField(a) || a?.closest?.('.rt, .kb-nav-editing')) return;
