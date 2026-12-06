@@ -716,9 +716,6 @@ def _ed_marks(c: str, n: int) -> Optional[int]:
     return 0 if n == 1 else 4 if n <= 3 else None
 
 
-_ED_NO_OPEN = re.compile(r"[,;:!?，。、；：！？)）」』】]|\.(?:\s|$)")
-
-
 def _ASCII_ALNUM(c: str) -> bool:
     return c.isascii() and c.isalnum()
 
@@ -726,8 +723,7 @@ def _ASCII_ALNUM(c: str) -> bool:
 def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi: int) -> Optional[int]:
     """The open marks after a run w[a:b] of the line w[lo:hi] that turns marks on or off: a mark it opens has a
     non-space after it, one it closes a non-space before it (the editor moves spaces out of marks; a "~~~" that
-    closes ends with the struck text's own "~", which may follow a space: "~~10:00 ~~~12:00"; no text it formats
-    starts with a comma, colon, closing bracket or a sentence's last "."); None if not. A lone * between two letters
+    closes ends with the struck text's own "~", which may follow a space: "~~10:00 ~~~12:00"); None if not. A lone * between two letters
     or digits ("5*60", "a*b") or opening before "." ("*.log") is no mark: that is how plain text has them, while
     the editor rarely starts or ends italic inside an English word or number."""
     if marks is None:
@@ -737,8 +733,8 @@ def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi:
         return None
     space_before = a <= lo or w[a - 1].isspace()
     space_after = b >= hi or w[b].isspace()
-    if marks & ~st and (space_after or _ED_NO_OPEN.match(w, b, hi)):
-        return None                                   # (nor before closing punctuation: "https://a.com/*，*。")
+    if marks & ~st and space_after:
+        return None
     if marks & st and space_before and not (b - a == 3 and w[a] == "~"):
         return None
     return st ^ marks
