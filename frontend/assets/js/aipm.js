@@ -31,7 +31,7 @@
     const box = el('div', { class: 'aipm', role: 'dialog', 'aria-modal': 'true', 'aria-label': '賈維斯' },
       el('div', { class: 'aipm-wait', html: svg('sparkles') + esc(_t('賈維斯正在讀取專案…')) }));
     wrap.append(box);
-    const onKey = e => { if (e.key === 'Escape' && !e.target.closest?.('.modal:not(.aipm-wrap)')) { e.stopImmediatePropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && TT.topModal() === wrap && !TT.popupOpen()) { e.stopImmediatePropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
     document.body.append(wrap);

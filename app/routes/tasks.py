@@ -766,15 +766,23 @@ async def _rollup(db, ids: List[int], me) -> dict:
         if me is not None and c["assignee_id"] == me and c["status"] not in CLOSED:
             s["mine"].append({"id": c["id"], "title": c["title"], "status": c["status"], "priority": c["priority"],
                               "start_at": c["start_at"], "due_at": c["due_at"], "remind": c["remind"]})
-    # subtasks below subtasks (L3 and deeper): for the radar / overdue counts and my reminders
+    # subtasks below subtasks (L3 and deeper): for the radar / overdue counts and my reminders; their hours and
+    # dates count in the card's totals (the progress and the card status follow the top level)
     cur = await db.execute(f"""SELECT c.id, c.task_id, c.task_parent_id, c.title, c.status, c.start_at, c.due_at, c.assignee_id,
-                                      c.priority, c.remind
+                                      c.priority, c.remind, c.estimate_minutes,
+                                      (SELECT COALESCE(SUM(minutes), 0) FROM task_time tt WHERE tt.comment_id = c.id) AS spent
                                FROM task_comments c WHERE c.task_id IN ({marks}) AND c.is_task = 1 AND c.task_parent_id IS NOT NULL
                                ORDER BY COALESCE(c.sort_order, c.id), c.id""", ids)
     for c in await cur.fetchall():
         s = out.get(c["task_id"])
         if s is None:
             continue
+        s["estimate"] += c["estimate_minutes"] or 0
+        s["spent"] += c["spent"]
+        if c["start_at"] and (not s["start"] or c["start_at"] < s["start"]):
+            s["start"] = c["start_at"]
+        if c["due_at"] and (not s["end"] or c["due_at"] > s["end"]):
+            s["end"] = c["due_at"]
         s.setdefault("below", []).append({"id": c["id"], "parent": c["task_parent_id"], "title": c["title"],
                                           "status": c["status"] or "new", "due_at": c["due_at"]})
         if me is not None and c["assignee_id"] == me and (c["status"] or "new") not in CLOSED:

@@ -1893,7 +1893,7 @@ const TTBoard = window.TTBoard = (() => {
       if (changed) await onSaved?.();
     };
     const onKey = e => {
-      if (TT.popupOpen()) return;                         // the @ list / link box handles its own keys
+      if (TT.popupOpen() || TT.topModal() !== wrap) return;   // the @ list / link box / a dialog opened over this one handles its own keys
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); ok.click(); }
     };
@@ -2300,6 +2300,8 @@ const TTBoard = window.TTBoard = (() => {
       foldBtn.addEventListener('click', () => { foldClosed = !foldClosed; opened.clear(); TT.store.set('kb-fold-closed', foldClosed); paintFold(); paint(); });
       const folded = c => foldClosed && !!c.task && CLOSED.has(c.task.status) && !opened.has(c.id);
       const below = id => { let n = 0; const walk = p => allThreads.filter(x => x.task_parent_id === p).forEach(k => { n++; walk(k.id); }); walk(id); return n; };
+      /** The subtasks from the top level down to id (the task window opens on that path). */
+      const chainTo = id => { const chain = []; for (let x = allThreads.find(t => t.id === id), k = 0; x && k < 50; x = allThreads.find(t => t.id === x.task_parent_id), k++) chain.unshift(x.id); return chain; };
 
       let threads = [], allThreads = [];
       let fetchedAt = Date.now();
@@ -2557,7 +2559,7 @@ const TTBoard = window.TTBoard = (() => {
           c.task && CLOSED.has(c.task.status) && foldClosed ? linkBtn(_t('收合'), 'archive', () => { opened.delete(c.id); paint(); }, _t('收合成一行')) : null,
           linkBtn(_t('回覆'), 'message', () => { replyTo = { root: (root || c).id, mention: isRoot ? null : c.author?.username }; paint(); }),
           c.task ? linkBtn(_t("任務樹{0}", (() => { const n = allThreads.filter(x => x.task_parent_id === c.id).length; return n ? `（${n}）` : ''; })()), 'layout',
-            () => openNavigator(task, [c.id]), _t('在任務視窗展開：工時、留言與下層子任務')) : null,
+            () => openNavigator(task, chainTo(c.id)), _t('在任務視窗展開：工時、留言與下層子任務')) : null,
           c.can_edit_body && !c.task ? linkBtn(_t('編輯'), 'edit', () => { editing = c.id; paint(); }) : null,
           isRoot && c.can_make_task && !c.task_parent_id ? (c.task
             ? linkBtn(_t('取消子任務'), 'x', () => { if (confirm(_t("把「{0}」改回一般留言？（工時記錄會保留）", c.task.title))) subPut(c, { is_task: false }); }, _t('改回一般留言'))
@@ -2681,11 +2683,12 @@ const TTBoard = window.TTBoard = (() => {
         const done = subs.filter(c => c.task.status === 'complete').length;
         const counted = subs.filter(c => c.task.status !== 'canceled').length;
         const pct = counted ? Math.round(done / counted * 100) : 0;
-        const est = subs.reduce((a, c) => a + (c.task.estimate_minutes || 0), 0);
-        const spent = subs.reduce((a, c) => a + (c.task.spent_minutes || 0), 0);
-        const starts = subs.map(c => c.task.start_at).filter(Boolean).sort();
-        const dues = subs.map(c => c.task.due_at).filter(Boolean).sort();
-        const late = subs.filter(c => timing({ status: c.task.status, due_at: c.task.due_at }).due === 'overdue').length;
+        const every = allThreads.filter(c => c.task);  // hours, dates and overdue count every level; the progress counts the top level (like the card)
+        const est = every.reduce((a, c) => a + (c.task.estimate_minutes || 0), 0);
+        const spent = every.reduce((a, c) => a + (c.task.spent_minutes || 0), 0);
+        const starts = every.map(c => c.task.start_at).filter(Boolean).sort();
+        const dues = every.map(c => c.task.due_at).filter(Boolean).sort();
+        const late = every.filter(c => timing({ status: c.task.status, due_at: c.task.due_at }).due === 'overdue').length;
         rollBox.replaceChildren(
           el('div', { class: 'kb-rollup-head' },
             el('strong', { html: svg('check') + _t("子任務 {0} / {1} 完成", done, counted) }), el('span', { class: 'kb-rollup-pct', text: `${pct}%` })),
@@ -2826,6 +2829,7 @@ const TTBoard = window.TTBoard = (() => {
 
     const close = () => { stopTicker(); wrap.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('modal-open'); };
     const onKey = e => {
+      if (e.defaultPrevented || TT.popupOpen() || TT.topModal() !== wrap) return;   // a popup or a dialog over this one owns the key
       if (e.key === 'Escape') close();
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
     };
@@ -3076,7 +3080,7 @@ const TTBoard = window.TTBoard = (() => {
     const cols = el('div', { class: 'kb-nav-cols' });
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); clearInterval(tick);
       if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open'); };
-    const onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && !TT.popupOpen()) { e.stopPropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && !TT.popupOpen() && TT.topModal() === wrap) { e.stopPropagation(); close(); } };
     const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
     closeBtn.addEventListener('click', close);
     const full = el('button', { class: 'btn btn-sm', type: 'button', html: svg('edit') + _t('完整編輯') });
@@ -3110,7 +3114,12 @@ const TTBoard = window.TTBoard = (() => {
     async function reload(board = true) {
       try { threads = await api(`/api/tasks/${card.id}/comments`); fetchedAt = Date.now(); }
       catch (e) { toast(e.message, true); return; }
-      path = path.filter((id, i) => { const c = byId(id); return c && (c.task_parent_id || null) === (i ? path[i - 1] : null); });
+      const last = path.length ? byId(path[path.length - 1]) : null;
+      if (last?.task) {                                // the chain above the subtask (a caller may give just the subtask)
+        const chain = [];
+        for (let x = last, n = 0; x && n < 50; x = x.task_parent_id ? byId(x.task_parent_id) : null, n++) chain.unshift(x.id);
+        path = chain;
+      } else path = path.filter((id, i) => { const c = byId(id); return c && (c.task_parent_id || null) === (i ? path[i - 1] : null); });
       paint();
       if (board) load(true).catch(() => {});
     }

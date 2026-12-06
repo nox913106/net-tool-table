@@ -28,7 +28,7 @@ window.TT_HELP_EN = [
         <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Collapse / expand the sidebar (bold in an editor)</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>I</kbd> (editor)</td><td>Bold / italic</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd> (editor)</td><td>Line break (<kbd>Enter</kbd> starts a new paragraph)</td></tr>
-        <tr><td><kbd>Esc</kbd></td><td>Close a dialog, leave focus mode, end selection</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Close the dialog or menu on top (the ones below stay), leave focus mode, end selection</td></tr>
         <tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+click a card</td><td>Enter selection mode and tick the card</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Send a comment</td></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td>Reorder subtasks</td></tr>
@@ -251,7 +251,7 @@ window.TT_HELP_EN = [
         <li><b>Task window</b>: closes the editor and opens the task window.</li>
         <li><b>Cancel</b>: close without saving (called “Close” when read-only). <b>Save</b> / <b>Add</b>: submit.</li>
       </ul>` },
-      { h: 'Keyboard and closing', b: '<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> saves from any field. <kbd>Enter</kbd> in the title saves. <kbd>Esc</kbd>, × at the top right, or a click outside closes without saving.' },
+      { h: 'Keyboard and closing', b: '<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> saves from any field. <kbd>Enter</kbd> in the title saves. <kbd>Esc</kbd>, × at the top right, or a click outside closes without saving. While another dialog or menu is open over it (Jarvis, AI suggestions, daily report, the subtask dialog, the @ list, a “!” note), <kbd>Esc</kbd> and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> act on the one on top only and do not close or save this card.' },
       { h: 'Checks on save', b: 'An empty title, a start after the due date, a milestone or a repeat without a due date cannot be saved: a message says why and the cursor goes to that field. Setting Complete while subtasks are open asks once.' },
       { h: 'Summary cards: automatic status', b: `Once a card has subtasks it is a summary task, recalculated whenever subtasks or collaborators change: <ul>
         <li>All subtasks done and all collaborators ticked → Complete; subtasks done but a collaborator not ticked → Pending.</li>
@@ -276,7 +276,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'Subtask summary (top of the section)', b: `<ul>
         <li>“✓ Subtasks x / y done” with % and a bar (canceled ones not counted).</li>
-        <li>“Time logged / estimated”, “Period earliest start → latest due”, “N overdue”, “N canceled”.</li>
+        <li>“Time logged / estimated”, “Period earliest start → latest due”, “N overdue”, “N canceled”. Time, estimate, period and overdue count the subtasks on every level; the done count and percentage count the top level only (as on the board card), and so does the canceled count.</li>
       </ul>` },
       { h: 'Outline (the numbered list under the summary)', b: `<ul>
         <li>Each line: number (A1, A1-1, A1-1.1 …, see “Card numbering”), status dot, name, assignee avatar, due date (red when overdue).</li>
@@ -304,7 +304,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'Link buttons on a subtask', b: `<ul>
         <li><b>Reply</b>: reply in this subtask's thread.</li>
-        <li><b>Task tree (N)</b>: opens this subtask in the task window (N = items one level down).</li>
+        <li><b>Task tree (N)</b>: opens the task window at this subtask, with every level above it open (N = items one level down).</li>
         <li><b>Make subtask / Undo subtask</b>: see “Creating subtasks”.</li>
         <li><b>🗑</b>: deletes the subtask with everything below it, its time and replies; asks first, cannot be undone.</li>
       </ul>` },

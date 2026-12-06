@@ -925,8 +925,11 @@ const TT = (() => {
     setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
     (href && !text ? name : url).focus();
   }
-  /** A popup of ours (people list, link box) is open: Esc belongs to it, not to the dialog around it. */
-  const popupOpen = () => !!document.querySelector('.rt-linkpop, .mention-pop:not([hidden])');
+  /** A popup of ours (people list, link box, a「!」help bubble) is open: Esc belongs to it, not to the dialog around it. */
+  const popupOpen = () => !!document.querySelector('.rt-linkpop, .mention-pop:not([hidden]), .help-bubble');
+  /** The dialog on top: the last open .modal (each one is added to <body> when it opens). Its keys are its own:
+   *  Esc / Ctrl+Enter typed in a dialog opened over another one must not close or save the one below. */
+  const topModal = () => { const open = document.querySelectorAll('.modal:not([hidden])'); return open[open.length - 1] || null; };
 
   /**
    * The rich editor on a textarea (same contract as mentionEditor): returns the box shown instead of it, with
@@ -1294,7 +1297,7 @@ const TT = (() => {
       e.preventDefault(); e.stopPropagation();          // inside a <label>: do not focus or toggle the field
       show(b);                                          // (a tap on a phone; on a desktop hovering already showed it)
     }, true);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && bubble) { e.stopPropagation(); hide(); } }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && bubble) { e.preventDefault(); e.stopImmediatePropagation(); hide(); } }, true);   // only the bubble closes
     addEventListener('scroll', hide, true);
   }
 
@@ -1369,7 +1372,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, richInput, richText, popupOpen, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, richInput, richText, popupOpen, topModal, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,
