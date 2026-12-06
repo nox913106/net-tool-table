@@ -3990,7 +3990,11 @@ const TTBoard = window.TTBoard = (() => {
         catch (e) { toast(e.message, true); }
         send.disabled = false;
       });
-      input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); send.click(); } });
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); send.click(); }
+        // Esc: the editor keeps the key from the dialog, so close from here (a typed comment is asked about first)
+        else if (e.key === 'Escape' && !e.isComposing && TT.topModal() === wrap) { e.preventDefault(); e.stopPropagation(); requestClose(); }
+      });
       const composer = el('div', { class: 'kb-comment-new' }, input, el('div', { class: 'kb-comment-btns' }, attach, send));
 
       cmtBox.append(
