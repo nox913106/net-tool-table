@@ -716,6 +716,9 @@ def _ed_marks(c: str, n: int) -> Optional[int]:
     return 0 if n == 1 else 4 if n <= 3 else None
 
 
+_ED_NO_OPEN = re.compile(r"[,;:!?，。、；：！？)）」』】]|\.(?:\s|$)")
+
+
 def _ASCII_ALNUM(c: str) -> bool:
     return c.isascii() and c.isalnum()
 
@@ -723,7 +726,8 @@ def _ASCII_ALNUM(c: str) -> bool:
 def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi: int) -> Optional[int]:
     """The open marks after a run w[a:b] of the line w[lo:hi] that turns marks on or off: a mark it opens has a
     non-space after it, one it closes a non-space before it (the editor moves spaces out of marks; a "~~~" that
-    closes ends with the struck text's own "~", which may follow a space: "~~10:00 ~~~12:00"); None if not. A lone * between two letters
+    closes ends with the struck text's own "~", which may follow a space: "~~10:00 ~~~12:00"; no text it formats
+    starts with a comma, colon, closing bracket or a sentence's last "."); None if not. A lone * between two letters
     or digits ("5*60", "a*b") or opening before "." ("*.log") is no mark: that is how plain text has them, while
     the editor rarely starts or ends italic inside an English word or number."""
     if marks is None:
@@ -733,7 +737,9 @@ def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi:
         return None
     space_before = a <= lo or w[a - 1].isspace()
     space_after = b >= hi or w[b].isspace()
-    if marks & ~st and space_after or marks & st and space_before and not (b - a == 3 and w[a] == "~"):
+    if marks & ~st and (space_after or _ED_NO_OPEN.match(w, b, hi)):
+        return None                                   # (nor before closing punctuation: "https://a.com/*，*。")
+    if marks & st and space_before and not (b - a == 3 and w[a] == "~"):
         return None
     return st ^ marks
 
@@ -759,11 +765,11 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     closes marks at a line break). The * and ~ a link ends with ("https://a.com/api/*") may be such marks
     ("**https://a.com/docs**", "~~www.a.com~~,", "https://a.com/x**已更新**": a mark typed right after a link) or
     linked text: whichever leaves every line's marks paired. A mark opened there closes outside links (two
-    "https://a.com/api/*, https://b.com/api/*" are a list of addresses); when more than one way pairs, the marks
-    close at a link they wrap or one not ending in "/" or "." before its * ("*see https://wiki/ops* and
-    https://a.com/api/*"), and an address ending "/*" or "/**" keeps one * of its own where it can ("*see
-    https://a.com/x/** and https://b.com/y/* done"). w: t with what is no mark masked (same length). ok: False
-    when some line pairs no way (its links then keep what they end with)."""
+    "https://a.com/api/*, https://b.com/api/*" are a list of addresses). When more than one way pairs: the one
+    leaving the fewest addresses that end "/*", "/**" or ".*" (a link the mark wraps aside) without a * of their
+    own ("*see https://a.com/x/** and https://b.com/y/* done"), then the one closing marks at the earliest link,
+    as Markdown pairs them ("*see https://wiki/ops* and https://a.com/api/*"). w: t with what is no mark masked
+    (same length). ok: False when some line pairs no way (its links then keep what they end with)."""
     runs = []
     for m in _ED_LINKISH.finditer(t):
         x, y = m.span()
@@ -775,11 +781,8 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     w = "".join(w2)
     end = [y for _, _, _, y in runs]
     tails = [(cx, ce, i) for i, (_, cx, ce, _) in enumerate(runs) if cx < ce]
-    order = {}                                         # how many of a link's last characters are marks, the
-    for cx, ce, i in tails:                            # likeliest first: all of them after a link the mark wraps
-        x, n = runs[i][0], min(ce - cx, 8)             # ("**https://a.com/docs**") or not ending "/" "."; else
-        glob = t[cx - 1] in "/." and not (x and t[x - 1] in "*~")    # all but its own "*" ("https://a.com/api/*")
-        order[i] = [*range(n - 1, -1, -1), n] if glob else range(n, -1, -1)
+    glob = {i: cx - ce if t[cx - 1] in "/." and not (runs[i][0] and t[runs[i][0] - 1] in "*~") else 0
+            for cx, ce, i in tails}                    # -(its * count) for an address ending "/*" "/**" ".*"
     ok, r, lo = True, 0, 0
     for line in t.split("\n"):
         hi = lo + len(line)
@@ -789,19 +792,21 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
                 events.append(tails[r])
             r += 1
         events.sort()
-        best, back = {0: None}, []                     # open marks (| those opened at a link << 3) → (previous,
-        #                                                how many the link left out), in order of preference
+        # open marks (| those opened at a link << 3) → (previous, how many the link left out, addresses left
+        # without their own *); the fewest of those, then the marks closing at the earliest link (as Markdown pairs)
+        best, back = {0: (None, 0, 0)}, []
         for a, b, i in events:
             new = {}
-            for st in best:
+            for st, (_, _, bare) in best.items():
                 if i < 0:
                     s2 = _ed_step(st, _ed_marks(t[a], b - a), w, a, b, lo, hi)
                     if s2 is not None:
                         s2 &= ~((st & ~s2 & 7) << 3)   # what it closed is open no more
-                        if s2 not in new:
-                            new[s2] = (st, 0)
+                        if s2 not in new or bare < new[s2][2]:
+                            new.pop(s2, None)          # (its place: the order of preference of the ways there)
+                            new[s2] = (st, 0, bare)
                     continue
-                for k in order[i]:                     # its last k characters are marks
+                for k in range(min(b - a, 8), -1, -1):  # its last k characters are marks
                     s2, p = st, b - k
                     while s2 is not None and p < b:
                         q = p
@@ -811,8 +816,11 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
                         s3 = None if not marks or s2 >> 3 & marks & s2 else _ed_step(s2, marks, w, p, q, lo, hi)
                         s2 = None if s3 is None else s3 & ~((s2 & marks) << 3) | (marks & ~s2 & 7) << 3
                         p = q
-                    if s2 is not None and s2 not in new:
-                        new[s2] = (st, k)
+                    if s2 is not None:
+                        b2 = bare + (glob[i] and k == -glob[i])
+                        if s2 not in new or b2 < new[s2][2]:
+                            new.pop(s2, None)
+                            new[s2] = (st, k, b2)
             back.append(new)
             best = new
             if not best:
@@ -820,7 +828,7 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
         if 0 in best:
             st = 0
             for (a, b, i), step in zip(reversed(events), reversed(back)):
-                st, k = step[st]
+                st, k, _ = step[st]
                 if k:
                     end[i] = b - k                     # the link ends before the marks
         else:
