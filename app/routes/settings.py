@@ -297,9 +297,9 @@ def _after_editor(exported_at) -> bool:
     from ..database import RICH_SINCE
     try:
         t = datetime.fromisoformat(str(exported_at or ""))
-    except ValueError:
+        t = t.astimezone(timezone.utc) if t.tzinfo else t.astimezone().astimezone(timezone.utc)
+    except (ValueError, OverflowError, OSError):          # unreadable, or a date out of range ("0001-01-01")
         return False
-    t = t.astimezone(timezone.utc) if t.tzinfo else t.astimezone().astimezone(timezone.utc)
     return t.replace(tzinfo=None) >= datetime.fromisoformat(RICH_SINCE)
 
 

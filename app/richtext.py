@@ -60,8 +60,9 @@ _NOT_URL = "\\s<>\"\\\\\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\ufe30-\ufe4f\uff0
 # (marked: also right after a letter, "http" in any case, "www." in lower case; the host starts with a letter,
 # digit or "-" — "https://*.office.com" is not a link)
 _URL = re.compile(rf"(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)[A-Za-z0-9\-][^{_NOT_URL}]*")
-# (the local part ends in a letter, digit, . or _: "窗口-@john.doe" is a mention after "-", not an address)
-_MAIL = re.compile(r"(?<![A-Za-z0-9._%+\-\ue000])[A-Za-z0-9._%+\-\ue000]*[A-Za-z0-9._\ue000]@[A-Za-z0-9_\-]+"
+# (the local part ends in a letter, digit, . or _: "窗口-@john.doe" is a mention after "-", not an address; an escape
+# ends it, as the board starts afresh after one: "\_adm_@corp.com" is the address "adm_@corp.com", "\+@bob" a mention)
+_MAIL = re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*[A-Za-z0-9._]@[A-Za-z0-9_\-]+"
                    r"(?:\.[A-Za-z0-9_\-]*[A-Za-z0-9])+(?![_\-])")            # the domain as the board reads it
 # an address without http(s)://: the editor writes a link to https://medium.com/@alice shown as "medium.com/@alice" bare
 _HOSTPATH = re.compile(rf"(?<![A-Za-z0-9@.\-])(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{{2,}}/[^{_NOT_URL}]*")
@@ -291,6 +292,8 @@ _TRAIL = frozenset("?!.,:;*_'\"~")
 
 
 _URL_AT = re.compile(r"(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)[A-Za-z0-9\-]")   # where _URL can start
+_FTP = re.compile(r"[Ff][Tt][Pp]://")
+_FTP_TEXT = re.compile(r"[Ff][Tt][Pp]://[A-Za-z0-9._@:%+\-]*")    # what the board shows as text (common.js url())
 _URL_STOP = re.compile(f"[{_NOT_URL}]")
 
 
@@ -650,6 +653,9 @@ def from_plain(text: Optional[str]) -> str:
         if a >= end and b > a:
             keep[a:b] = b"\x01" * (b - a)
             end = b
+    # "ftp://": the board shows the editor's as text up to the end of its host; typed text is written "ftp\://", read
+    # like any other text (whatever comes before it)
+    colon = {m.start() + 3 for m in _FTP.finditer(s) if not keep[m.start()] and not keep[m.start() + 3]}
     out, pos, blank, code = [], 0, True, False
     for line in s.split("\n"):
         start, pos = pos, pos + len(line) + 1
@@ -673,7 +679,7 @@ def from_plain(text: Optional[str]) -> str:
             if keep[start + i]:
                 buf.append(ch)
                 continue
-            if i == mark or ch in _ESC_ANY:
+            if i == mark or ch in _ESC_ANY or (ch == ":" and start + i in colon):
                 buf.append("\\")
             elif ch == "_" and not (i and line[i - 1].isascii() and line[i - 1].isalnum()
                                     and i + 1 < len(line) and line[i + 1].isascii() and line[i + 1].isalnum()):
@@ -696,7 +702,47 @@ _ED_TAG = re.compile(r"<[A-Za-z/!?]")
 _ED_LINKISH = re.compile(rf"(?:[A-Za-z][A-Za-z0-9+.\-]*://|[Ww][Ww][Ww]\.)[^{_NOT_URL}]+"
                          rf"|(?<![A-Za-z0-9@.\-])(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{{2,}}/[^{_NOT_URL}]*")
 _RUNS = re.compile(r"\*+|~+|_+")
+_ED_CLOSE = re.compile(r"[*~]+(?=[?!.,:;'\")\]]*$)")
+_ED_DELIM = re.compile(r"\*+|~~+")
 _ESC_PAIR = re.compile(_E + _E)
+
+
+def _ed_links(t: str) -> List[Tuple[int, int]]:
+    """The links 26.4.0's editor wrote bare (_ED_LINKISH runs of t) → [(start, end)]. The * / ~~ a run ends with is
+    the mark the editor closed right after the link ("**https://a.com/docs**", "~~www.a.com~~,") when that mark is
+    open before it (outside the links); otherwise it is part of what was linked ("www.a.com/x**")."""
+    runs = []
+    for m in _ED_LINKISH.finditer(t):
+        x, y = m.span()
+        c = _ED_CLOSE.search(t, x + 1, y)
+        runs.append((x, c.start() if c else y, c.end() if c else y, y))
+    end = [y for _, _, _, y in runs]
+    tails = [(cx, ce, i) for i, (_, cx, ce, _) in enumerate(runs) if cx < ce]
+    if tails:
+        m2 = list(t)
+        for x, cx, _, _ in runs:
+            m2[x:cx] = _L * (cx - x)                    # the linked text: its * and ~ are no marks
+        t2 = "".join(m2)
+        opened, r, done = {"*": 0, "~": 0}, 0, set()
+        for d in _ED_DELIM.finditer(t2):
+            a, b, ch = d.start(), d.end(), d.group()[0]
+            n = b - a if ch == "*" else 1
+            while r < len(tails) and tails[r][1] <= a:
+                r += 1
+            if r < len(tails) and tails[r][0] <= a and tails[r][2] not in done:
+                close = min(opened[ch], b - a) if ch == "*" else (2 if opened[ch] else 0)
+                if close:                                # closes a mark: the link ends before it (a longer run:
+                    end[tails[r][2]] = b - close         # what the mark does not need was linked, "x~~" + "~~")
+                    done.add(tails[r][2])
+                    opened[ch] -= close if ch == "*" else 1
+                continue                                 # else still linked text
+            before = t2[a - 1] if a else " "
+            after = t2[b] if b < len(t2) else " "
+            if not before.isspace() and opened[ch]:
+                opened[ch] = max(0, opened[ch] - n)
+            elif not after.isspace():
+                opened[ch] += n
+    return [(x, e) for (x, _, _, _), e in zip(runs, end)]
 
 
 def _flanks(t: str, a: int, b: int) -> bool:
@@ -733,8 +779,8 @@ def editor_like(md: Optional[str]) -> bool:
         joined = "".join(m2)
         for x, y, _ in _bare(joined, 0, len(s)):
             m2[x:y] = _L * (y - x)
-        for m in _ED_LINKISH.finditer(joined):
-            m2[m.start():m.end()] = _L * (m.end() - m.start())
+        for x, y in _ed_links(joined):
+            m2[x:y] = _L * (y - x)
         for m in MENTION_RE.finditer(s):
             m2[m.start():m.end()] = _L * (m.end() - m.start())
         for m in _HTML_MARK.finditer(mask):
@@ -801,13 +847,14 @@ def editor_fix(md: Optional[str]) -> str:
         for la, lb, _, _, _, _ in _links(s, mask, spans):
             m2[la:lb] = _L * (lb - la)
         t = "".join(m2)
-        runs = [m.span() for m in _ED_LINKISH.finditer(t)] + [m.span() for m in _ED_MAILISH.finditer(t)]
+        runs = _ed_links(t) + [m.span() for m in _ED_MAILISH.finditer(t)]
         end = 0
         for x, y in sorted(runs):
             if x < end:
                 continue                                  # inside an earlier run
             end = y
-            new = from_plain(s[x:y])
+            f = _FTP_TEXT.match(s, x, y)                  # "ftp://host" reads as typed: only what follows is written
+            new = s[x:f.end()] + from_plain(s[f.end():y]) if f else from_plain(s[x:y])
             if new != s[x:y]:
                 edits.append((a + x, a + y, new))
     out, pos = [], 0
@@ -815,6 +862,30 @@ def editor_fix(md: Optional[str]) -> str:
         out += [md[pos:x], rep]
         pos = y
     return "".join(out) + md[pos:]
+
+
+_CUT_AT = re.compile(r"[\s\[\]*_~`&<!\\@]")
+_CUT_BLANK = re.compile(r"\n[ \t]*\n")
+
+
+def cut(md: str, n: int) -> str:
+    """md cut to at most n characters so that what the board shows is the start of what it showed: not inside an
+    escape, entity, link, code span or bold / italic mark ("&#20013;", "[報價單](https://…)", "**粗體**" whole or
+    not at all). Falls back to the shown text itself (as typed) when no such cut is near."""
+    b = _CUT_BLANK.search(md, n, n + 20000)              # what is shown up to there: marks and links end at a
+    whole = to_plain(md[:b.start() if b else n + 20000])  # blank line (a very long text is not read to its end)
+    v = md[:n]
+    for _ in range(40):
+        v = v.rstrip()
+        if whole.startswith(to_plain(v).rstrip()) and not (len(v) - len(v.rstrip("\\"))) % 2:
+            return v
+        m = None
+        for m in _CUT_AT.finditer(v, max(0, len(v) - 400)):
+            pass                                          # the last place a construct could start
+        if not m or m.start() == 0:
+            break
+        v = v[:m.start()]
+    return from_plain(whole[:n].rstrip())
 
 
 def _safe(url: str) -> bool:

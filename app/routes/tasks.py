@@ -268,9 +268,7 @@ def _fit(v, n: int) -> str:
     Only text that is really too long is cut, before the check (a cut can end a code span and free a link)."""
     v = (v or "").strip()
     if not richtext.fits(v, n):
-        v = v[:n]
-        if (len(v) - len(v.rstrip("\\"))) % 2:        # not half an escape ("\\*" cut after the "\\")
-            v = v[:-1]
+        v = richtext.cut(v, n)
     return richtext.sanitize(v)
 
 

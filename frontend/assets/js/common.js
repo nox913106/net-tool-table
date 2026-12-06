@@ -685,15 +685,27 @@ const TT = (() => {
       list(src) {
         const g = this.options.gfm;
         this.options.gfm = false;                           // no "[x] " → checkbox; the list itself is the same
+        // an empty first item ("1. " / "- " and the line ends, as the editor writes one) starts the list too
+        const e = /^( {0,3}(?:[-+*]|\d{1,9}[.)]))[ \t]+(?=\n|$)/.exec(src);
         let tok;
-        try { tok = Object.getPrototypeOf(this).list.call(this, src); } finally { this.options.gfm = g; }
+        try { tok = Object.getPrototypeOf(this).list.call(this, e ? e[1] + src.slice(e[0].length) : src); } finally { this.options.gfm = g; }
+        if (tok && e) tok.raw = src.slice(0, tok.raw.length + e[0].length - e[1].length);
         // Tiptap's numbered list reads an item's first line as formatted text only when it is a paragraph
-        if (tok && tok.ordered) tok.items.forEach(it => (it.tokens || []).forEach(t => { if (t.type === 'text' && t.tokens) t.type = 'paragraph'; }));
+        // (an item with no first line starts with an empty paragraph, as in a bullet list)
+        if (tok && tok.ordered) tok.items.forEach(it => {
+          it.tokens = it.tokens || [];
+          it.tokens.forEach(t => { if (t.type === 'text' && t.tokens) t.type = 'paragraph'; });
+          if (it.tokens[0]?.type !== 'paragraph') it.tokens.unshift({ type: 'paragraph', raw: '', text: '', tokens: [] });
+        });
         return tok;
       },
       url(src) {
-        if (/^ftp:\/\//i.test(src)) return { type: 'text', raw: src.slice(0, 6), text: src.slice(0, 6) };   // not linked: text
-        if (!/^(?:https?:\/\/|www\.)/i.test(src)) return false;
+        const ftp = /^ftp:\/\/[A-Za-z0-9._@:%+-]*/i.exec(src);   // not linked, nor the "www." / name@host in it: text
+        if (ftp) return { type: 'text', raw: ftp[0], text: ftp[0] };
+        if (!/^(?:https?:\/\/|www\.)/i.test(src)) {        // an e-mail address, not one whose name ends in - or +
+          const t = Object.getPrototypeOf(this).url.call(this, src);   // ("ops-@john.doe": an @mention, as the server reads it)
+          return t && /[-+]@/.test(t.raw) ? undefined : t;
+        }
         const cut = src.search(URL_STOP);
         return cut > 0 ? Object.getPrototypeOf(this).url.call(this, src.slice(0, cut)) || false : false;
       },
@@ -739,10 +751,11 @@ const TT = (() => {
       renderMarkdown: (node, h, ctx) => {
         const href = node.attrs?.href || '', text = h.renderChildren(node), raw = ctx?.meta?.markText;
         if (bare(raw, href)) return text;
-        // the address as Markdown reads it back: spaces and < > encoded; ( ) too unless they pair up ("q(1).pdf")
+        // the address as Markdown reads it back: spaces and < > encoded, "\\" escaped; ( ) encoded too unless they
+        // pair up ("q(1).pdf")
         let d = 0;
         const paired = [...href].every(c => (c === '(' ? ++d : c === ')' ? --d : d) >= 0) && d === 0;
-        return `[${text}](${href.replace(paired ? /[\s<>]/g : /[()\s<>]/g, c => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c)))})`;
+        return `[${text}](${href.replace(paired ? /[\s<>\\]/g : /[()\s<>\\]/g, c => (c === '(' ? '%28' : c === ')' ? '%29' : c === '\\' ? '\\\\' : encodeURIComponent(c)))})`;
       },
     }).configure({ autolink: true, linkOnPaste: true, openOnClick: false, defaultProtocol: 'https',
       // what the reader links again as typed (not "https://*.office.com", not "Www.")
