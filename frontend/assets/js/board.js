@@ -139,6 +139,7 @@ const TTBoard = window.TTBoard = (() => {
   const selection = new Set();            // card ids
   let selecting = false;
   let selBar = null;
+  let tabbing = false;   // focus is moving because of a Tab press (set for that one key, see below)
   function setSelecting(on) {
     selecting = on;
     if (!on) selection.clear();
@@ -195,15 +196,17 @@ const TTBoard = window.TTBoard = (() => {
       selBar = el('div', { class: 'kb-selbar', role: 'toolbar', 'aria-label': _t('已選取的卡片') },
         el('span', { class: 'kb-selbar-text' }, count, el('span', { class: 'hint', text: _t('點卡片或欄位標題的方框勾選') })),
         all, none, el('span', { class: 'spacer' }), delSel, imp, byPeople, dailySel, xls, done);
-      // Tab onto a button half hidden at the edge of the sideways row (narrow screens) brings it into view;
-      // keyboard focus only, so a mouse press never moves the row from under the pointer
-      selBar.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+      // Tab onto a button half hidden at the edge of the sideways row (narrow screens) brings it into view. Only a Tab:
+      // a mouse press, or focus coming back with the window, must not move the row from under the pointer
+      selBar.addEventListener('focusin', e => { if (tabbing) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
       selBar.count = count;
       document.body.append(selBar);
     }
     selBar.count.textContent = _t("已選 {0} 張", selection.size);
   }
   document.addEventListener('keydown', e => { if (selecting && e.key === 'Escape' && !document.querySelector('.modal:not([hidden])')) setSelecting(false); });
+  // the focus move is the Tab's default action, run before this timer
+  document.addEventListener('keydown', e => { if (e.key === 'Tab' && selecting) { tabbing = true; setTimeout(() => { tabbing = false; }); } }, true);
 
   /** Download the cards as a one-sheet progress report (.xlsx): 主任務 > 子任務／協作. */
   async function exportXlsx(ids, extra = null) {
