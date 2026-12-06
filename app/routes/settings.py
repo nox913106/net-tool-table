@@ -290,11 +290,26 @@ async def update_settings(update: SettingsUpdate):
         await db.close()
 
 
+def _after_editor(exported_at) -> bool:
+    """An export file written after the editor came out (26.4.0, database.RICH_SINCE in UTC)? exported_at is the
+    exporting server's local time (no zone): read as this server's local time, as an export comes back to it."""
+    from datetime import timezone
+    from ..database import RICH_SINCE
+    try:
+        t = datetime.fromisoformat(str(exported_at or ""))
+    except ValueError:
+        return False
+    t = t.astimezone(timezone.utc) if t.tzinfo else t.astimezone().astimezone(timezone.utc)
+    return t.replace(tzinfo=None) >= datetime.fromisoformat(RICH_SINCE)
+
+
 @router.post("/settings/reset")
 async def reset_settings():
     db = await get_db()
     try:
-        await db.execute("DELETE FROM settings")
+        # appearance and portal settings only: "_" keys hold system settings (AD, Entra, backups, Teams) and the
+        # one-time conversion markers, which "restore defaults" must not undo
+        await db.execute("DELETE FROM settings WHERE substr(key, 1, 1) != '_'")
         await db.commit()
         return DEFAULT_SETTINGS
     finally:
@@ -432,7 +447,7 @@ async def import_all(payload: ImportPayload, request: Request):
         if payload.replace:
             await db.execute("DELETE FROM nodes" + (" WHERE owner_id IS NULL" if C.AUTH else ""))
             await db.execute("DELETE FROM auth_links")
-            await db.execute("DELETE FROM settings")
+            await db.execute("DELETE FROM settings WHERE substr(key, 1, 1) != '_'")   # as reset_settings
             if isinstance(data.get("tasks"), list):     # older backups have no tasks: keep the board
                 await db.execute("DELETE FROM tasks")
         id_map: Dict[int, int] = {}
@@ -452,8 +467,7 @@ async def import_all(payload: ImportPayload, request: Request):
             await write_settings(db, incoming)
         # 26.4.1+ files say their descriptions are Markdown; a 26.4.0 file may hold either (decided per card,
         # as when updating); older files hold plain text
-        from ..database import RICH_SINCE
-        md = True if data.get("text") == "markdown" else (None if str(data.get("exported_at") or "") >= RICH_SINCE else False)
+        md = True if data.get("text") == "markdown" else (None if _after_editor(data.get("exported_at")) else False)
         tasks = await import_tasks(db, data.get("tasks"), markdown=md)
         for i, link in enumerate(data.get("quick_links", [])):
             if not link.get("name") or not link.get("url") or unsafe_url(link["url"]):

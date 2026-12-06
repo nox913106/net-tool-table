@@ -663,10 +663,18 @@ const TT = (() => {
     // own text (no CJK in it, no trailing punctuation the reader would leave out), an e-mail address, or "www.…"
     // a link written as the bare address only where the reader links it again as a whole (app/richtext.py
     // _URL / _MAIL_WHOLE): not "https://*.office.com", "_adm_@corp.com" — those get [text](address)
-    const bare = (text, href) => !!href && !URL_STOP.test(text) && !/[.,:;!?*_~'")]$/.test(text) && (
-      (text === href && /^https?:\/\/[A-Za-z0-9-]/i.test(href))
-      || (href === 'mailto:' + text && /^[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*[A-Za-z0-9])+$/.test(text))
-      || (/^www\.[A-Za-z0-9-]/.test(text) && (href === 'http://' + text || href === 'https://' + text)));
+    // (marked's own "backpedal" decides where it ends a URL: not before an unclosed "(", nor inside "&amp;")
+    const BACKPEDAL = /(?:[^?!.,:;*_'"~()&]+|\([^)]*\)|&(?![a-zA-Z0-9]+;$)|[?!.,:;*_'"~)]+(?!$))+/;
+    const whole = u => { let p, q = u; do { p = q; q = (BACKPEDAL.exec(p) || [''])[0]; } while (q !== p); return q === u; };
+    const MAIL = /^[A-Za-z0-9](?:[A-Za-z0-9._+-]*[A-Za-z0-9._])?@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*[A-Za-z0-9])+$/;   // not "a-@b.com": an @mention
+    const bare = (text, href) => !!href && !URL_STOP.test(text) && !/[.,:;!?*_~'")]$/.test(text) && !/&#?[A-Za-z0-9]+;/.test(text) && (
+      (text === href && /^https?:\/\/[A-Za-z0-9-]/i.test(href) && whole(text))
+      || (href === 'mailto:' + text && MAIL.test(text))
+      || (/^www\.[A-Za-z0-9-]/.test(text) && (href === 'http://' + text || href === 'https://' + text) && whole(text)));
+    // numbered lists as Markdown reads them ("1." to 9 digits, then a space or tab), not Tiptap's own reader that
+    // also takes "a." / "iv." / a full-width space and renumbers — the server reads the same (app/richtext.py)
+    const regTok = T.MarkdownManager.prototype.registerTokenizer;
+    T.MarkdownManager.prototype.registerTokenizer = function (t) { return t && t.name === 'orderedList' ? undefined : regTok.call(this, t); };
     // the reader (marked, shared by every editor): only what the editor writes. A single "~" is text (not strike);
     // no tables, task boxes or [label]: definitions (nothing in the editor makes them — older text showed them as
     // typed); a bare URL ends where the server's does.
@@ -677,9 +685,14 @@ const TT = (() => {
       list(src) {
         const g = this.options.gfm;
         this.options.gfm = false;                           // no "[x] " → checkbox; the list itself is the same
-        try { return Object.getPrototypeOf(this).list.call(this, src); } finally { this.options.gfm = g; }
+        let tok;
+        try { tok = Object.getPrototypeOf(this).list.call(this, src); } finally { this.options.gfm = g; }
+        // Tiptap's numbered list reads an item's first line as formatted text only when it is a paragraph
+        if (tok && tok.ordered) tok.items.forEach(it => (it.tokens || []).forEach(t => { if (t.type === 'text' && t.tokens) t.type = 'paragraph'; }));
+        return tok;
       },
       url(src) {
+        if (/^ftp:\/\//i.test(src)) return { type: 'text', raw: src.slice(0, 6), text: src.slice(0, 6) };   // not linked: text
         if (!/^(?:https?:\/\/|www\.)/i.test(src)) return false;
         const cut = src.search(URL_STOP);
         return cut > 0 ? Object.getPrototypeOf(this).url.call(this, src.slice(0, cut)) || false : false;
@@ -726,11 +739,14 @@ const TT = (() => {
       renderMarkdown: (node, h, ctx) => {
         const href = node.attrs?.href || '', text = h.renderChildren(node), raw = ctx?.meta?.markText;
         if (bare(raw, href)) return text;
-        return `[${text}](${href.replace(/[()\s<>]/g, c => encodeURIComponent(c))})`;
+        // the address as Markdown reads it back: spaces and < > encoded; ( ) too unless they pair up ("q(1).pdf")
+        let d = 0;
+        const paired = [...href].every(c => (c === '(' ? ++d : c === ')' ? --d : d) >= 0) && d === 0;
+        return `[${text}](${href.replace(paired ? /[\s<>]/g : /[()\s<>]/g, c => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c)))})`;
       },
     }).configure({ autolink: true, linkOnPaste: true, openOnClick: false, defaultProtocol: 'https',
       // what the reader links again as typed (not "https://*.office.com", not "Www.")
-      shouldAutoLink: u => /^(?:[Hh][Tt][Tt][Pp][Ss]?:\/\/|www\.)[A-Za-z0-9-]/.test(u) || /^[A-Za-z0-9][A-Za-z0-9._+-]*@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*[A-Za-z0-9])+$/.test(u),
+      shouldAutoLink: u => /^(?:[Hh][Tt][Tt][Pp][Ss]?:\/\/|www\.)[A-Za-z0-9-]/.test(u) || MAIL.test(u),
       HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer nofollow', title: _t('Ctrl+點選開啟連結') } });
     const Keys = T.Extension.create({
       name: 'ttKeys',

@@ -269,6 +269,8 @@ def _fit(v, n: int) -> str:
     v = (v or "").strip()
     if not richtext.fits(v, n):
         v = v[:n]
+        if (len(v) - len(v.rstrip("\\"))) % 2:        # not half an escape ("\\*" cut after the "\\")
+            v = v[:-1]
     return richtext.sanitize(v)
 
 
@@ -3479,15 +3481,16 @@ async def export_tasks(db) -> List[dict]:
 
 async def import_tasks(db, items, markdown: Optional[bool] = False) -> int:
     """markdown=False: a file from before 26.4.0, whose descriptions are plain text; None: from 26.4.0, either
-    (plain unless the editor could have written it)."""
+    (plain unless the editor could have written it; then its bare links as the board reads them, editor_fix)."""
     n = 0
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
             continue
         try:
             d = item.get("description")
-            if markdown is not True and isinstance(d, str) and not (markdown is None and richtext.editor_like(d)):
-                item = {**item, "description": richtext.from_plain(d)}
+            if markdown is not True and isinstance(d, str):
+                item = {**item, "description": richtext.editor_fix(d) if markdown is None and richtext.editor_like(d)
+                        else richtext.from_plain(d)}
             t = TaskIn(**{k: item.get(k) for k in ("title", "description", "status", "priority", "start_at", "due_at", "remind",
                                                    "repeat", "repeat_every", "tags") if item.get(k) is not None})
         except Exception:

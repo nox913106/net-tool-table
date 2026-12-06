@@ -101,8 +101,8 @@ def _blocks(md: str) -> List[Tuple[str, int, int]]:
         m = _FENCE.match(ln)
         if fence:
             if fence[0] == "    ":                       # indented code: until a less indented line
-                if not ln.strip() or _indent(ln) >= 4:
-                    fence = (*fence[:3], end if ln.strip() else fence[3])
+                if not ln.strip(" \t") or _indent(ln) >= 4:
+                    fence = (*fence[:3], end if ln.strip(" \t") else fence[3])
                     continue
                 out.append(("fence", fence[2], fence[3]))
                 fence = None
@@ -117,7 +117,7 @@ def _blocks(md: str) -> List[Tuple[str, int, int]]:
                 out.append(("text", *para))
                 para = None
             fence = (m.group(1)[0], len(m.group(1)), start)
-        elif not ln.strip():
+        elif not ln.strip(" \t"):                       # blank: spaces and tabs only (U+3000, NBSP are text)
             if para:
                 out.append(("text", *para))
                 para = None
@@ -290,17 +290,21 @@ _PARENS = re.compile(r"[()]")
 _TRAIL = frozenset("?!.,:;*_'\"~")
 
 
-def _url_end(mask: str, a: int, b: int) -> int:
-    """Where the board's reader (marked's GFM autolink, "backpedal") ends the bare URL mask[a:b]: before a "("
-    that is never closed, before an "&entity;" at the end, and without trailing punctuation (a ")" only when it
-    closes no "(")."""
-    ps = [(m.start(), m.group()) for m in _PARENS.finditer(mask, a, b)]
-    k = len(ps) - 1
-    while k >= 0 and ps[k][1] != ")":
-        k -= 1
-    if k + 1 < len(ps):                                  # a "(" after the last ")"
-        b = ps[k + 1][0]
-        del ps[k + 1:]
+_URL_AT = re.compile(r"(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)[A-Za-z0-9\-]")   # where _URL can start
+_URL_STOP = re.compile(f"[{_NOT_URL}]")
+
+
+def _url_end(mask: str, a: int, b: int, parens: list, pos: list, last: int) -> int:
+    """Where the board's reader (marked's GFM autolink, "backpedal") ends the bare URL mask[a:b], b the end of its
+    run: before a "(" that is never closed, before an "&entity;" at the end, and without trailing punctuation (a
+    ")" only when it closes no "("). parens / pos: the ( and ) of the run and their positions; last: the index of
+    its last ")" (-1: none)."""
+    i = bisect.bisect_left(pos, a)                       # the parens of mask[a:b] are parens[i:j]
+    j = len(parens)
+    k = last if last >= i else i - 1
+    if k + 1 < j:                                        # a "(" after the last ")"
+        b = parens[k + 1][0]
+        j = k + 1
     while b > a:
         c = mask[b - 1]
         if c == ";":
@@ -312,9 +316,9 @@ def _url_end(mask: str, a: int, b: int) -> int:
                 continue
         if c in _TRAIL:
             b -= 1
-        elif c == ")" and not (len(ps) > 1 and ps[-2][1] == "("):
+        elif c == ")" and not (j - i > 1 and parens[j - 2][1] == "("):
             b -= 1
-            ps.pop()
+            j -= 1
         else:
             break
     return b
@@ -322,15 +326,23 @@ def _url_end(mask: str, a: int, b: int) -> int:
 
 def _urls(text: str, lo: int = 0, hi: Optional[int] = None) -> List[Tuple[int, int]]:
     """The bare URLs the board links in text[lo:hi] → [(start, end)] (after a URL cut short, the search goes on
-    right after it, as the reader does)."""
+    right after it, as the reader does). Linear: a URL runs to the end of its run of URL characters, so the run's
+    end and its parentheses are found once for all the URLs that start in it."""
     hi = len(text) if hi is None else hi
-    out, pos = [], lo
+    out, pos, run_end, parens, where, last = [], lo, -1, [], [], -1
     while True:
-        m = _URL.search(text, pos, hi)
+        m = _URL_AT.search(text, pos, hi)
         if not m:
             return out
-        b = _url_end(text, m.start(), m.end())
-        out.append((m.start(), b))
+        a = m.start()
+        if a >= run_end:                                 # a new run (no stop character since the last start)
+            st = _URL_STOP.search(text, m.end(), hi)
+            run_end = st.start() if st else hi
+            parens = [(x.start(), x.group()) for x in _PARENS.finditer(text, a, run_end)]
+            where = [x[0] for x in parens]
+            last = max((n for n, x in enumerate(parens) if x[1] == ")"), default=-1)
+        b = _url_end(text, a, run_end, parens, where, last)
+        out.append((a, b))
         pos = b
 
 
@@ -341,8 +353,14 @@ def _bare(mask: str, lo: int, hi: int):
         out.append((a, b, "url"))
         m2[a:b] = _L * (b - a)
     joined = "".join(m2)
-    out += [(m.start(), m.end(), "mail") for m in _MAIL.finditer(joined, lo, hi)]
-    return out
+    m = _MAIL.search(joined, lo, hi)
+    while m:
+        out.append((m.start(), m.end(), "mail"))         # the board starts afresh right after an address, so
+        m = _MAIL_HERE.match(joined, m.end(), hi) or _MAIL.search(joined, m.end(), hi)   # another can begin there
+    return out                                           # ("a@b.co" "m-x@y.com", "a@b.com\]x@y.com")
+
+
+_MAIL_HERE = re.compile(_MAIL.pattern[_MAIL.pattern.index(")") + 1:])     # _MAIL without its look-behind
 
 
 def protected_spans(md: Optional[str]) -> List[Tuple[int, int]]:
@@ -507,18 +525,18 @@ def to_plain(md: Optional[str], links: str = "name (url)", keep_lines: bool = Tr
             flush()
             run, fence = None, (m.group(1)[0], len(m.group(1)))
             continue
-        if run is None and ln.strip() and _indent(ln) >= 4 and (code or not listy):
+        if run is None and ln.strip(" \t") and _indent(ln) >= 4 and (code or not listy):
             lines.append(ln)                            # indented code: as it is
             code = True
             continue
-        code = code and not ln.strip()
+        code = code and not ln.strip(" \t")
         body = ln
         while _QUOTE.match(body):
             body = body[_QUOTE.match(body).end():]
-        if not body.strip() or _HR.match(body) or _HEAD.match(body):
+        if not body.strip(" \t") or _HR.match(body) or _HEAD.match(body):
             flush()
             run = None
-            if not body.strip():
+            if not body.strip(" \t"):
                 lines.append("")
             elif _HR.match(body):
                 lines.append(body.strip())
@@ -609,19 +627,23 @@ def from_plain(text: Optional[str]) -> str:
     s = str(text).replace("\r\n", "\n").replace("\r", "\n")
     spans = []                                           # URLs / addresses / mentions the board links
     for a, b in _urls(s):
-        e = _AMP_IN.search(s, a, b)
-        spans.append((a, e.start() if e else b))
+        e = _AMP_IN.search(s, a, b)                      # the "&" is escaped: the board's URL ends before it,
+        if e:                                            # without what it trims there ("core*&amp;" → "core")
+            par = [(x.start(), x.group()) for x in _PARENS.finditer(s, a, e.start())]
+            b = _url_end(s, a, e.start(), par, [x[0] for x in par],
+                         max((n for n, x in enumerate(par) if x[1] == ")"), default=-1))
+        spans.append((a, b))
+    hosts = bytearray(len(s))                            # "medium.com/@alice": no mention there (the board agrees)
+    for m in _HOSTPATH.finditer(s):
+        hosts[m.start():m.end()] = b"\x01" * (m.end() - m.start())
     for m in _MAIL_AT.finditer(s):
         a = b = m.start()
         while a and s[a - 1] in _MAIL_NAME:
             a -= 1
         while a < b and s[a] == "_":
             a += 1
-        if a < b:
+        if a < b and not (s[b - 1] in "+-" and not hosts[b]):     # "ops-@corp.com": the board reads @corp.com
             spans.append((a, m.end()))
-    hosts = bytearray(len(s))                            # "medium.com/@alice": no mention there (the board agrees)
-    for m in _HOSTPATH.finditer(s):
-        hosts[m.start():m.end()] = b"\x01" * (m.end() - m.start())
     spans += [m.span() for m in MENTION_RE.finditer(s) if not hosts[m.start()]]
     keep, end = bytearray(len(s)), 0                     # left to right: one that starts inside another is not one
     for a, b in sorted(spans):                           # ("@bob_https://x": the mention takes "bob_https")
@@ -631,7 +653,7 @@ def from_plain(text: Optional[str]) -> str:
     out, pos, blank, code = [], 0, True, False
     for line in s.split("\n"):
         start, pos = pos, pos + len(line) + 1
-        if not line.strip():
+        if not line.strip(" \t"):                       # blank as the board reads it (U+3000 / NBSP are text)
             blank = True
             out.append(line)
             continue
@@ -669,6 +691,10 @@ _ED_ESC = frozenset("\\`*[]~_<&")                       # what the editor (26.4.
 _ED_PREFIX = re.compile(r"[ \t]*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]?|#{1,6}(?:[ \t]+|$))*")
 _ED_ENTITY = re.compile(r"&(?:[A-Za-z]+|#[0-9]+);")         # 26.4.0 escaped "&" before these ("&nbsp;" it writes)
 _ED_TAG = re.compile(r"<[A-Za-z/!?]")
+# a link 26.4.0's editor made while typing, written as the bare text it linked ("bare" then took any URL, host/path
+# or address whose link was itself): nothing in it is the editor's escaping or formatting
+_ED_LINKISH = re.compile(rf"(?:[A-Za-z][A-Za-z0-9+.\-]*://|[Ww][Ww][Ww]\.)[^{_NOT_URL}]+"
+                         rf"|(?<![A-Za-z0-9@.\-])(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{{2,}}/[^{_NOT_URL}]*")
 _RUNS = re.compile(r"\*+|~+|_+")
 _ESC_PAIR = re.compile(_E + _E)
 
@@ -707,6 +733,8 @@ def editor_like(md: Optional[str]) -> bool:
         joined = "".join(m2)
         for x, y, _ in _bare(joined, 0, len(s)):
             m2[x:y] = _L * (y - x)
+        for m in _ED_LINKISH.finditer(joined):
+            m2[m.start():m.end()] = _L * (m.end() - m.start())
         for m in MENTION_RE.finditer(s):
             m2[m.start():m.end()] = _L * (m.end() - m.start())
         for m in _HTML_MARK.finditer(mask):
@@ -740,7 +768,7 @@ def editor_like(md: Optional[str]) -> bool:
             elif c == "~":
                 if y - x == 1:
                     continue                                 # a lone "~" it left as it was
-                if y - x != 2 or not _flanks(t, x, y):
+                if y - x > 3 or not _flanks(t, x, y):       # 3: a lone "~" next to a strike mark (26.4.0)
                     return False
                 tildes += 1
             else:
@@ -750,6 +778,43 @@ def editor_like(md: Optional[str]) -> bool:
         if stars % 2 or tildes % 2:
             return False
     return True
+
+
+_ED_MAILISH = re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*[A-Za-z0-9._]@[A-Za-z0-9_\-]+"
+                         r"(?:\.[A-Za-z0-9_\-]*[A-Za-z0-9])+")
+
+
+def editor_fix(md: Optional[str]) -> str:
+    """Markdown from 26.4.0's editor (editor_like) as the board shows what was typed: that version wrote a link it
+    made while typing as the bare text it linked, unescaped ("fs01.corp.com/share/_archive/", a URL ending in "_",
+    "_adm_@corp.com"), which the board does not read back as one link; each such run (outside code and [text](url)
+    links) is written as from_plain writes it. Everything else is left as it is."""
+    if not md:
+        return md or ""
+    edits = []
+    for kind, a, b in _blocks(md):
+        if kind == "fence":
+            continue
+        s = md[a:b]
+        mask, spans = _scan(s)
+        m2 = list(mask)
+        for la, lb, _, _, _, _ in _links(s, mask, spans):
+            m2[la:lb] = _L * (lb - la)
+        t = "".join(m2)
+        runs = [m.span() for m in _ED_LINKISH.finditer(t)] + [m.span() for m in _ED_MAILISH.finditer(t)]
+        end = 0
+        for x, y in sorted(runs):
+            if x < end:
+                continue                                  # inside an earlier run
+            end = y
+            new = from_plain(s[x:y])
+            if new != s[x:y]:
+                edits.append((a + x, a + y, new))
+    out, pos = [], 0
+    for x, y, rep in edits:
+        out += [md[pos:x], rep]
+        pos = y
+    return "".join(out) + md[pos:]
 
 
 def _safe(url: str) -> bool:

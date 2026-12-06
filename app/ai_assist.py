@@ -290,11 +290,14 @@ def task_text(t: Dict) -> str:
     """A subtask's description as the board's Markdown: content, then the flow as a numbered list and the
     screenshots as a bullet list (what the AI wrote is plain text: escaped, so it shows as written)."""
     esc = richtext.from_plain
+
+    def item(s) -> str:                     # one list item: its lines without indentation or blank lines (inside an
+        return esc("\n".join(x.strip() for x in str(s).splitlines() if x.strip()))   # item those are not code)
     parts = [esc(t["description"])] if t.get("description") else []
     if t.get("flow"):
-        parts.append("執行流程：\n" + "\n".join(f"{i}. {esc(s)}" for i, s in enumerate(t["flow"], start=1)))
+        parts.append("執行流程：\n" + "\n".join(f"{i}. {item(s)}" for i, s in enumerate(t["flow"], start=1)))
     if t.get("screenshots"):
-        parts.append("需要截圖紀錄：\n" + "\n".join(f"- {esc(s)}" for s in t["screenshots"]))
+        parts.append("需要截圖紀錄：\n" + "\n".join(f"- {item(s)}" for s in t["screenshots"]))
     return "\n\n".join(parts)
 
 

@@ -78,8 +78,9 @@ def _md_plain(s):
 
 def rich_text_once(con) -> int:
     """Rows written before the editor are plain text: turn them, once, into Markdown that shows exactly as it
-    was typed (richtext.from_plain). Text saved since 26.4.0 may already be the editor's Markdown: left alone
-    unless it holds something the editor never writes (richtext.editor_like). Not an edit: no sync clock moves and nothing is sent (every standalone copy runs
+    was typed (richtext.from_plain). Text saved since 26.4.0 may already be the editor's Markdown: kept (only
+    the bare links 26.4.0 wrote unescaped are fixed, richtext.editor_fix) unless it holds something the editor
+    never writes (richtext.editor_like). Not an edit: no sync clock moves and nothing is sent (every standalone copy runs
     this itself when it updates to this version, before it syncs). con: a sqlite3 connection — init_db runs it
     at every start (once per database), backup.restore on the restored file. Returns the rows changed."""
     from . import richtext
@@ -100,8 +101,9 @@ def rich_text_once(con) -> int:
                                f"WHERE x.{field} IS NOT NULL AND x.{field} != ''").fetchall()
             for rid, text, at in rows:
                 if at and at >= RICH_SINCE and richtext.editor_like(text):
-                    continue                                  # saved by the editor (or could have been)
-                new = richtext.from_plain(text)
+                    new = richtext.editor_fix(text)           # saved by the editor (or could have been)
+                else:
+                    new = richtext.from_plain(text)
                 if new != text:
                     con.execute(f"UPDATE {table} SET {field} = ? WHERE id = ?", (new, rid))
                     changed += 1
