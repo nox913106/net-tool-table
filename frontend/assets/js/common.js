@@ -690,17 +690,25 @@ const TT = (() => {
         let tok;
         try { tok = Object.getPrototypeOf(this).list.call(this, e ? e[1] + src.slice(e[0].length) : src); } finally { this.options.gfm = g; }
         if (tok && e) tok.raw = src.slice(0, tok.raw.length + e[0].length - e[1].length);
-        // Tiptap's numbered list reads an item's first line as formatted text only when it is a paragraph
-        // (an item with no first line starts with an empty paragraph, as in a bullet list)
-        if (tok && tok.ordered) tok.items.forEach(it => {
+        // an item whose text starts on the next line ("- " / "2. " and the line ends, the text indented below) is
+        // that text; Tiptap's numbered list reads an item's first line as formatted text only when it is a
+        // paragraph (an item that starts with no text — empty, or a code block, quote or list — starts with an
+        // empty paragraph, as in a bullet list; HTML is read as a paragraph of text)
+        if (tok) tok.items.forEach(it => {
           it.tokens = it.tokens || [];
+          while (it.tokens[0]?.type === 'space') it.tokens.shift();
+          if (!tok.ordered) return;
           it.tokens.forEach(t => { if (t.type === 'text' && t.tokens) t.type = 'paragraph'; });
-          if (it.tokens[0]?.type !== 'paragraph') it.tokens.unshift({ type: 'paragraph', raw: '', text: '', tokens: [] });
+          const first = it.tokens[0]?.type;
+          if (first !== 'paragraph' && first !== 'html') {
+            it.tokens.unshift({ type: 'paragraph', raw: '', text: '', tokens: [] });
+          }
         });
         return tok;
       },
       url(src) {
-        const ftp = /^ftp:\/\/[A-Za-z0-9._@:%+-]*/i.exec(src);   // not linked, nor the "www." / name@host in it: text
+        // not linked, nor the "www." / name@host in it: text (up to an "@" that starts an @mention there)
+        const ftp = /^ftp:\/\/(?:[A-Za-z0-9._:%+-]|(?<=[A-Za-z0-9_.@])@)*/i.exec(src);
         if (ftp) return { type: 'text', raw: ftp[0], text: ftp[0] };
         if (!/^(?:https?:\/\/|www\.)/i.test(src)) {        // an e-mail address, not one whose name ends in - or +
           const t = Object.getPrototypeOf(this).url.call(this, src);   // ("ops-@john.doe": an @mention, as the server reads it)

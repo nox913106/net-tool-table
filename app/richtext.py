@@ -293,7 +293,8 @@ _TRAIL = frozenset("?!.,:;*_'\"~")
 
 _URL_AT = re.compile(r"(?:[Hh][Tt][Tt][Pp][Ss]?://|www\.)[A-Za-z0-9\-]")   # where _URL can start
 _FTP = re.compile(r"[Ff][Tt][Pp]://")
-_FTP_TEXT = re.compile(r"[Ff][Tt][Pp]://[A-Za-z0-9._@:%+\-]*")    # what the board shows as text (common.js url())
+# what the board shows as text (common.js url()): up to an "@" that starts an @mention there
+_FTP_TEXT = re.compile(r"[Ff][Tt][Pp]://(?:[A-Za-z0-9._:%+\-]|(?<=[A-Za-z0-9_.@])@)*")
 _URL_STOP = re.compile(f"[{_NOT_URL}]")
 
 
@@ -701,64 +702,118 @@ _ED_TAG = re.compile(r"<[A-Za-z/!?]")
 # or address whose link was itself): nothing in it is the editor's escaping or formatting
 _ED_LINKISH = re.compile(rf"(?:[A-Za-z][A-Za-z0-9+.\-]*://|[Ww][Ww][Ww]\.)[^{_NOT_URL}]+"
                          rf"|(?<![A-Za-z0-9@.\-])(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{{2,}}/[^{_NOT_URL}]*")
-_RUNS = re.compile(r"\*+|~+|_+")
+_UNDERS = re.compile(r"_+")
 _ED_CLOSE = re.compile(r"[*~]+(?=[?!.,:;'\")\]]*$)")
-_ED_DELIM = re.compile(r"\*+|~~+")
+_ED_RUN = re.compile(r"\*+|~+")
 _ESC_PAIR = re.compile(_E + _E)
 
 
-def _ed_links(t: str) -> List[Tuple[int, int]]:
-    """The links 26.4.0's editor wrote bare (_ED_LINKISH runs of t) → [(start, end)]. The * / ~~ a run ends with is
-    the mark the editor closed right after the link ("**https://a.com/docs**", "~~www.a.com~~,") when that mark is
-    open before it (outside the links); otherwise it is part of what was linked ("www.a.com/x**")."""
+def _ed_marks(c: str, n: int) -> Optional[int]:
+    """The marks a run of n c's turns on or off where 26.4.0's editor wrote it (1 italic, 2 bold, 4 strike; 0 for a
+    lone "~" it left as typed), None for a run it never writes."""
+    if c == "*":
+        return n if n <= 3 else None
+    return 0 if n == 1 else 4 if n <= 3 else None
+
+
+def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi: int) -> Optional[int]:
+    """The open marks after a run w[a:b] of the line w[lo:hi] that turns marks on or off: a mark it opens has a
+    non-space after it, one it closes a non-space before it (the editor moves spaces out of marks); None if not."""
+    if marks is None:
+        return None
+    if marks & ~st and (b >= hi or w[b].isspace()):
+        return None
+    if marks & st and (a <= lo or w[a - 1].isspace()):
+        return None
+    return st ^ marks
+
+
+def _ed_mask_prefixes(s: str, mask: str, m2: list) -> None:
+    """Masks in m2 the list / quote / heading marks at each line start of s, and a "1\\." "\\-" written there."""
+    pos = 0
+    for line in s.split("\n"):
+        p0 = pos + (len(line) if _HR.match(line) else _ED_PREFIX.match(line).end())
+        m2[pos:p0] = _L * (p0 - pos)
+        d = p0
+        while d < pos + len(line) and s[d].isdigit():
+            d += 1
+        for e in (p0, d):
+            if e + 1 < len(s) and mask[e] == _E and (s[e + 1] in "#>+-=|" if e == p0 else s[e + 1] in ".)"):
+                m2[e:e + 2] = _L * 2
+        pos += len(line) + 1
+
+
+def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], bool]:
+    """The links 26.4.0's editor wrote bare (_ED_LINKISH runs of t) → ([(start, end)], ok). Outside them every
+    unescaped * and ~~ it wrote opens or closes bold / italic / strike, and each line closes what it opened (it
+    closes marks at a line break). The * and ~ a link ends with ("https://a.com/api/*") may be such marks
+    ("**https://a.com/docs**", "~~www.a.com~~,") or linked text: whichever leaves every line's marks paired, a
+    mark closing at the first link it can (as Markdown pairs a closer with the nearest opener). w: t with what is
+    no mark masked (same length). ok: False when some line pairs no way (its links then keep what they end with)."""
     runs = []
     for m in _ED_LINKISH.finditer(t):
         x, y = m.span()
         c = _ED_CLOSE.search(t, x + 1, y)
         runs.append((x, c.start() if c else y, c.end() if c else y, y))
+    w2 = list(t if w is None else w)
+    for x, _, ce, _ in runs:
+        w2[x:ce] = _L * (ce - x)                       # the link and what it ends with: decided below
+    w = "".join(w2)
     end = [y for _, _, _, y in runs]
     tails = [(cx, ce, i) for i, (_, cx, ce, _) in enumerate(runs) if cx < ce]
-    if tails:
-        m2 = list(t)
-        for x, cx, _, _ in runs:
-            m2[x:cx] = _L * (cx - x)                    # the linked text: its * and ~ are no marks
-        t2 = "".join(m2)
-        opened, r, done = {"*": 0, "~": 0}, 0, set()
-        for d in _ED_DELIM.finditer(t2):
-            a, b, ch = d.start(), d.end(), d.group()[0]
-            n = b - a if ch == "*" else 1
-            while r < len(tails) and tails[r][1] <= a:
-                r += 1
-            if r < len(tails) and tails[r][0] <= a and tails[r][2] not in done:
-                close = min(opened[ch], b - a) if ch == "*" else (2 if opened[ch] else 0)
-                if close:                                # closes a mark: the link ends before it (a longer run:
-                    end[tails[r][2]] = b - close         # what the mark does not need was linked, "x~~" + "~~")
-                    done.add(tails[r][2])
-                    opened[ch] -= close if ch == "*" else 1
-                continue                                 # else still linked text
-            before = t2[a - 1] if a else " "
-            after = t2[b] if b < len(t2) else " "
-            if not before.isspace() and opened[ch]:
-                opened[ch] = max(0, opened[ch] - n)
-            elif not after.isspace():
-                opened[ch] += n
-    return [(x, e) for (x, _, _, _), e in zip(runs, end)]
-
-
-def _flanks(t: str, a: int, b: int) -> bool:
-    """A delimiter run t[a:b] that can open or close (not between two spaces / line ends)."""
-    before = t[a - 1] if a else " "
-    after = t[b] if b < len(t) else " "
-    return not (before.isspace() and after.isspace())
+    ok, r, lo = True, 0, 0
+    for line in t.split("\n"):
+        hi = lo + len(line)
+        events = [(m.start(), m.end(), -1) for m in _ED_RUN.finditer(w, lo, hi)]
+        while r < len(tails) and tails[r][0] < hi + 1:
+            if tails[r][0] >= lo:
+                events.append(tails[r])
+            r += 1
+        events.sort()
+        best, back = {0: None}, []                     # open marks → (previous, how many the link left out), in
+        #                                                the order of preference of the way there
+        for a, b, i in events:
+            new = {}
+            for st in best:
+                if i < 0:
+                    s2 = _ed_step(st, _ed_marks(t[a], b - a), w, a, b, lo, hi)
+                    if s2 is not None and s2 not in new:
+                        new[s2] = (st, 0)
+                    continue
+                for k in range(min(b - a, 8), -1, -1):  # its last k characters are marks (the earliest close first)
+                    s2, p = st, b - k
+                    while s2 is not None and p < b:
+                        q = p
+                        while q < b and t[q] == t[p]:
+                            q += 1
+                        marks = None if t[p] == "~" and q - p != 2 else _ed_marks(t[p], q - p)
+                        s2 = _ed_step(s2, marks, w, p, q, lo, hi)
+                        p = q
+                    if s2 is not None and s2 not in new:
+                        new[s2] = (st, k)
+            back.append(new)
+            best = new
+            if not best:
+                break
+        if 0 in best:
+            st = 0
+            for (a, b, i), step in zip(reversed(events), reversed(back)):
+                st, k = step[st]
+                if k:
+                    end[i] = b - k                     # the link ends before the marks
+        else:
+            ok = False
+        lo = hi + 1
+    return [(x, e) for (x, _, _, _), e in zip(runs, end)], ok
 
 
 def editor_like(md: Optional[str]) -> bool:
     """False when md holds something the board's editor (26.4.0 on) never writes, so it can only be plain text
     (for rows of uncertain origin, saved after 26.4.0 came out): outside code, links, URLs and @mentions, a
     backslash that is not one of the editor's escapes, an unclosed `, a [ or ] that is not a link, a "_" that is
-    not inside a word, a "*" or "~~" that is not an opening / closing mark (or an odd number of them), "<" before a
-    letter, or "&" before an entity ("&nbsp;" aside). Text without any of these may be either; it is taken as
-    the editor's (lists, headings, quotes, code and emphasis it writes are kept)."""
+    not inside a word, a "*" or "~~" that opens or closes no bold / italic / strike on its line (_ed_links), "<"
+    before a letter, or "&" before an entity ("&nbsp;" aside). Text without any of these may be either; it is
+    taken as the editor's (lists, headings, quotes, code and emphasis it writes are kept)."""
     if not md:
         return True
     for kind, a, b in _blocks(md):
@@ -779,23 +834,16 @@ def editor_like(md: Optional[str]) -> bool:
         joined = "".join(m2)
         for x, y, _ in _bare(joined, 0, len(s)):
             m2[x:y] = _L * (y - x)
-        for x, y in _ed_links(joined):
-            m2[x:y] = _L * (y - x)
         for m in MENTION_RE.finditer(s):
             m2[m.start():m.end()] = _L * (m.end() - m.start())
         for m in _HTML_MARK.finditer(mask):
             m2[m.start():m.end()] = _L * (m.end() - m.start())
-        pos = 0
-        for line in s.split("\n"):                          # list / quote / heading marks; "1\." "\-" at a line start
-            p0 = pos + (len(line) if _HR.match(line) else _ED_PREFIX.match(line).end())
-            m2[pos:p0] = _L * (p0 - pos)
-            d = p0
-            while d < pos + len(line) and s[d].isdigit():
-                d += 1
-            for e in (p0, d):
-                if e + 1 < len(s) and mask[e] == _E and (s[e + 1] in "#>+-=|" if e == p0 else s[e + 1] in ".)"):
-                    m2[e:e + 2] = _L * 2
-            pos += len(line) + 1
+        _ed_mask_prefixes(s, mask, m2)                       # list / quote / heading marks; "1\." "\-" at a line start
+        links, ok = _ed_links(joined, "".join(m2))
+        if not ok:
+            return False                                     # a * or ~~ that opens or closes nothing it wrote
+        for x, y in links:
+            m2[x:y] = _L * (y - x)
         t = "".join(m2)
         for m in _ESC_PAIR.finditer(t):                     # escape pairs still in t (line-start ones are masked)
             if s[m.start() + 1] not in _ED_ESC:
@@ -804,25 +852,11 @@ def editor_like(md: Optional[str]) -> bool:
             return False
         if any(m.group() != "&nbsp;" for m in _ED_ENTITY.finditer(t)):
             return False
-        stars = tildes = 0
-        for m in _RUNS.finditer(t):
-            x, y, c = m.start(), m.end(), m.group()[0]
-            if c == "_":
-                if not (x and y < len(t) and t[x - 1].isascii() and t[x - 1].isalnum()
-                        and t[y].isascii() and t[y].isalnum() and y - x == 1):
-                    return False                             # the editor escapes every "_" outside a word
-            elif c == "~":
-                if y - x == 1:
-                    continue                                 # a lone "~" it left as it was
-                if y - x > 3 or not _flanks(t, x, y):       # 3: a lone "~" next to a strike mark (26.4.0)
-                    return False
-                tildes += 1
-            else:
-                if not _flanks(t, x, y):
-                    return False
-                stars += y - x
-        if stars % 2 or tildes % 2:
-            return False
+        for m in _UNDERS.finditer(t):
+            x, y = m.span()
+            if not (x and y < len(t) and t[x - 1].isascii() and t[x - 1].isalnum()
+                    and t[y].isascii() and t[y].isalnum() and y - x == 1):
+                return False                                 # the editor escapes every "_" outside a word
     return True
 
 
@@ -847,7 +881,8 @@ def editor_fix(md: Optional[str]) -> str:
         for la, lb, _, _, _, _ in _links(s, mask, spans):
             m2[la:lb] = _L * (lb - la)
         t = "".join(m2)
-        runs = _ed_links(t) + [m.span() for m in _ED_MAILISH.finditer(t)]
+        _ed_mask_prefixes(s, mask, m2)
+        runs = _ed_links(t, "".join(m2))[0] + [m.span() for m in _ED_MAILISH.finditer(t)]
         end = 0
         for x, y in sorted(runs):
             if x < end:
@@ -866,6 +901,9 @@ def editor_fix(md: Optional[str]) -> str:
 
 _CUT_AT = re.compile(r"[\s\[\]*_~`&<!\\@]")
 _CUT_BLANK = re.compile(r"\n[ \t]*\n")
+# the end of an @mention, address, URL, number or word: a cut inside one would show (and mention) another
+_CUT_WORD = re.compile(r"(?<![A-Za-z0-9_.\-@/:%+#?=])[A-Za-z0-9_.\-@/:%+#?=]{1,64}$")
+_CUT_WORD_CH = re.compile(r"[A-Za-z0-9_.\-@/:%+#?=]")
 
 
 def cut(md: str, n: int) -> str:
@@ -877,6 +915,10 @@ def cut(md: str, n: int) -> str:
     v = md[:n]
     for _ in range(40):
         v = v.rstrip()
+        w = _CUT_WORD_CH.match(md, len(v)) and _CUT_WORD.search(v, max(0, len(v) - 65))
+        if w and w.start():
+            v = v[:w.start()]                             # not inside "@alice" / "bob@corp.com" / a URL / "12"
+            continue
         if whole.startswith(to_plain(v).rstrip()) and not (len(v) - len(v.rstrip("\\"))) % 2:
             return v
         m = None
