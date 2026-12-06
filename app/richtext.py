@@ -764,7 +764,7 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     "https://a.com/api/*, https://b.com/api/*" are a list of addresses), and not next to a path or word: plain
     text has "https://a.com/static/*（備註）; /uploads/*", "url/*；*.log 除外" as more wildcards. When more than one way pairs: the one
     leaving the fewest addresses that end "/*", "/**" or ".*" (a link the mark wraps aside) without a * of their
-    own ("*see https://a.com/x/** and https://b.com/y/* done"; stars opening a mark leave none), then the one closing marks at the earliest link,
+    own ("*see https://a.com/x/** and https://b.com/y/* done"), then the one closing marks at the earliest link,
     as Markdown pairs them ("*see https://wiki/ops* and https://a.com/api/*"). w: t with what is no mark masked
     (same length). ok: False when some line pairs no way (its links then keep what they end with)."""
     runs = []
@@ -817,7 +817,7 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
                         s2 = None if s3 is None else s3 & ~((s2 & marks) << 3) | (marks & ~s2 & 7) << 3
                         p = q
                     if s2 is not None:
-                        b2 = bare + (glob[i] and k == -glob[i] and not s2 & 7 & ~st)
+                        b2 = bare + (glob[i] and k == -glob[i])
                         if s2 not in new or b2 < new[s2][2]:
                             new.pop(s2, None)
                             new[s2] = (st, k, b2)
