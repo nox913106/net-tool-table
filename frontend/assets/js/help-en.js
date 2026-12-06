@@ -188,6 +188,13 @@ window.TT_HELP_EN = [
         <li>Documents: PDF, Word, Excel, PowerPoint, md, json, yaml, toml, txt, py, rs, mermaid, up to 25 MB each. PDF and text open in the browser, Office files download.</li>
         <li>Each row has download and × (remove, after asking). Only people who can see the card can open its files; the server checks each file's content.</li>
       </ul>` },
+      { h: 'Activity', b: `<ul>
+        <li>The Activity tab lists every change to the card, newest first and grouped by day; each row is a time and a sentence, such as “Wang changed Due from 12/10 to 12/20”.</li>
+        <li>It records every card field (for the description only “edited the description”, not the text), subtasks added, deleted, moved and each of their fields (named by their outline number and title), comments and replies (not their text), time entries, attachments, assignees and collaborators marking their part done. A deleted subtask’s entries stay readable.</li>
+        <li>When the card or a parent subtask changes on its own because of its subtasks, the row reads “The system (following the subtasks) …”; the automatic move to Overdue reads “The system …”.</li>
+        <li>50 rows show at a time; “Load earlier” shows more. The last row is when the card was created, and by whom. Cards created before v26.5.0 have no record of earlier changes and show “The log starts at v26.5.0”.</li>
+        <li>While the tab is open, new changes by you or others appear by themselves. Everyone who can see the card can see its activity; entries cannot be changed or deleted and go when the card is deleted. A standalone copy shows the same activity as the server once synced.</li>
+      </ul>` },
       { h: 'Assignees', b: `<ul>
         <li>Click the Assignees row under Properties, type a name or account and pick from the list; several people can share a card. × next to an avatar removes them. Each add or removal saves at once.</li>
         <li>Only people allowed to assign can open it: the card\'s <b>creator</b> (a card you created can be assigned or handed over to anyone; they are notified), board admins, department admins and managers; otherwise it says “Unassigned (only the creator, admins or managers can assign)”.</li>

@@ -2759,6 +2759,7 @@ const TTBoard = window.TTBoard = (() => {
       }
       body.scrollTop = 0;
       if (wrap.scrollTop > tabStrip.offsetTop) wrap.scrollTop = tabStrip.offsetTop;   // phones: the window scrolls as a whole
+      if (k === 'log' && task) loadLog();       // each time it opens: what changed since
     }
     function paintTabs() {
       const nC = threads?.count();
@@ -3282,8 +3283,147 @@ const TTBoard = window.TTBoard = (() => {
       paintFiles();
     }, () => cardImages.some(x => x.uploading));
 
-    // ================================================================ 活動紀錄 (built later in this release)
-    const logPane = el('div', { class: 'kb-ed-log' }, el('p', { class: 'kb-ed-muted', text: _t('活動紀錄（誰在什麼時候改了哪個欄位）會在這個版本稍後加入。') }));
+    // ================================================================ 活動紀錄: who changed what and when, newest first, by day
+    const logPane = el('div', { class: 'kb-ed-log' });
+    let log = { items: [], more: false, created: null, since: null, loaded: false, busy: false, err: null, seq: 0 };
+    const LOG_NAMES = { ...NAMES, assignee: _t('負責人'), estimate_minutes: _t('預估時間'), baseline: _t('基準線'), blocked: _t('卡住') };
+    const logDate = v => { const d = new Date(String(v || '').replace(' ', 'T').replace(/Z?$/, 'Z')); return isNaN(d) ? null : d; };
+    /** a field's value as people read it (statuses, dates, choices); null / empty → （空白） */
+    function logVal(f, v) {
+      if (f === 'repeat' && !v) return _t('不重複');
+      if (f === 'remind' && (v == null || v === '')) return _t('不提醒');
+      if (v == null || v === '') return _t('（空白）');
+      if (f === 'status') { const s = STATUS[v]; return s ? (TT_LANG === 'en' ? s.label : s.zh) : v; }
+      if (f === 'priority') return (PRIORITIES.find(p => p[0] === v) || [, v])[1];
+      if (f === 'start_at' || f === 'due_at' || f === 'started_at') return fmt(v) || v;
+      if (f === 'remind') return (REMINDS.find(r => r[0] === String(v)) || [, v])[1];
+      if (f === 'repeat') { const [rule, every] = String(v).split('|'); return repeatText(rule, Number(every) || 1); }
+      if (f === 'kind') return v === 'project' ? _t('專案') : _t('一般（維運）');
+      if (f === 'outline_style') return STYLE_NAMES[v] || v;
+      if (f === 'estimate_minutes') return fmtMin(Number(v));
+      if (f === 'win') return (settings.board_windows || []).find(w => w.id === v)?.title || _t('（已刪除的時段）');
+      if (f === 'baseline') { const [a, b] = String(v).split('|'); return `${fmt(a) || '—'} → ${fmt(b) || '—'}`; }
+      return String(v).replace(/\s+/g, ' ').slice(0, 80);
+    }
+    const listOf = v => { try { const x = JSON.parse(v || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
+    /** one entry as a sentence: 王小明 把「到期」從 12/10 改成 12/20 */
+    function logText(x) {
+      const who = x.auto === 1 ? _t('系統 依子任務') : x.auto ? _t('系統') : x.actor ? TT.nameOf(x.actor) : meInfo.people ? _t('（已移除的帳號）') : _t('你');
+      const code = x.sub?.id ? threads?.code?.(x.sub.id) : '';
+      const sub = x.sub ? `${code ? code + ' ' : ''}${x.sub.title || ''}`.trim() : '';
+      const f = x.field, name = LOG_NAMES[f] || f, o = x.old, n = x.new;
+      const change = () => {                   // 把「到期」從 A 改成 B / 設為 B / 清除了（原本是 A）
+        if (o == null || o === '') return sub ? _t('{0} 把子任務「{1}」的「{2}」設為 {3}', who, sub, name, logVal(f, n)) : _t('{0} 把「{1}」設為 {2}', who, name, logVal(f, n));
+        if (n == null || n === '') return sub ? _t('{0} 清除了子任務「{1}」的「{2}」（原本是 {3}）', who, sub, name, logVal(f, o)) : _t('{0} 清除了「{1}」（原本是 {2}）', who, name, logVal(f, o));
+        return sub ? _t('{0} 把子任務「{1}」的「{2}」從 {3} 改成 {4}', who, sub, name, logVal(f, o), logVal(f, n)) : _t('{0} 把「{1}」從 {2} 改成 {3}', who, name, logVal(f, o), logVal(f, n));
+      };
+      if (x.kind === 't' || x.kind === 's') {
+        if (x.kind === 's') {
+          if (f === '+') return o ? _t('{0} 在「{1}」下新增子任務「{2}」', who, o, sub) : _t('{0} 新增子任務「{1}」', who, sub);
+          if (f === '-') return _t('{0} 刪除子任務「{1}」', who, sub);
+          if (f === 'is_task') return Number(n) ? _t('{0} 把留言轉成子任務「{1}」', who, sub) : _t('{0} 把子任務「{1}」改回一般留言', who, sub);
+          if (f === 'task_parent_id') return _t('{0} 把子任務「{1}」從 {2} 移到 {3}', who, sub, o || _t('最上層'), n || _t('最上層'));
+          if (f === 'title') return _t('{0} 把子任務標題從「{1}」改成「{2}」', who, o || '', n || '');
+          if (f === 'body') return _t('{0} 修改了子任務「{1}」的說明', who, sub);
+          if (f === 'milestone') return Number(n) ? _t('{0} 把子任務「{1}」設為里程碑', who, sub) : _t('{0} 取消子任務「{1}」的里程碑', who, sub);
+        } else {
+          if (f === 'title') return _t('{0} 把標題從「{1}」改成「{2}」', who, o || '', n || '');
+          if (f === 'description') return _t('{0} 修改了說明', who);
+          if (f === 'milestone') return Number(n) ? _t('{0} 設為里程碑', who) : _t('{0} 取消里程碑', who);
+          if (f === 'blocked') return n == null ? _t('{0} 解除卡住', who) : o == null ? _t('{0} 標記卡住：{1}', who, n) : _t('{0} 修改卡住原因：{1}', who, n);
+          if (f === 'baseline') return n == null ? _t('{0} 清除基準線', who) : _t('{0} 設定基準線（{1}）', who, logVal(f, n));
+          if (f === 'tags') {
+            const a = listOf(o), b = listOf(n), add = b.filter(x => !a.includes(x)).map(x => '#' + x).join(' '), del = a.filter(x => !b.includes(x)).map(x => '#' + x).join(' ');
+            return add && del ? _t('{0} 加上標籤 {1}，移除 {2}', who, add, del) : add ? _t('{0} 加上標籤 {1}', who, add) : _t('{0} 移除標籤 {1}', who, del);
+          }
+          if (f === 'project_id') return change();
+        }
+        if (f === 'deps') return sub ? _t('{0} 修改了子任務「{1}」的前置任務（{2} → {3} 個）', who, sub, listOf(o).length, listOf(n).length)
+          : _t('{0} 修改了前置任務（{1} → {2} 個）', who, listOf(o).length, listOf(n).length);
+        if (f in LOG_NAMES) return change();
+        return _t('{0} 修改了「{1}」', who, name);
+      }
+      if (x.kind === 'c') {
+        if (f === '-') return sub ? _t('{0} 刪除子任務「{1}」的一則留言', who, sub) : _t('{0} 刪除一則留言', who);
+        if (f === 'reply') return _t('{0} 回覆留言', who);
+        return sub ? _t('{0} 在子任務「{1}」留言', who, sub) : _t('{0} 留言', who);
+      }
+      if (x.kind === 'm') {
+        if (f === 'done') return n ? _t('{0} 把 {1} 的部分標為完成', who, n) : _t('{0} 把 {1} 的部分改回未完成', who, o);
+        return n ? _t('{0} 加入負責人 {1}', who, n) : _t('{0} 移除負責人 {1}', who, o);
+      }
+      if (x.kind === 'time') {
+        const s2 = sub || _t('（已刪除的子任務）');
+        if (f === '-') return _t('{0} 刪除子任務「{1}」的一筆工時（{2}）', who, s2, fmtMin(Number(o)));
+        if (f === 'minutes') return _t('{0} 把子任務「{1}」的一筆工時從 {2} 改成 {3}', who, s2, fmtMin(Number(o)), fmtMin(Number(n)));
+        return o === 'timer' ? _t('{0} 停止計時，在子任務「{1}」記錄工時 {2}', who, s2, fmtMin(Number(n))) : _t('{0} 在子任務「{1}」記錄工時 {2}', who, s2, fmtMin(Number(n)));
+      }
+      if (x.kind === 'file') {
+        if (f === '-') return sub ? _t('{0} 移除子任務「{1}」的附件「{2}」', who, sub, o || '') : _t('{0} 移除附件「{1}」', who, o || '');
+        return sub ? _t('{0} 在子任務「{1}」加入附件「{2}」', who, sub, n || '') : _t('{0} 加入附件「{1}」', who, n || '');
+      }
+      return _t('{0} 修改了「{1}」', who, name || x.kind);
+    }
+    /** the newest page, or the next older one (more); a refresh keeps the older pages already shown */
+    async function loadLog(older = false) {
+      if (!task || (older && log.busy)) return;
+      const id = task.id, my = ++log.seq, last = older ? log.items[log.items.length - 1] : null;
+      log.busy = true;
+      paintLog();
+      try {
+        const r = await api(`/api/tasks/${id}/activity?limit=50${last ? `&before=${last.id}` : ''}`);
+        if (my !== log.seq || task?.id !== id) return;
+        const seen = new Set(log.items.map(x => x.id));
+        if (older) { log.items.push(...r.items.filter(x => !seen.has(x.id))); log.more = r.more; }
+        else if (log.loaded && r.items.some(x => seen.has(x.id))) {
+          log.items = [...r.items.filter(x => !seen.has(x.id)), ...log.items]
+            .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id));
+        } else { log.items = r.items; log.more = r.more; }
+        log.created = r.created; log.since = r.since; log.loaded = true; log.err = null;
+      } catch (e) {
+        if (my === log.seq) log.err = e.message;
+      } finally {
+        if (my === log.seq) { log.busy = false; paintLog(); }
+      }
+    }
+    function paintLog() {
+      if (!task) { logPane.replaceChildren(el('p', { class: 'kb-ed-muted', text: _t('建立卡片後才有活動紀錄') })); return; }
+      if (!log.loaded) {
+        const retry = log.err ? el('button', { class: 'btn btn-sm', type: 'button', text: _t('重試') }) : null;
+        retry?.addEventListener('click', () => loadLog());
+        logPane.replaceChildren(el('p', { class: 'kb-ed-muted', text: log.err ? _t('活動紀錄載入失敗：{0}', log.err) : _t('載入中…') }), ...(retry ? [retry] : []));
+        return;
+      }
+      const rows = log.items.map(x => ({ at: x.at, text: logText(x), auto: !!x.auto }));
+      if (!log.more && log.created?.at) {         // the start of the card (and, for an older card, where the log begins)
+        const made = String(log.created.at).replace('T', ' ');
+        if (log.since && made < String(log.since).replace('T', ' ')) rows.push({ note: _t('紀錄從 v26.5.0 開始') });
+        rows.push({ at: made, text: log.created.actor ? _t('{0} 建立卡片', TT.nameOf(log.created.actor)) : _t('卡片建立'), made: true });
+      }
+      const list = el('div', { class: 'kb-log', role: 'list' });
+      const today = now(), yest = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+      let day = null;
+      for (const r of rows) {
+        if (r.note) { list.append(el('p', { class: 'kb-log-note', role: 'listitem', text: r.note })); continue; }
+        const d = logDate(r.at);
+        const k = d ? isoDay(d) : '';
+        if (k !== day) {
+          day = k;
+          list.append(el('h3', { class: 'kb-log-day', text: !d ? '' : k === isoDay(today) ? _t('今天') : k === isoDay(yest) ? _t('昨天') : fmt(k, true) }));
+        }
+        list.append(el('div', { class: 'kb-log-row' + (r.auto ? ' is-auto' : '') + (r.made ? ' is-made' : ''), role: 'listitem' },
+          el('span', { class: 'kb-log-at', text: d ? hm(d) : '', title: d ? `${isoDay(d)} ${hm(d)}` : '' }),
+          el('span', { class: 'kb-log-text', text: r.text })));
+      }
+      const kids = [list];
+      if (log.more) {
+        const more = el('button', { class: 'btn btn-sm kb-log-more', type: 'button', disabled: log.busy, text: log.busy ? _t('載入中…') : _t('載入更早的') });
+        more.addEventListener('click', () => loadLog(true));
+        kids.push(more);
+      }
+      if (log.err) kids.push(el('p', { class: 'kb-ed-muted', text: _t('活動紀錄載入失敗：{0}', log.err) }));
+      logPane.replaceChildren(...kids);
+    }
 
     // ================================================================ frame
     const body = el('div', { class: 'kb-ed-body' });
@@ -4026,6 +4166,8 @@ const TTBoard = window.TTBoard = (() => {
         },
         focusComposer: () => input.focus(),
         repaint: () => paintSubs(),
+        /** a subtask's outline number (A1, A1-1 …), as the tree shows it */
+        code: id => subCode(id),
         stop: () => { clearTimeout(soonT); clearTimeout(boardT); },
       };
     }
@@ -4116,6 +4258,7 @@ const TTBoard = window.TTBoard = (() => {
         if (!fresh || !wrap.isConnected) return;
         if (fresh !== task) applyFresh(fresh);
         threads?.sync(fresh);
+        if (tab === 'log') loadLog();             // 活動紀錄 open: the new entries show up
       }, 120);
     };
     document.addEventListener('tt:tasks', onTasks);
@@ -4161,12 +4304,15 @@ const TTBoard = window.TTBoard = (() => {
       cardImages = [...(t.images || []), ...(t.files || [])].map(x => ({ ...x }));
       card.setAttribute('aria-label', _t('編輯卡片'));
       startThreads();
+      log = { ...log, items: [], more: false, loaded: false, err: null, seq: log.seq + 1 };
+      paintLog();
       repaint(true);
       paintTabs();
     }
 
     // ================================================================ open
     startThreads();
+    paintLog();
     repaint(true);
     setTab('content');
     paintTabs();
