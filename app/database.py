@@ -3,7 +3,11 @@ SQLite Database Module for IPMS
 Handles database connection and table creation
 """
 import aiosqlite
+import functools
 import os
+import re
+import sqlite3
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from .config import DATA_DIR
@@ -45,7 +49,6 @@ def _capture_sql() -> list:
                          SELECT {actor}, 's', NEW.id, NEW.task_id, '{f}', OLD.{f}, NEW.{f}
                          WHERE OLD.{f} IS NOT NEW.{f} AND (NEW.is_task = 1 OR OLD.is_task = 1);""" for f in SUB_FIELDS)
     return [
-        "CREATE TEMP TABLE IF NOT EXISTS tt_actor (user_id INTEGER)",
         f"CREATE TEMP TRIGGER IF NOT EXISTS ttc_t_u AFTER UPDATE ON main.tasks BEGIN {upd_t} END",
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_t_i AFTER INSERT ON main.tasks BEGIN
             INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 't', NEW.id, NEW.id, '+', NULL, NEW.title); END""",
@@ -63,6 +66,198 @@ def _capture_sql() -> list:
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_m_d AFTER DELETE ON main.task_members WHEN OLD.role = 'assignee' BEGIN
             INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 'm', OLD.user_id, OLD.task_id, 'assignee', OLD.user_id, NULL); END""",
     ]
+
+
+# ---- 活動紀錄 (task_activity): who changed what on a card, kept for good and synced like the board (insert only)
+# Written by TEMP triggers that every connection gets (get_db), so every route, background job and import is
+# covered without touching them. Skipped while a sync is applying the other side's rows (sync_ctx): each change
+# is logged once, on the side where it was made, and travels from there as its own row.
+#   kind   t card field · s subtask (field, '+' added, '-' deleted, is_task) · c comment ('+', 'reply', '-')
+#          m people on the card (assignee / done) · time (minutes: '+', '-', 'minutes') · file ('+', '-') · conv
+#   auto   0 by a person · 1 a roll-up following the subtasks (系統 依子任務) · 2 the system (overdue sweep, no actor)
+#   old / new  as stored (statuses, dates raw), except: people → username, project / parent → its title,
+#          description / body → NULL (only "changed"), repeat → "rule|every", baseline → "start|due", blocked → reason
+#   row_uid / label  the subtask concerned (its uid, and its title then: still readable once it is deleted)
+ACTIVITY_SINCE = "_activity_since"            # settings: when this database started logging (older cards say so)
+FRESH = contextvars.ContextVar("tt_fresh_cards", default=None)   # cards made earlier in this request (Excel import)
+AUTO_ROLLUP, AUTO_SYSTEM, AUTO_OFF = 1, 2, 3                       # temp.tt_auto kinds (activity())
+
+
+def _activity_sql() -> str:
+    """The temp tables and TEMP triggers that write task_activity on this connection (one script)."""
+    uid = "lower(hex(randomblob(16)))"
+    at = ("strftime('%Y-%m-%d %H:%M:%f', 'now', COALESCE((SELECT v FROM main.sync_state WHERE k = 'offset'), '+0 seconds'))")
+    act = ("CASE WHEN EXISTS (SELECT 1 FROM temp.tt_auto WHERE kind = 2) THEN NULL "
+           "ELSE (SELECT user_id FROM temp.tt_actor LIMIT 1) END")
+    auto = "COALESCE((SELECT MAX(kind) FROM temp.tt_auto WHERE kind < 3), 0)"
+    live = "NOT EXISTS (SELECT 1 FROM main.sync_ctx) AND NOT EXISTS (SELECT 1 FROM temp.tt_auto WHERE kind = 3)"
+    ins = "INSERT INTO main.task_activity (uid, at, actor_id, task_id, kind, row_uid, label, field, old, new, auto)"
+
+    def fresh(card):                      # not a card made on this connection (its creation is the one entry)
+        return f"NOT EXISTS (SELECT 1 FROM temp.tt_new WHERE id = {card})"
+
+    def alive(card):                      # not a row removed with its card (the card's log goes with it)
+        return f"EXISTS (SELECT 1 FROM main.tasks WHERE id = {card})"
+
+    def who(col):
+        return f"(SELECT username FROM main.users WHERE id = {col})"
+
+    def ttl(table, col):                  # a project's / parent's title (a deleted one: its number)
+        return (f"CASE WHEN {col} IS NULL THEN NULL ELSE COALESCE((SELECT title FROM main.{table} WHERE id = {col}), "
+                f"'#' || {col}) END")
+
+    def changes(fields):                  # (field, old, new, changed) rows → a derived table
+        return " UNION ALL ".join(f"SELECT '{f}' AS f, {o} AS o, {n} AS n, ({ch}) AS ch" for f, o, n, ch in fields)
+
+    def plain(*names, both="1"):
+        return [(f, f"OLD.{f}", f"NEW.{f}", f"{both} AND OLD.{f} IS NOT NEW.{f}") for f in names]
+
+    rep = "CASE WHEN {r}.repeat IS NULL THEN NULL ELSE {r}.repeat || '|' || COALESCE({r}.repeat_every, 1) END"
+    base = ("CASE WHEN {r}.base_start IS NULL AND {r}.base_due IS NULL THEN NULL "
+            "ELSE COALESCE({r}.base_start, '') || '|' || COALESCE({r}.base_due, '') END")
+    blk = "CASE WHEN {r}.blocked_at IS NULL THEN NULL ELSE COALESCE({r}.blocked_reason, '') END"
+    card_fields = [
+        *plain("title", "status", "priority", "start_at", "due_at", "milestone", "kind", "deps", "win", "outline_style",
+               "remind", "tags", "started_at"),
+        ("description", "NULL", "NULL", "OLD.description IS NOT NEW.description"),
+        ("project_id", ttl("tasks", "OLD.project_id"), ttl("tasks", "NEW.project_id"), "OLD.project_id IS NOT NEW.project_id"),
+        ("repeat", rep.format(r="OLD"), rep.format(r="NEW"),
+         "OLD.repeat IS NOT NEW.repeat OR (NEW.repeat IS NOT NULL AND COALESCE(OLD.repeat_every, 1) IS NOT COALESCE(NEW.repeat_every, 1))"),
+        ("baseline", base.format(r="OLD"), base.format(r="NEW"), "OLD.base_start IS NOT NEW.base_start OR OLD.base_due IS NOT NEW.base_due"),
+        ("blocked", blk.format(r="OLD"), blk.format(r="NEW"),
+         "(OLD.blocked_at IS NULL) != (NEW.blocked_at IS NULL) OR (NEW.blocked_at IS NOT NULL AND OLD.blocked_reason IS NOT NEW.blocked_reason)"),
+    ]
+    both = "OLD.is_task = 1 AND NEW.is_task = 1"
+    sub_fields = [
+        ("is_task", "OLD.is_task", "NEW.is_task", "OLD.is_task IS NOT NEW.is_task"),
+        *plain("title", "status", "start_at", "due_at", "milestone", "deps", "win", "priority", "estimate_minutes", "remind",
+               "started_at", both=both),
+        ("assignee", who("OLD.assignee_id"), who("NEW.assignee_id"), f"{both} AND OLD.assignee_id IS NOT NEW.assignee_id"),
+        ("body", "NULL", "NULL", f"{both} AND OLD.body IS NOT NEW.body"),
+        ("task_parent_id", ttl("task_comments", "OLD.task_parent_id"), ttl("task_comments", "NEW.task_parent_id"),
+         f"{both} AND OLD.task_parent_id IS NOT NEW.task_parent_id"),
+    ]
+    sub_of = "(SELECT {c} FROM main.task_comments WHERE id = {i} AND is_task = 1)"     # the subtask a row belongs to
+    # the columns they read: an UPDATE that sets none of them (updated_at, rank, a uid…) leaves the trigger out entirely
+    card_cols = ("title", "status", "priority", "start_at", "due_at", "milestone", "kind", "deps", "win", "outline_style",
+                 "remind", "tags", "started_at", "description", "project_id", "repeat", "repeat_every", "base_start",
+                 "base_due", "blocked_at", "blocked_reason")
+    sub_cols = ("is_task", "title", "status", "start_at", "due_at", "milestone", "deps", "win", "priority",
+                "estimate_minutes", "remind", "started_at", "assignee_id", "body", "task_parent_id")
+    return f"""
+CREATE TEMP TABLE IF NOT EXISTS tt_actor (user_id INTEGER);
+CREATE TEMP TABLE IF NOT EXISTS tt_auto (kind INTEGER NOT NULL);
+CREATE TEMP TABLE IF NOT EXISTS tt_new (id INTEGER PRIMARY KEY);
+CREATE TEMP TRIGGER IF NOT EXISTS tta_t_i AFTER INSERT ON main.tasks WHEN NOT EXISTS (SELECT 1 FROM main.sync_ctx) BEGIN
+  INSERT OR IGNORE INTO temp.tt_new (id) VALUES (NEW.id);
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_t_u AFTER UPDATE OF {', '.join(card_cols)} ON main.tasks WHEN {live} AND {fresh('NEW.id')} BEGIN
+  {ins} SELECT {uid}, {at}, {act}, NEW.id, 't', NULL, NULL, x.f, x.o, x.n, {auto}
+  FROM ({changes(card_fields)}) x WHERE x.ch;
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_s_u AFTER UPDATE OF {', '.join(sub_cols)} ON main.task_comments
+WHEN {live} AND (OLD.is_task = 1 OR NEW.is_task = 1) AND {fresh('NEW.task_id')} BEGIN
+  {ins} SELECT {uid}, {at}, {act}, NEW.task_id, 's', NEW.uid, CASE WHEN NEW.is_task = 1 THEN NEW.title ELSE OLD.title END,
+               x.f, x.o, x.n, {auto}
+  FROM ({changes(sub_fields)}) x WHERE x.ch;
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_c_i AFTER INSERT ON main.task_comments WHEN {live} AND {fresh('NEW.task_id')} BEGIN
+  UPDATE main.task_comments SET uid = {uid} WHERE id = NEW.id AND uid IS NULL AND NEW.is_task = 1;
+  {ins} SELECT {uid}, {at}, {act}, NEW.task_id,
+    CASE WHEN NEW.is_task = 1 THEN 's' ELSE 'c' END,
+    CASE WHEN NEW.is_task = 1 THEN (SELECT uid FROM main.task_comments WHERE id = NEW.id) ELSE {sub_of.format(c='uid', i='NEW.parent_id')} END,
+    CASE WHEN NEW.is_task = 1 THEN NEW.title ELSE {sub_of.format(c='title', i='NEW.parent_id')} END,
+    CASE WHEN NEW.is_task = 1 OR NEW.parent_id IS NULL OR {sub_of.format(c='1', i='NEW.parent_id')} IS NOT NULL THEN '+' ELSE 'reply' END,
+    CASE WHEN NEW.is_task = 1 THEN {sub_of.format(c='title', i='NEW.task_parent_id')} END,
+    CASE WHEN NEW.is_task = 1 THEN NEW.title END, {auto};
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_c_d AFTER DELETE ON main.task_comments
+WHEN {live} AND {alive('OLD.task_id')} AND {fresh('OLD.task_id')}
+  AND (OLD.parent_id IS NULL OR EXISTS (SELECT 1 FROM main.task_comments WHERE id = OLD.parent_id))
+  AND (OLD.task_parent_id IS NULL OR EXISTS (SELECT 1 FROM main.task_comments WHERE id = OLD.task_parent_id)) BEGIN
+  {ins} SELECT {uid}, {at}, {act}, OLD.task_id,
+    CASE WHEN OLD.is_task = 1 THEN 's' ELSE 'c' END,
+    CASE WHEN OLD.is_task = 1 THEN OLD.uid ELSE {sub_of.format(c='uid', i='OLD.parent_id')} END,
+    CASE WHEN OLD.is_task = 1 THEN OLD.title ELSE {sub_of.format(c='title', i='OLD.parent_id')} END,
+    '-', CASE WHEN OLD.is_task = 1 THEN OLD.title END, NULL, {auto};
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_m_i AFTER INSERT ON main.task_members WHEN {live} AND NEW.role = 'assignee' AND {fresh('NEW.task_id')} BEGIN
+  {ins} VALUES ({uid}, {at}, {act}, NEW.task_id, 'm', NULL, NULL, 'assignee', NULL, {who('NEW.user_id')}, {auto});
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_m_d AFTER DELETE ON main.task_members
+WHEN {live} AND OLD.role = 'assignee' AND {alive('OLD.task_id')} AND {fresh('OLD.task_id')}
+  AND EXISTS (SELECT 1 FROM main.users WHERE id = OLD.user_id) BEGIN
+  {ins} VALUES ({uid}, {at}, {act}, OLD.task_id, 'm', NULL, NULL, 'assignee', {who('OLD.user_id')}, NULL, {auto});
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_m_u AFTER UPDATE OF done_at ON main.task_members
+WHEN {live} AND (OLD.done_at IS NULL) != (NEW.done_at IS NULL) AND {fresh('NEW.task_id')} BEGIN
+  {ins} VALUES ({uid}, {at}, {act}, NEW.task_id, 'm', NULL, NULL, 'done',
+                CASE WHEN NEW.done_at IS NULL THEN {who('NEW.user_id')} END, CASE WHEN NEW.done_at IS NOT NULL THEN {who('NEW.user_id')} END, {auto});
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_w_i AFTER INSERT ON main.task_time WHEN {live} AND NEW.minutes IS NOT NULL AND {fresh('NEW.task_id')} BEGIN
+  {ins} SELECT {uid}, {at}, {act}, NEW.task_id, 'time', c.uid, c.title, '+', NULL, NEW.minutes, {auto}
+  FROM main.task_comments c WHERE c.id = NEW.comment_id;
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_w_u AFTER UPDATE OF minutes ON main.task_time
+WHEN {live} AND NEW.minutes IS NOT NULL AND OLD.minutes IS NOT NEW.minutes AND {fresh('NEW.task_id')} BEGIN
+  {ins} SELECT {uid}, {at}, {act}, NEW.task_id, 'time', c.uid, c.title,
+    CASE WHEN OLD.minutes IS NULL THEN '+' ELSE 'minutes' END,
+    CASE WHEN OLD.minutes IS NULL THEN 'timer' ELSE OLD.minutes END, NEW.minutes, {auto}
+  FROM main.task_comments c WHERE c.id = NEW.comment_id;
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_w_d AFTER DELETE ON main.task_time
+WHEN {live} AND OLD.minutes IS NOT NULL AND {alive('OLD.task_id')} AND {fresh('OLD.task_id')} BEGIN
+  {ins} SELECT {uid}, {at}, {act}, OLD.task_id, 'time', c.uid, c.title, '-', OLD.minutes, NULL, {auto}
+  FROM main.task_comments c WHERE c.id = OLD.comment_id;
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_f_i AFTER INSERT ON main.task_images
+WHEN {live} AND NEW.pending = 0 AND {fresh('NEW.task_id')}
+  AND (NEW.comment_id IS NULL OR {sub_of.format(c='1', i='NEW.comment_id')} IS NOT NULL) BEGIN
+  {ins} VALUES ({uid}, {at}, {act}, NEW.task_id, 'file', {sub_of.format(c='uid', i='NEW.comment_id')},
+                {sub_of.format(c='title', i='NEW.comment_id')}, '+', NULL, NEW.name, {auto});
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS tta_f_d AFTER DELETE ON main.task_images
+WHEN {live} AND OLD.pending = 0 AND {alive('OLD.task_id')} AND {fresh('OLD.task_id')}
+  AND (OLD.comment_id IS NULL OR {sub_of.format(c='1', i='OLD.comment_id')} IS NOT NULL) BEGIN
+  {ins} VALUES ({uid}, {at}, {act}, OLD.task_id, 'file', {sub_of.format(c='uid', i='OLD.comment_id')},
+                {sub_of.format(c='title', i='OLD.comment_id')}, '-', OLD.name, NULL, {auto});
+END;
+"""
+
+
+_ACTIVITY_SCRIPT = None
+
+
+def _activity_script() -> str:
+    global _ACTIVITY_SCRIPT
+    if _ACTIVITY_SCRIPT is None:
+        _ACTIVITY_SCRIPT = _activity_sql()
+    return _ACTIVITY_SCRIPT
+
+
+@asynccontextmanager
+async def activity(db, kind: int):
+    """What this connection writes meanwhile is logged as kind: AUTO_ROLLUP (a roll-up: 系統 依子任務), AUTO_SYSTEM
+    (the system, no actor: the overdue sweep) or AUTO_OFF (not logged: a note that repeats an entry already made)."""
+    try:
+        await db.execute("INSERT INTO temp.tt_auto (kind) VALUES (?)", (kind,))
+        added = True
+    except Exception:                          # a connection without the activity log (not from get_db)
+        added = False
+    try:
+        yield
+    finally:
+        if added:
+            await db.execute("DELETE FROM temp.tt_auto WHERE rowid = (SELECT MAX(rowid) FROM temp.tt_auto)")
+
+
+def rolls_up(fn):
+    """A roll-up (the card / a subtask following its subtasks): what it changes is logged as 系統 依子任務."""
+    @functools.wraps(fn)
+    async def inner(db, *args, **kwargs):
+        async with activity(db, AUTO_ROLLUP):
+            return await fn(db, *args, **kwargs)
+    return inner
 
 
 # ---- rich text (app/richtext.py): descriptions and comment bodies are Markdown since 26.4.0
@@ -114,18 +309,52 @@ def rich_text_once(con) -> int:
     return changed
 
 
+_WRITES = re.compile(r"(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|REPLACE|WITH|BEGIN|SAVEPOINT)\b", re.I | re.S)
+_SQL_CALLS = {"execute", "executemany", "executescript", "_execute_insert", "_execute_fetchall"}
+
+
+class _Db(aiosqlite.Connection):
+    """A connection from get_db. The 活動紀錄 triggers go in just before its first write: a connection that only
+    reads (most of them) never pays for them. Installed before any write, so never inside a transaction."""
+    _tt_todo = None                            # (actor, fresh cards) until the triggers are in
+
+    async def _execute(self, fn, *args, **kwargs):
+        if (self._tt_todo is not None and getattr(fn, "__name__", "") in _SQL_CALLS and args
+                and (fn.__name__ == "executescript" or (isinstance(args[0], str) and _WRITES.match(args[0])))):
+            todo, self._tt_todo = self._tt_todo, None
+            try:
+                await super()._execute(self._tt_install, *todo)
+            except Exception:                  # never let the log get in the way of the work itself
+                pass
+        return await super()._execute(fn, *args, **kwargs)
+
+    def _tt_install(self, actor, fresh):       # (on the connection's thread: one hop)
+        con = self._conn
+        if con.execute("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' "
+                       "AND name IN ('task_activity', 'sync_ctx', 'sync_state')").fetchone()[0] != 3:
+            return                             # a database not migrated yet (e.g. a restore in progress): no log
+        con.executescript(_activity_script()
+                          + "INSERT INTO temp.tt_actor (user_id) SELECT "
+                          + f"{int(actor) if actor is not None else 'NULL'} WHERE NOT EXISTS (SELECT 1 FROM temp.tt_actor);"
+                          + "".join(f"INSERT OR IGNORE INTO temp.tt_new (id) VALUES ({int(i)});" for i in (fresh or ())))
+
+
 async def get_db():
     """Get database connection"""
     ensure_db_dir()
-    db = await aiosqlite.connect(DB_PATH)
+    db = await _Db(lambda: sqlite3.connect(DB_PATH), 64)
     db.row_factory = aiosqlite.Row
     await db.execute("PRAGMA foreign_keys = ON")
     await db.create_function("md_plain", 1, _md_plain, deterministic=True)
+    db._tt_todo = (ACTOR.get(), FRESH.get())   # 活動紀錄: who, and the cards this request made (see _Db)
     if CAPTURE["on"]:
         try:
+            await db.execute("CREATE TEMP TABLE IF NOT EXISTS tt_actor (user_id INTEGER)")
             for sql in _capture_sql():
                 await db.execute(sql)
-            await db.execute("INSERT INTO temp.tt_actor (user_id) VALUES (?)", (ACTOR.get(),))
+            cur = await db.execute("SELECT 1 FROM temp.tt_actor")
+            if not await cur.fetchone():
+                await db.execute("INSERT INTO temp.tt_actor (user_id) VALUES (?)", (ACTOR.get(),))
         except Exception:                      # never let notifications get in the way of the work itself
             pass
     return db
@@ -492,6 +721,25 @@ async def init_db():
         from . import aipm, aipm_my
         await aipm.ensure(db)
         await aipm_my.ensure(db)
+
+        # 活動紀錄: who changed what on a card (written by get_db's TEMP triggers, synced insert-only by app/sync.py)
+        await db.execute("""CREATE TABLE IF NOT EXISTS task_activity (
+                                id INTEGER PRIMARY KEY,
+                                uid TEXT,
+                                at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f', 'now')),   -- UTC
+                                actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,           -- NULL: the system
+                                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                                kind TEXT NOT NULL,                  -- t | s | c | m | time | file | conv
+                                row_uid TEXT,                        -- the subtask concerned (task_comments.uid)
+                                label TEXT,                          -- its title at the time (kept once it is deleted)
+                                field TEXT,
+                                old TEXT,
+                                new TEXT,
+                                auto INTEGER NOT NULL DEFAULT 0)""")   # 1 a roll-up, 2 the system
+        await db.execute("DROP INDEX IF EXISTS idx_activity_task")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_activity_card ON task_activity(task_id, at, uid)")   # newest first, the same order on every copy
+        await db.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, strftime('%Y-%m-%d %H:%M:%S', 'now'))",
+                         (ACTIVITY_SINCE,))
 
         # Sync between standalone copies and the server (app/sync.py): uids, clocks, capture triggers
         from . import sync

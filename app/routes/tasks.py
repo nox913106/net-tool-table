@@ -36,7 +36,7 @@ from .. import config as C
 from .. import ldapauth, richtext
 from ..auth import current_user, is_admin
 from ..roles import board_access
-from ..database import get_db
+from ..database import ACTIVITY_SINCE, AUTO_OFF, AUTO_SYSTEM, FRESH, activity, get_db, rolls_up
 
 # ---------------------------------------------------------------- 歷史區 (history)
 # A card closed (complete / canceled) longer ago than the setting board_history_hours (default 72 hours)
@@ -984,8 +984,11 @@ async def set_assignees(db, task_id: int, usernames: List[str], actor: dict, tit
     people = await _resolve_people(db, usernames)
     before = await _members(db, task_id, "assignee")
     after = {p["id"] for p in people}
-    await db.execute("DELETE FROM task_members WHERE task_id = ? AND role = 'assignee'", (task_id,))
-    for uid in after:
+    gone = sorted(before - after)                  # only who changes: the others keep their 完成 mark, and 活動紀錄 lists real changes
+    if gone:
+        await db.execute(f"DELETE FROM task_members WHERE task_id = ? AND role = 'assignee' AND user_id IN ({','.join('?' * len(gone))})",
+                         (task_id, *gone))
+    for uid in sorted(after - before):
         await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'assignee')", (task_id, uid))
     await notify(db, after - before, task_id, actor, "assigned", f"{_who(actor)} 把「{title}」指派給你")
 
@@ -1493,6 +1496,15 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
 
 
 async def _import_apply(plan: List[dict], request: Request):
+    made = set()
+    token = FRESH.set(made)                       # 活動紀錄: a card this import creates starts with its rows (one entry)
+    try:
+        await _import_rows(plan, request, made)
+    finally:
+        FRESH.reset(token)
+
+
+async def _import_rows(plan: List[dict], request: Request, made: set):
     card_id = None
     for o in plan:
         op = o["_op"]
@@ -1502,6 +1514,7 @@ async def _import_apply(plan: List[dict], request: Request):
             if o["kind"] == "card":
                 if op and op[0] == "card_create":
                     card_id = (await create_task(TaskIn(**op[1]), request))["id"]
+                    made.add(card_id)
                     o["id"] = f"T{card_id}"
                 else:
                     if op:
@@ -2256,28 +2269,34 @@ async def sweep(body: SweepIn, request: Request):
     current_user(request)
     db = await get_db()
     try:
-        cur = await db.execute(f"SELECT {COLUMNS} FROM tasks WHERE due_at IS NOT NULL AND status NOT IN ('complete', 'canceled')")
-        rows = [row_dict(r) for r in await cur.fetchall()]
-        cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM tasks WHERE status = 'overdue'")
-        order = (await cur.fetchone())["n"]
-        moved, restored = [], []
-        for t in rows:
-            past = is_past(t["due_at"], body.now)
-            if t["status"] == "overdue":
-                if not past:
-                    back = t["overdue_from"] if t["overdue_from"] in STATUSES and t["overdue_from"] not in ("overdue",) + CLOSED else "new"
-                    await db.execute("""UPDATE tasks SET status = ?, overdue_from = NULL, updated_at = CURRENT_TIMESTAMP
-                                        WHERE id = ?""", (back, t["id"]))
-                    restored.append(t["id"])
-            elif past and not t["repeat"] and t["overdue_ack"] != t["due_at"]:
-                await db.execute("""UPDATE tasks SET status = 'overdue', overdue_from = ?, sort_order = ?,
-                                    updated_at = CURRENT_TIMESTAMP WHERE id = ?""", (t["status"], order, t["id"]))
-                order += 1
-                moved.append(t["id"])
+        async with activity(db, AUTO_SYSTEM):         # 活動紀錄: 系統 (whoever's browser asked)
+            out = await _sweep(db, body)
         await db.commit()
-        return {"moved": moved, "restored": restored}
+        return out
     finally:
         await db.close()
+
+
+async def _sweep(db, body: SweepIn) -> dict:
+    cur = await db.execute(f"SELECT {COLUMNS} FROM tasks WHERE due_at IS NOT NULL AND status NOT IN ('complete', 'canceled')")
+    rows = [row_dict(r) for r in await cur.fetchall()]
+    cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM tasks WHERE status = 'overdue'")
+    order = (await cur.fetchone())["n"]
+    moved, restored = [], []
+    for t in rows:
+        past = is_past(t["due_at"], body.now)
+        if t["status"] == "overdue":
+            if not past:
+                back = t["overdue_from"] if t["overdue_from"] in STATUSES and t["overdue_from"] not in ("overdue",) + CLOSED else "new"
+                await db.execute("""UPDATE tasks SET status = ?, overdue_from = NULL, updated_at = CURRENT_TIMESTAMP
+                                    WHERE id = ?""", (back, t["id"]))
+                restored.append(t["id"])
+        elif past and not t["repeat"] and t["overdue_ack"] != t["due_at"]:
+            await db.execute("""UPDATE tasks SET status = 'overdue', overdue_from = ?, sort_order = ?,
+                                updated_at = CURRENT_TIMESTAMP WHERE id = ?""", (t["status"], order, t["id"]))
+            order += 1
+            moved.append(t["id"])
+    return {"moved": moved, "restored": restored}
 
 
 @router.post("/{task_id}/complete")
@@ -2724,6 +2743,61 @@ async def delete_comment(task_id: int, comment_id: int, request: Request):
         await db.close()
 
 
+# ------------------------------------------------------------------ 活動紀錄
+# Written by the database's own triggers (app/database.py: every route, job, import and roll-up), synced
+# insert-only with linked copies (app/sync.py), so both editions show the same history.
+ACTIVITY_PEOPLE = {("m", "assignee"), ("m", "done"), ("s", "assignee")}      # old / new hold usernames
+
+
+@router.get("/{task_id}/activity")
+async def card_activity(task_id: int, request: Request, before: Optional[int] = None, limit: int = 50):
+    """The card's 活動紀錄, newest first: {items: [{id, at, actor, auto, kind, field, sub, old, new}], more,
+    created: {at, actor}, since}. before: the id of the last item shown (the next page starts after it).
+    Statuses and dates stay raw (the page words them); people come as their names."""
+    user = current_user(request)
+    limit = min(max(limit, 1), 200)
+    db = await get_db()
+    try:
+        t = await _get_visible(db, task_id, user)
+        where, args = "a.task_id = ?", [task_id]
+        if before:
+            where += " AND (a.at, a.uid) < (SELECT b.at, b.uid FROM task_activity b WHERE b.id = ? AND b.task_id = ?)"
+            args += [before, task_id]
+        cur = await db.execute(f"""SELECT a.id, a.at, a.actor_id, u.username, u.display_name, a.auto, a.kind, a.field, a.old, a.new,
+                                          a.row_uid, a.label, c.id AS sub_id, c.title AS sub_title
+                                   FROM task_activity a LEFT JOIN users u ON u.id = a.actor_id
+                                   LEFT JOIN task_comments c ON c.uid = a.row_uid AND c.task_id = a.task_id AND c.is_task = 1
+                                   WHERE {where} ORDER BY a.at DESC, a.uid DESC LIMIT ?""", (*args, limit + 1))
+        rows = await cur.fetchall()
+        more = len(rows) > limit
+        rows = rows[:limit]
+        names = sorted({v for r in rows if (r["kind"], r["field"]) in ACTIVITY_PEOPLE for v in (r["old"], r["new"]) if v})
+        shown = {}
+        for i in range(0, len(names), 400):
+            part = names[i:i + 400]
+            cur = await db.execute(f"SELECT username, display_name FROM users WHERE username IN ({','.join('?' * len(part))})", part)
+            shown.update({r[0]: r[1] or r[0] for r in await cur.fetchall()})
+
+        def value(r, k):
+            v = r[k]
+            return shown.get(v, v) if v and (r["kind"], r["field"]) in ACTIVITY_PEOPLE else v
+        items = [{"id": r["id"], "at": r["at"], "auto": r["auto"], "kind": r["kind"], "field": r["field"],
+                  "actor": _person(r["actor_id"], r["username"], r["display_name"]) if r["actor_id"] else None,
+                  "sub": {"id": r["sub_id"], "title": r["sub_title"] or r["label"]} if r["row_uid"] else None,
+                  "old": value(r, "old"), "new": value(r, "new")} for r in rows]
+        owner = None
+        if t.get("owner_id"):
+            cur = await db.execute("SELECT id, username, display_name FROM users WHERE id = ?", (t["owner_id"],))
+            o = await cur.fetchone()
+            owner = _person(o["id"], o["username"], o["display_name"]) if o else None
+        cur = await db.execute("SELECT value FROM settings WHERE key = ?", (ACTIVITY_SINCE,))
+        since = await cur.fetchone()
+        return {"items": items, "more": more, "created": {"at": t["created_at"], "actor": owner},
+                "since": since[0] if since else None}
+    finally:
+        await db.close()
+
+
 # ------------------------------------------------------------------ subtasks
 @router.put("/{task_id}/comments/{comment_id}/task")
 async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request: Request):
@@ -2902,7 +2976,8 @@ async def set_blocked(task_id: int, body: BlockedIn, request: Request):
                                 updated_at = CURRENT_TIMESTAMP WHERE id = ?""", (task_id,))
             text = "✅ 解除卡住" + (f"：{body.reason}" if body.reason else "")
             note = "✅ 解除卡住" + (f"：{richtext.from_plain(body.reason)}" if body.reason else "")
-        await db.execute("INSERT INTO task_comments (task_id, user_id, body) VALUES (?, ?, ?)", (task_id, user.get("id"), note))
+        async with activity(db, AUTO_OFF):            # 活動紀錄 has the 卡住 entry itself
+            await db.execute("INSERT INTO task_comments (task_id, user_id, body) VALUES (?, ?, ?)", (task_id, user.get("id"), note))
         people = {t.get("owner_id")} | await _members(db, task_id, "assignee") | await _members(db, task_id, "mention")
         if people - {None}:
             marks = ",".join("?" * len(people - {None}))
@@ -2988,6 +3063,7 @@ def derive_status(states: List[str], open_collab: int) -> str:
     return "ongoing"                                  # some done, some not started
 
 
+@rolls_up
 async def rollup_status(db, task_id: int) -> Optional[str]:
     """Set a summary card's status from its subtasks (no-op for cards without subtasks or canceled ones)."""
     cur = await db.execute("SELECT id, status, repeat, owner_id FROM tasks WHERE id = ?", (task_id,))
@@ -3031,6 +3107,7 @@ async def subtask_depth(db, comment_id) -> int:
     return depth
 
 
+@rolls_up
 async def rollup_dates(db, task_id: int, comment_id=None):
     """A subtask with subtasks spans them (earliest start → latest due), up the chain;
     a project card spans all its subtasks. Items without dates do not count."""
@@ -3115,6 +3192,7 @@ async def shift_items(body: ShiftIn, request: Request):
         await db.close()
 
 
+@rolls_up
 async def rollup_subtask(db, comment_id: int):
     """A subtask with subtasks of its own follows them like a card follows its subtasks (and so on up)."""
     for _ in range(CHAIN_GUARD):

@@ -262,6 +262,8 @@ async def gate(request: Request, call_next):
     if not C.AUTH:
         from . import syncclient                     # standalone copy linked to a server: work as that account
         request.state.user = syncclient.LOCAL_USER or ANON
+        from .database import ACTOR
+        ACTOR.set(request.state.user.get("id"))         # who changed what (活動紀錄)
         return await call_next(request)
 
     bearer = request.headers.get("authorization") or ""
@@ -271,7 +273,7 @@ async def gate(request: Request, call_next):
         user = await session_user(request.cookies.get(COOKIE))
     request.state.user = user
     from .database import ACTOR
-    ACTOR.set(user.get("id") if user else None)       # who changed what (Teams change digests)
+    ACTOR.set(user.get("id") if user else None)       # who changed what (活動紀錄, Teams change digests)
     public = path in PUBLIC_EXACT or path.startswith(PUBLIC_PREFIX)
     if user is None and not public:
         if path.startswith("/api/") or path.startswith("/openapi"):

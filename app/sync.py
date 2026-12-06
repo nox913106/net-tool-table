@@ -66,6 +66,13 @@ TABLES: Dict[str, dict] = {
         "refs": {"task_id": "tasks", "comment_id": "task_comments"}, "people": ("user_id",), "card": "task_id",
         "required": ("task_id",),
     },
+    # 活動紀錄: insert only (a row never changes; it leaves with its card). One clock per row, on "at": enough to
+    # send it once and to know it arrived (app/routes/sync.py accepts only the pushing account's own rows)
+    "task_activity": {
+        "fields": ("task_id", "at", "actor_id", "kind", "row_uid", "label", "field", "old", "new", "auto"),
+        "refs": {"task_id": "tasks"}, "people": ("actor_id",), "card": "task_id", "required": ("task_id",),
+        "insert_only": "at",
+    },
     # portal links: the public area flows server → copies; each account's personal area both ways
     # (local programs — file: links — and their launch settings stay on their own computer)
     "nodes": {
@@ -75,7 +82,7 @@ TABLES: Dict[str, dict] = {
     },
 }
 ORDER = tuple(TABLES)
-BOARD = ("tasks", "task_comments", "task_members", "task_watch", "task_time", "task_images")
+BOARD = ("tasks", "task_comments", "task_members", "task_watch", "task_time", "task_images", "task_activity")
 WATCH_UID = ("(SELECT t.uid FROM tasks t WHERE t.id = {r}.task_id) || '|' || "
              "(SELECT u.username FROM users u WHERE u.id = {r}.user_id) || '|watch'")
 MEMBER_UID = ("(SELECT t.uid FROM tasks t WHERE t.id = {r}.task_id) || '|' || "
@@ -160,8 +167,13 @@ async def install(db):
             await db.execute(sql)
 
 
+def clock_fields(spec: dict) -> tuple:
+    """The fields that carry a sync clock: all of them, or the one of an insert-only table."""
+    return (spec["insert_only"],) if spec.get("insert_only") else spec["fields"]
+
+
 def _trigger_sql(table: str, spec: dict) -> List[str]:
-    fields = spec["fields"]
+    fields = clock_fields(spec)
     upsert = ("ON CONFLICT(tbl, uid, field) DO UPDATE SET ts = excluded.ts, dev = excluded.dev, "
               "seq = excluded.seq, dirty = 1")
     if table == "task_members":
@@ -174,6 +186,19 @@ def _trigger_sql(table: str, spec: dict) -> List[str]:
     changed_fields = " UNION ALL ".join(f"SELECT '{f}' AS f WHERE NEW.{f} IS NOT OLD.{f}" for f in fields)
     row_uid = f"(SELECT uid FROM {table} WHERE rowid = NEW.rowid)"
     out = [f"DROP TRIGGER IF EXISTS sy_{table}_{ev}" for ev in ("i", "u", "d")]
+    if spec.get("insert_only"):
+        # sent once; never changed here, and removed only with its card (whose deletion travels): no tomb
+        out.append(f"""CREATE TRIGGER sy_{table}_i AFTER INSERT ON {table} WHEN {SKIP} BEGIN
+            {set_uid}
+            {BUMP};
+            INSERT INTO sync_clock (tbl, uid, field, ts, dev, seq, dirty)
+                SELECT '{table}', {row_uid}, '{fields[0]}', {NOW}, {DEV}, {SEQ}, 1 WHERE {row_uid} IS NOT NULL
+                {upsert};
+        END""")
+        out.append(f"""CREATE TRIGGER sy_{table}_d AFTER DELETE ON {table} WHEN OLD.uid IS NOT NULL BEGIN
+            DELETE FROM sync_clock WHERE tbl = '{table}' AND uid = OLD.uid;
+        END""")
+        return out
     out.append(f"""CREATE TRIGGER sy_{table}_i AFTER INSERT ON {table} WHEN {SKIP} BEGIN
         {set_uid}
         {BUMP};
@@ -544,6 +569,23 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
             rep.nodes = True
         return
 
+    if spec.get("insert_only"):                           # a row never changes: the same one again is nothing new
+        changes = {}
+        for f in spec["fields"]:
+            if f in vals:
+                v, missing = await to_local(f, vals[f])
+                if not missing and v != local[f]:
+                    changes[f] = v
+        if changes and guard and not force:
+            why = await guard(table, uid, dict(local), changes, "update")
+            if why:
+                rep.rejected.append((table, uid, why))
+                return
+        if changes:                                       # the server's version (it cut or fixed what was sent)
+            await db.execute(f"UPDATE {table} SET {', '.join(f + ' = ?' for f in changes)} WHERE rowid = ?",
+                             (*changes.values(), local["_rid"]))
+            rep.applied += 1
+        return
     mine = (await clocks(db, table, [uid])).get(uid, {})
     changes, take, conflicts, saw = {}, [], [], []
     for f in spec["fields"]:
@@ -626,6 +668,11 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
     ts = (tomb.get("ts") or "", tomb.get("dev") or "")
     cur = await db.execute(f"SELECT rowid AS _rid, * FROM {table} WHERE uid = ?", (uid,))
     local = await cur.fetchone()
+    if local is not None and TABLES[table].get("insert_only") and guard and not force:
+        why = await guard(table, uid, dict(local), {}, "delete")      # leaves only with its card
+        if why:
+            rep.rejected.append((table, uid, why))
+            return
     if local is not None:
         mine = (await clocks(db, table, [uid])).get(uid, {})
         newest = max(((x[0], x[1]) for x in mine.values()), default=("", ""))
@@ -712,9 +759,9 @@ async def seed_dirty(db):
     for table, spec in TABLES.items():
         stamp = ("COALESCE(updated_at, created_at)" if table in ("tasks", "nodes")
                  else "COALESCE(edited_at, created_at)" if table == "task_comments"
-                 else "updated_at" if table == "task_watch" else "created_at")
+                 else "updated_at" if table == "task_watch" else "substr(at, 1, 19)" if table == "task_activity" else "created_at")
         ts = f"replace(COALESCE({stamp}, '2000-01-01 00:00:00'), ' ', 'T') || '.000'"
-        for f in spec["fields"]:
+        for f in clock_fields(spec):
             await db.execute(f"""INSERT OR IGNORE INTO sync_clock (tbl, uid, field, ts, dev, seq, dirty)
                                  SELECT '{table}', uid, '{f}', substr({ts}, 1, 23), {DEV}, 0, 1 FROM {table}
                                  WHERE uid IS NOT NULL""")

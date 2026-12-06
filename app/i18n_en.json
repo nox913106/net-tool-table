@@ -653,5 +653,9 @@
  "賈維斯每日對齊：未來 {0} 天有 {1} 項工作": "Jarvis daily check-in: {1} items in the next {0} days",
  "這個欄位剛被別人修改": "Someone else just changed this field",
  "里程碑需要到期日": "A milestone needs a due date",
- "里程碑需要到期日，這一列不設為里程碑": "A milestone needs a due date; this row is imported without the milestone"
+ "里程碑需要到期日，這一列不設為里程碑": "A milestone needs a due date; this row is imported without the milestone",
+ "活動紀錄只能新增，不能修改或刪除": "The activity log can only be added to, not changed or deleted",
+ "活動紀錄只能記錄自己做的修改": "The activity log can only record your own changes",
+ "活動紀錄": "Activity log",
+ "附件": "Attachment"
 }

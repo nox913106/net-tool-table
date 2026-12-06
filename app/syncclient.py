@@ -312,6 +312,7 @@ async def _finish_link(server: str, verify: bool, res: dict, sent: float, old: d
         await db.execute("UPDATE tasks SET owner_id = ? WHERE owner_id IS NULL", (uid,))
         for table in ("task_comments", "task_time", "task_images"):
             await db.execute(f"UPDATE {table} SET user_id = ? WHERE user_id IS NULL", (uid,))
+        await db.execute("UPDATE task_activity SET actor_id = ? WHERE actor_id IS NULL AND auto = 0", (uid,))
         if not old.get("user"):                      # first link: this computer's links become my 個人區
             await db.execute("UPDATE nodes SET owner_id = ? WHERE owner_id IS NULL", (uid,))
         await sync.seed_dirty(db)
@@ -581,6 +582,11 @@ async def _pull(cfg):
                             continue
                         await db.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                                          (k, json.dumps(v, ensure_ascii=False)))
+            if isinstance(res.get("activity_since"), str):   # 活動紀錄 started there: older cards say so here too
+                from .database import ACTIVITY_SINCE
+                await db.execute("""INSERT INTO settings (key, value) VALUES (?, ?)
+                                    ON CONFLICT(key) DO UPDATE SET value = min(value, excluded.value)""",
+                                 (ACTIVITY_SINCE, res["activity_since"][:19]))
             if isinstance(res.get("seq"), int):
                 await sync.set_state(db, "cursor", str(res["seq"]))
                 cfg["cursor"] = res["seq"]
@@ -946,7 +952,8 @@ FIELD_LABELS = {
     "estimate_minutes": "預估時間", "is_task": "子任務", "done_at": "協作完成", "minutes": "工時", "note": "工時說明",
     "work_date": "工作日期", "name": "檔名", "parent_id": "所屬留言", "next_id": "下一次",
 }
-TABLE_LABELS = {"tasks": "卡片", "task_comments": "留言／子任務", "task_members": "協作人", "task_watch": "專案通知設定", "task_time": "工時", "task_images": "附件"}
+TABLE_LABELS = {"tasks": "卡片", "task_comments": "留言／子任務", "task_members": "協作人", "task_watch": "專案通知設定", "task_time": "工時", "task_images": "附件",
+                "task_activity": "活動紀錄"}
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫停", "complete": "完成", "canceled": "取消"}
 

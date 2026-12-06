@@ -27,6 +27,7 @@ Standalone copy (portable edition, no login)
 """
 import hashlib
 import json
+import re
 import secrets
 import time
 from typing import List, Optional
@@ -330,6 +331,24 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
             seen[card] = bool(await cur.fetchone())
         return seen[card]
 
+    async def activity_row(card, changes) -> Optional[str]:
+        """活動紀錄 from a copy: only what the account itself did there (or the copy's roll-ups and overdue sweep,
+        logged without a person, on a card it may edit), in the shape the board writes."""
+        auto = changes.get("auto")
+        if changes.get("kind") not in ACTIVITY_KINDS or auto not in (0, 1, 2):
+            return "不支援的資料"
+        actor = changes.get("actor_id")
+        if actor != me and not (actor is None and auto and await _can_edit(db, card, user)):
+            return "活動紀錄只能記錄自己做的修改"
+        for f, cap in (("field", 40), ("row_uid", 64), ("label", 300), ("old", 2000), ("new", 2000)):
+            v = changes.get(f)
+            if v is not None and not isinstance(v, str):
+                v = str(v)
+            changes[f] = v[:cap] if isinstance(v, str) else None
+        if not isinstance(changes.get("at"), str) or not AT_RE.match(changes["at"]):
+            changes["at"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
+        return None
+
     async def guard(table, uid, local, changes, op) -> Optional[str]:
         for f, cap in RICH_FIELDS.get(table, ()):     # Markdown from a copy: the board's own length and link rules
             if isinstance(changes.get(f), str):
@@ -366,11 +385,15 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
                 if not p or p["owner_id"] != me or p["node_type"] != "folder":
                     return "只能放在自己個人區的資料夾裡"
             return None
+        if table == "task_activity" and op != "insert":
+            return "活動紀錄只能新增，不能修改或刪除"
         card = changes.get("task_id") if op == "insert" else local["task_id"]
         if card is None or not await visible(card):
             return "你看不到這張卡片"
         if await is_history(db, card):
             return HISTORY_MSG
+        if table == "task_activity":
+            return await activity_row(card, changes)
         if table == "task_comments":
             if op == "insert":
                 changes["user_id"] = me
@@ -436,6 +459,8 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
 
 
 NOTE_KINDS = {"assigned", "mention", "comment", "subtask", "blocked", "overdue", "reminder"}
+ACTIVITY_KINDS = {"t", "s", "c", "m", "time", "file", "conv"}
+AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,3})?$")
 
 
 async def _notes_in(db, notes: dict, user: dict):
@@ -708,9 +733,12 @@ async def pull(request: Request):
         site = await read_settings(db)
         board = {k: site.get(k) for k in BOARD_SETTINGS}
         notes = await _notes_out(db, user)
+        from ..database import ACTIVITY_SINCE
+        cur = await db.execute("SELECT value FROM settings WHERE key = ?", (ACTIVITY_SINCE,))
+        since_row = await cur.fetchone()
         await db.commit()
         return {"rows": rows, "tombs": tombs, "visible": list(vis), "nodes_visible": pub_visible, "seq": seq, "users": people, "me": me, "now": _now_ms(),
-                "settings": board, "notes": notes}
+                "settings": board, "notes": notes, "activity_since": since_row[0] if since_row else None}
     finally:
         await db.close()
 
