@@ -1909,7 +1909,7 @@ const TTBoard = window.TTBoard = (() => {
             el('label', { class: 'field' }, tipLabel(TT.esc(_t('預估工時（小時）')), 'estimate'), est)),
           el('div', { class: 'field' }, tipLabel(svg('calendar') + _t('排程（甘特圖）'), 'sched'), sched.el),
           hint,
-          el('p', { class: 'hint', text: _t("已記錄工時 {0}{1}（計時與明細在卡片的子任務區）", fmtMin(spent), s.estimate_minutes ? _t(" / 預估 {0}", fmtMin(s.estimate_minutes)) : '') })),
+          el('p', { class: 'hint', text: _t("已記錄工時 {0}{1}（計時在卡片的子任務區，明細在任務視窗）", fmtMin(spent), s.estimate_minutes ? _t(" / 預估 {0}", fmtMin(s.estimate_minutes)) : '') })),
         el('div', { class: 'modal-foot' }, aiSuggestBtn({ card_id: card.id, comment_id: c.id, title: s.title }, c.can_edit_body ? desc : null), aipmBtn(card.id, c.id), el('span', { class: 'spacer' }), cancel, edit || c.can_edit_body || s.can_update ? ok : null)));
 
     const close = async () => {
@@ -2137,9 +2137,11 @@ const TTBoard = window.TTBoard = (() => {
    * row(cid): the subtask as last fetched (a box painted before a refetch still saves against the fresh values).
    */
   function subtaskSaver(cardId, { after = () => {}, onState = () => {}, row = () => null } = {}) {
-    const savers = new Map(), base = new Map(), sent = new Map();   // cid → saver; "cid:field" → value saved last / on its way
+    // cid → saver; "cid:field" → { v (as shown: a person for 負責), at (ms) } saved last / the value on its way
+    const savers = new Map(), base = new Map(), sent = new Map();
     const k = (cid, f) => `${cid}:${f}`;
     const matchOf = (s, f) => (f === 'assignee' ? s.assignee?.username || null : s[f] ?? null);
+    const toMatch = (f, v) => (f === 'assignee' ? (v && typeof v === 'object' ? v.username : v) || null : v);
     const of = cid => {
       if (!savers.has(cid)) {
         savers.set(cid, fieldSaver((body, match) => api(`/api/tasks/${cardId}/comments/${cid}/task`,
@@ -2155,8 +2157,8 @@ const TTBoard = window.TTBoard = (() => {
         fields.forEach(f => sent.set(k(c.id, f), view[f]));
         const clear = () => fields.forEach(f => { if (sent.get(k(c.id, f)) === view[f]) sent.delete(k(c.id, f)); });
         of(c.id).put(key, { body, view,
-          match: () => Object.fromEntries(fields.map(f => [f, base.has(k(c.id, f)) ? base.get(k(c.id, f)) : matchOf(s, f)])),
-          onOk: () => { fields.forEach(f => base.set(k(c.id, f), body[f])); clear(); after(c, true); },
+          match: () => Object.fromEntries(fields.map(f => [f, base.has(k(c.id, f)) ? toMatch(f, base.get(k(c.id, f)).v) : matchOf(s, f)])),
+          onOk: () => { const at = Date.now(); fields.forEach(f => base.set(k(c.id, f), { v: view[f], at })); clear(); after(c, true); },
           onFail: () => { clear(); after(c, false); },
           onDrop: () => { clear(); after(c, false); } });
       },
@@ -2165,7 +2167,7 @@ const TTBoard = window.TTBoard = (() => {
         const bad = savers.get(c.id)?.get(f);
         if (bad?.job?.view && f in bad.job.view) return bad.job.view[f];
         if (sent.has(k(c.id, f))) return sent.get(k(c.id, f));
-        if (base.has(k(c.id, f))) return base.get(k(c.id, f));
+        if (base.has(k(c.id, f))) return base.get(k(c.id, f)).v;
         return (row(c.id) || c).task[f] ?? null;
       },
       /** [key, { job, err, kind }] of one subtask, or [label, …] of all (for the save status line) */
@@ -2176,8 +2178,9 @@ const TTBoard = window.TTBoard = (() => {
       drop: (cid, key) => savers.get(cid)?.drop(key),
       retry: (cid, key, force = false) => savers.get(cid)?.retry(key, force),
       retryNet: () => all().forEach(([, s]) => s.retryNet()),
-      /** the rows were fetched again: they hold what was saved */
-      fresh: () => base.clear(),
+      /** the rows were fetched again (asked at `since`, ms): they hold what was saved before that. A save that came
+       *  back while they were on their way stays, or the box would show the value from before it. */
+      fresh: (since = Infinity) => { for (const [key, b] of base) if (b.at < since) base.delete(key); },
     };
   }
 
@@ -2249,6 +2252,13 @@ const TTBoard = window.TTBoard = (() => {
       if (draft(f) != null) inp.value = draft(f);
       inp.addEventListener('input', () => kit.drafts?.set(dk(f), inp.value));
     };
+    /** Esc: what was typed is dropped and the saved value is back before the row closes, so leaving the box
+     *  (or a typed date waiting to be applied) sends nothing */
+    const revert = (inp, f, saved) => inp.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      inp.value = saved();
+      kit.drafts?.delete(dk(f));
+    });
     const allText = !s.can_update && !s.can_edit && !(people && s.can_assign);
     const box = el('div', { class: 'kb-sf' + (allText ? ' is-ro' : '') + (compact ? ' is-compact' : '') });
     const grid = el('div', { class: 'kb-sf-grid' });
@@ -2312,11 +2322,13 @@ const TTBoard = window.TTBoard = (() => {
 
     // 預估（小時）
     const estMin = shown('estimate_minutes');
+    const hours = m => (m ? String(+(m / 60).toFixed(2)) : '');
     let estCtl;
     if (s.can_edit) {
       estCtl = el('input', { class: 'input input-sm kb-sf-in kb-sf-num', type: 'number', min: '0', max: '1000', step: '0.5', placeholder: '—', inputmode: 'decimal',
-        'aria-label': _t('預估（小時）'), dataset: { k: dk('est') }, value: estMin ? String(+(estMin / 60).toFixed(2)) : '' });
+        'aria-label': _t('預估（小時）'), dataset: { k: dk('est') }, value: hours(estMin) });
       keep(estCtl, 'est');
+      revert(estCtl, 'est', () => hours(shown('estimate_minutes')));
       estCtl.addEventListener('change', () => {
         kit.drafts?.delete(dk('est'));
         const h = parseFloat(estCtl.value), v = Number.isFinite(h) && h > 0 ? Math.round(h * 60) : null;
@@ -2341,6 +2353,7 @@ const TTBoard = window.TTBoard = (() => {
           if (val !== (now || null)) sv.put(c, { [f]: val });
         });
         keep(ctl, f);
+        revert(ctl, f, () => (shown(f) || '').slice(0, 10));
       } else ctl = ro(v ? fmt(v, true) : '—', 'is-mono');
       return field(label, ctl, f, null, f === 'due_at' && tm.due === 'overdue' ? 'is-late' : '');
     };
@@ -3335,6 +3348,8 @@ const TTBoard = window.TTBoard = (() => {
 
     // ================================================================ 子任務 + 留言 (existing cards)
     let threads = null;
+    // the subtask column follows the card: its numbering (階層前綴, the project's) and what may be changed there
+    part(() => [!!task, TT.wbs.styleOf(t), t.can_edit !== false, isHist()], () => threads?.repaint());
     function startThreads() {
       if (threads || !task) {
         if (!task) {
@@ -3820,6 +3835,8 @@ const TTBoard = window.TTBoard = (() => {
         let sending = false;
         ta.addEventListener('input', () => { if (ta.value.trim()) drafts.set(k, ta.value); else drafts.delete(k); });
         ta.addEventListener('keydown', async e => {
+          // Esc (the editor keeps it from reaching the column): the row closes like from its other boxes, the text stays
+          if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeRow(); return; }
           if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
           e.preventDefault(); e.stopPropagation();
           const body = ta.value.trim();
@@ -3915,13 +3932,16 @@ const TTBoard = window.TTBoard = (() => {
       }
       subsBox.addEventListener('focusout', () => setTimeout(() => { if (pendingPaint && !typing()) paintSubs(); }, 0));
       // Esc in an open row (not taken by a box in it): the row closes first, then the dialog
+      function closeRow() {
+        const id = openId;
+        openId = null; renaming = null; focusNext = `title:${id}`;
+        paintSubs(true);
+      }
       subsBox.addEventListener('keydown', e => {
         if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || openId == null || TT.popupOpen(e.key)) return;
         if (!e.target.closest('.kb-ed-tedit, .kb-ed-trow.is-open')) return;
         e.preventDefault(); e.stopPropagation();
-        const id = openId;
-        openId = null; renaming = null; focusNext = `title:${id}`;
-        paintSubs(true);
+        closeRow();
       });
 
       function paintCmts() {
@@ -3937,17 +3957,23 @@ const TTBoard = window.TTBoard = (() => {
         paintTabs();
       }
 
+      let askedSeq = 0, shownSeq = 0;      // an answer older than the one already shown is dropped
       async function loadComments(force = false) {
+        const my = ++askedSeq;
         try {
-          allThreads = await api(`/api/tasks/${task.id}/comments`);
+          const asked = Date.now();
+          const list = await api(`/api/tasks/${task.id}/comments`);
+          if (my < shownSeq) return;
+          shownSeq = my;
+          allThreads = list;
           threadsList = allThreads.filter(c => !c.task_parent_id);          // subtasks of subtasks: under their parent
           fetchedAt = Date.now();
-          subSv.fresh();
+          subSv.fresh(asked);
           loaded = true;
           if (openId != null && !byId(openId)?.task) openId = null;
           if (prompt && !byId(prompt.cid)?.task) prompt = null;
           paint(force);
-        } catch (e) { subsBox.replaceChildren(el('p', { class: 'kb-ed-muted', text: e.message })); }
+        } catch (e) { if (!loaded) subsBox.replaceChildren(el('p', { class: 'kb-ed-muted', text: e.message })); }   // shown before: kept until the next answer
       }
       send.addEventListener('click', async () => {
         if (!input.value.trim() && !pending.length) return;
@@ -3995,6 +4021,7 @@ const TTBoard = window.TTBoard = (() => {
           await subSv.flush();
         },
         focusComposer: () => input.focus(),
+        repaint: () => paintSubs(),
         stop: () => { clearTimeout(soonT); clearTimeout(boardT); },
       };
     }

@@ -632,7 +632,7 @@
  "已與 {0} 同步（{1}）": "Synced with {0} ({1})",
  "已複製": "Copied",
  "已解除卡住": "Unblocked",
- "已記錄工時 {0}{1}（計時與明細在卡片的子任務區）": "Logged {0}{1} (timers and details are in the card's subtasks)",
+ "已記錄工時 {0}{1}（計時在卡片的子任務區，明細在任務視窗）": "Logged {0}{1} (the timer is in the card's subtasks, the details in the task window)",
  "已設定基準線（卡片與所有子任務）": "Baseline set (card and all subtasks)",
  "已設定：{0}（留空 = 不變）": "Set: {0} (empty = keep)",
  "已連結，但同步失敗：": "Linked, but the sync failed: ",
