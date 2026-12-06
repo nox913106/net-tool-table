@@ -1376,7 +1376,7 @@ const TTBoard = window.TTBoard = (() => {
       const btn = el('button', { class: 'kb-tree-toggle' + (open ? ' open' : ''), type: 'button', title: open ? _t('收合任務樹') : _t('展開任務樹：子任務與協作人') },
         el('span', { text: [subs.length ? _t("子任務 {0}/{1}", done, subs.length) : null, collab.length ? _t("協作 {0}/{1}", collab.filter(x => x.done).length, collab.filter(x => x.counts).length || collab.length) : null].filter(Boolean).join(' · ') }),
         el('span', { class: 'kb-tree-caret', text: '⧉' }));
-      btn.title = _t('開啟任務視窗：子任務由左至右展開（工時、留言、下層子任務）');
+      btn.title = _t('開啟任務視窗：整張卡片的子任務、工時與留言');
       btn.addEventListener('click', e => { e.stopPropagation(); openNavigator(t); });
       btn.addEventListener('mousedown', e => e.stopPropagation());
       const bar = el('div', { class: 'kb-tree-bar' }, btn);
@@ -1659,12 +1659,12 @@ const TTBoard = window.TTBoard = (() => {
 
   function scheduleBlock(opts) {
     const { key, item, editable } = opts;
-    if (!editable) return scheduleText(item);
+    if (!editable) return scheduleText(item, opts);
     let milestone = !!item.milestone;
     let deps = (item.deps || []).map(d => ({ key: d.key, lag: d.lag || 0, title: d.title }));
     let started = item.started_at || '';
     const changed = {};
-    const emit = part => { Object.assign(changed, part); opts.onChange?.(part); };
+    const emit = part => { Object.assign(changed, part); opts.onChange?.(part, { deps: deps.map(d => ({ ...d })) }); };
     const box = el('div', { class: 'kb-sched' });
     const ms = el('label', { class: 'kb-sched-ms' }, el('input', { type: 'checkbox', checked: milestone, disabled: !editable }),
       el('span', { html: svg('flag') + _t('里程碑') }), TT.helpTip(TIPS.milestone), el('small', { class: 'hint', text: _t('只看到期日，甘特圖畫成菱形') }));
@@ -1678,7 +1678,7 @@ const TTBoard = window.TTBoard = (() => {
         const x = editable ? el('button', { class: 'kb-person-x', type: 'button', 'aria-label': _t('移除前置任務'), html: svg('x') }) : null;
         x?.addEventListener('click', () => { deps.splice(i, 1); paintChips(); emit({ deps: deps.map(({ key: k, lag: l }) => ({ key: k, lag: l })) }); });
         return el('span', { class: 'kb-dep-chip' }, el('span', { class: 'kb-dep-kind', text: d.key.startsWith('t:') ? _t('卡') : _t('子') }),
-          el('span', { class: 'kb-dep-title', text: d.title || d.key }), el('span', { class: 'hint', text: '+' }), lag, el('span', { class: 'hint', text: _t('天') }), x);
+          depTitle(d, opts.onDep), el('span', { class: 'hint', text: '+' }), lag, el('span', { class: 'hint', text: _t('天') }), x);
       }));
       if (!deps.length) chips.append(el('span', { class: 'hint', text: _t('沒有前置任務') }));
     };
@@ -1751,12 +1751,20 @@ const TTBoard = window.TTBoard = (() => {
     return { el: box, value: () => ({ ...changed }) };
   }
 
-  /** The same block for someone who may only look: text, not a row of disabled boxes. */
-  function scheduleText(item) {
+  /** A predecessor's name; with onDep(d) a button that goes to it (the task window). */
+  function depTitle(d, onDep) {
+    if (!onDep) return el('span', { class: 'kb-dep-title', text: d.title || d.key });
+    const b = el('button', { class: 'kb-dep-title is-link', type: 'button', text: d.title || d.key, title: _t('前往「{0}」', d.title || d.key) });
+    b.addEventListener('click', () => onDep(d));
+    return b;
+  }
+
+  /** The same block for someone who may only look: text, not a row of disabled boxes. opts: { onDep(d) } */
+  function scheduleText(item, opts = {}) {
     const wins = settings.board_windows || [];
     const win = item.win ? wins.find(w => w.id === item.win) : null;
     const deps = (item.deps || []).map(d => el('span', { class: 'kb-dep-chip' }, el('span', { class: 'kb-dep-kind', text: d.key.startsWith('t:') ? _t('卡') : _t('子') }),
-      el('span', { class: 'kb-dep-title', text: d.title || d.key }), d.lag ? el('span', { class: 'hint', text: _t('+{0} 天', d.lag) }) : null));
+      depTitle(d, opts.onDep), d.lag ? el('span', { class: 'hint', text: _t('+{0} 天', d.lag) }) : null));
     const label = (icon, text, tip) => el('span', { class: 'kb-sched-label', html: svg(icon) + TT.esc(text) }, TT.helpTip(TIPS[tip]));
     const box = el('div', { class: 'kb-sched is-ro' },
       el('div', { class: 'kb-sched-row' }, label('flag', _t('里程碑'), 'milestone'), el('span', { class: 'kb-sched-val', text: item.milestone ? _t('是（只看到期日）') : _t('否') })),
@@ -2078,7 +2086,7 @@ const TTBoard = window.TTBoard = (() => {
       anchor.setAttribute('aria-expanded', 'false');
       document.removeEventListener('keydown', onEsc, true);
       document.removeEventListener('mousedown', outside, true);
-      if (refocus && anchor.isConnected) anchor.focus();
+      if (refocus && anchor.isConnected) anchor.focus({ preventScroll: true });   // where it was clicked: the pane does not jump
     }
     box.close = close;
     document.body.append(box);
@@ -2128,7 +2136,8 @@ const TTBoard = window.TTBoard = (() => {
   // ----------------------------------------------------------------- subtask fields
   // Shared by the card editor's 子任務 tree (a row opens its fields in place) and the task window.
   const SUB_STATUSES = STATUSES.filter(x => x.key !== 'recurring' && x.key !== 'overdue');
-  const SUB_NAMES = { title: _t('名稱'), status: _t('狀態'), assignee: _t('負責'), estimate_minutes: _t('預估'), start_at: _t('開始'), due_at: _t('到期'), priority: _t('優先') };
+  const SUB_NAMES = { title: _t('名稱'), status: _t('狀態'), assignee: _t('負責'), estimate_minutes: _t('預估'), start_at: _t('開始'), due_at: _t('到期'), priority: _t('優先'),
+    remind: _t('提醒'), milestone: _t('里程碑'), deps: _t('前置任務'), win: _t('共用時段'), started_at: _t('實際開始') };
 
   /**
    * A card's subtasks saved one field at a time: one fieldSaver per subtask (PUT …/comments/{c}/task with only that
@@ -2151,14 +2160,14 @@ const TTBoard = window.TTBoard = (() => {
     };
     const all = () => [...savers.entries()];
     return {
-      /** save body (one field) of subtask c; view: what to show meanwhile (a person for 負責) */
-      put(c, body, view = body) {
+      /** save body (one field) of subtask c; view: what to show meanwhile (a person for 負責); done(): saved */
+      put(c, body, view = body, done = null) {
         const fields = Object.keys(body), key = fields.join('+'), s = (row(c.id) || c).task;
         fields.forEach(f => sent.set(k(c.id, f), view[f]));
         const clear = () => fields.forEach(f => { if (sent.get(k(c.id, f)) === view[f]) sent.delete(k(c.id, f)); });
         of(c.id).put(key, { body, view,
           match: () => Object.fromEntries(fields.map(f => [f, base.has(k(c.id, f)) ? toMatch(f, base.get(k(c.id, f)).v) : matchOf(s, f)])),
-          onOk: () => { const at = Date.now(); fields.forEach(f => base.set(k(c.id, f), { v: view[f], at })); clear(); after(c, true); },
+          onOk: () => { const at = Date.now(); fields.forEach(f => base.set(k(c.id, f), { v: view[f], at })); clear(); after(c, true); done?.(); },
           onFail: () => { clear(); after(c, false); },
           onDrop: () => { clear(); after(c, false); } });
       },
@@ -2234,10 +2243,12 @@ const TTBoard = window.TTBoard = (() => {
   }
 
   /**
-   * One subtask's fields, each saving on its own (only that field, with if_match): 狀態 (6), 負責 (指派 / 改派 / ×),
-   * 預估（小時）, 開始 / 到期 (the time of day is kept; text and「由下層推算」when it has lower items), 工時 with ▶ / ■,
-   * the live clock and the note asked for after ■; 優先 too when not compact. A field the person may not change is
-   * text (can_update: status and the timer; can_edit: the rest; can_assign: 負責).
+   * One subtask's fields, each saving on its own (only that field, with if_match). A field the person may not change
+   * is text (can_update: status and the timer; can_edit: the rest; can_assign: 負責).
+   *   compact (the card editor's open row): 狀態 (6), 負責 (指派 / 改派 / ×), 預估（小時）, 開始 / 到期 (the time of day
+   *     is kept; text and「由下層推算」when it has lower items), 工時 with ▶ / ■, the live clock and the note asked for after ■.
+   *   not compact (the task window's facts grid; its status, timer and time log are elsewhere in the window): 負責,
+   *     開始 / 到期 with the time of day, 優先, 工時 / 預估.
    * kit: { saver (subtaskSaver), people, kids(cid), fetchedAt, drafts (Map, kept across repaints), prompt() / setPrompt(v),
    *        reload(force) (after the timer or a time entry), repaint() (a refused value dropped) }
    */
@@ -2260,29 +2271,33 @@ const TTBoard = window.TTBoard = (() => {
       kit.drafts?.delete(dk(f));
     });
     const allText = !s.can_update && !s.can_edit && !(people && s.can_assign);
-    const box = el('div', { class: 'kb-sf' + (allText ? ' is-ro' : '') + (compact ? ' is-compact' : '') });
+    const box = el('div', { class: 'kb-sf' + (compact ? ' is-compact' : ' is-facts') + (allText && compact ? ' is-ro' : '') });
     const grid = el('div', { class: 'kb-sf-grid' });
     const ro = (text, cls = '') => el('span', { class: 'kb-sf-ro' + (cls ? ' ' + cls : ''), text });
     const field = (label, ctl, key, more = null, cls = '') =>
       el('div', { class: 'kb-sf-f' + (key && fails.has(key) && fails.get(key).kind !== 'conflict' ? ' is-invalid' : '') + (cls ? ' ' + cls : '') },
         el('span', { class: 'kb-sf-l' }, label), ctl, more);
 
-    // 狀態
+    // 狀態 (the task window has it in its header, as a menu)
     const stKey = shown('status') || 'new', st = STATUS[stKey] || STATUS.new;
-    let stCtl;
-    if (s.can_update) {
-      stCtl = el('select', { class: 'select input-sm kb-sf-in', 'aria-label': _t('子任務狀態'), dataset: { k: dk('status') } },
-        SUB_STATUSES.map(x => el('option', { value: x.key, text: stName(x) })));
-      stCtl.value = stKey;
-      stCtl.addEventListener('change', () => {
-        const v = stCtl.value;
-        if (v === 'complete' && kit.kids(c.id).some(k => !CLOSED.has(k.task.status)) && !confirm(_t('底下還有子任務沒完成，仍要改成 Complete？'))) { stCtl.value = stKey; return; }
-        sv.put(c, { status: v });
-      });
-    } else stCtl = el('span', { class: 'kb-sf-ro kb-sf-st', style: { '--c': st.color } }, el('span', { class: 'kb-sf-dot', 'aria-hidden': 'true' }), el('span', { text: stName(st) }));
-    grid.append(field(_t('狀態'), stCtl, 'status'));
+    let stField = null;
+    if (compact) {
+      let stCtl;
+      if (s.can_update) {
+        stCtl = el('select', { class: 'select input-sm kb-sf-in', 'aria-label': _t('子任務狀態'), dataset: { k: dk('status') } },
+          SUB_STATUSES.map(x => el('option', { value: x.key, text: stName(x) })));
+        stCtl.value = stKey;
+        stCtl.addEventListener('change', () => {
+          const v = stCtl.value;
+          if (v === 'complete' && kit.kids(c.id).some(k => !CLOSED.has(k.task.status)) && !confirm(_t('底下還有子任務沒完成，仍要改成 Complete？'))) { stCtl.value = stKey; return; }
+          sv.put(c, { status: v });
+        });
+      } else stCtl = el('span', { class: 'kb-sf-ro kb-sf-st', style: { '--c': st.color } }, el('span', { class: 'kb-sf-dot', 'aria-hidden': 'true' }), el('span', { text: stName(st) }));
+      stField = field(_t('狀態'), stCtl, 'status');
+    }
 
     // 負責 (only where people can be looked up)
+    let whoField = null;
     if (people) {
       const who = el('div', { class: 'kb-sf-who' });
       const paintWho = (picking = false) => {
@@ -2305,10 +2320,11 @@ const TTBoard = window.TTBoard = (() => {
         who.replaceChildren(...[chip, x, pick].filter(Boolean));
       };
       paintWho();
-      grid.append(field(_t('負責'), who, 'assignee'));
+      whoField = field(_t('負責'), who, 'assignee');
     }
 
     // 優先 (the task window)
+    let prField = null;
     if (!compact) {
       const pr = shown('priority') || 'normal';
       let prCtl;
@@ -2316,8 +2332,8 @@ const TTBoard = window.TTBoard = (() => {
         prCtl = el('select', { class: 'select input-sm kb-sf-in', 'aria-label': _t('優先'), dataset: { k: dk('priority') } }, PRIORITIES.map(([v, l]) => el('option', { value: v, text: l })));
         prCtl.value = pr;
         prCtl.addEventListener('change', () => sv.put(c, { priority: prCtl.value }));
-      } else prCtl = ro((PRIORITIES.find(p => p[0] === pr) || PRIORITIES[1])[1]);
-      grid.append(field(_t('優先'), prCtl, 'priority'));
+      } else prCtl = ro((PRIORITIES.find(p => p[0] === pr) || PRIORITIES[1])[1], pr === 'high' ? 'is-high' : '');
+      prField = field(_t('優先'), prCtl, 'priority');
     }
 
     // 預估（小時）
@@ -2335,51 +2351,84 @@ const TTBoard = window.TTBoard = (() => {
         if (v !== (shown('estimate_minutes') || null)) sv.put(c, { estimate_minutes: v });
       });
     } else estCtl = ro(estMin ? fmtMin(estMin) : '—', 'is-mono');
-    grid.append(field(s.can_edit ? _t('預估（小時）') : _t('預估'), estCtl, 'estimate_minutes'));
 
-    // 開始 / 到期: a subtask with lower items spans them (the server works the dates out)
+    // 開始 / 到期: a subtask with lower items spans them (the server works the dates out); a milestone has no start.
+    // The task window also sets the time of day (empty = by the end of that day).
     const derived = kit.kids(c.id).length > 0;
     const tm = timing({ status: stKey, due_at: shown('due_at') });
+    const split = v => { const [d, t] = (v || '').split('T'); return [d || '', (t || '').slice(0, 5)]; };
     const dateField = (f, label) => {
       const v = shown(f);
       let ctl;
       if (derived) ctl = el('span', { class: 'kb-sf-ro is-mono' }, el('span', { text: v ? fmt(v) : '—' }), el('small', { class: 'kb-sf-hint', text: _t('由下層推算') }));
+      else if (!compact && f === 'start_at' && shown('milestone')) ctl = el('span', { class: 'kb-sf-ro is-mono' }, el('span', { text: '—' }), el('small', { class: 'kb-sf-hint', text: _t('里程碑') }));
       else if (s.can_edit) {
-        ctl = el('input', { class: 'input input-sm kb-sf-in kb-sf-date', type: 'date', value: (v || '').slice(0, 10), 'aria-label': label, dataset: { k: dk(f) },
-          title: v?.includes('T') ? _t('時間 {0}（時間在任務視窗修改）', v.slice(11, 16)) : '' });
-        TT.onDateCommit(ctl, d => {
-          kit.drafts?.delete(dk(f));
-          const now = shown(f), val = d ? d + (now?.includes('T') ? now.slice(10) : '') : null;
-          if (val !== (now || null)) sv.put(c, { [f]: val });
-        });
-        keep(ctl, f);
-        revert(ctl, f, () => (shown(f) || '').slice(0, 10));
+        const date = el('input', { class: 'input input-sm kb-sf-in kb-sf-date', type: 'date', value: split(v)[0], 'aria-label': label, dataset: { k: dk(f) },
+          title: compact && v?.includes('T') ? _t('時間 {0}（時間在任務視窗修改）', v.slice(11, 16)) : '' });
+        keep(date, f);
+        revert(date, f, () => split(shown(f))[0]);
+        if (compact) {
+          TT.onDateCommit(date, d => {
+            kit.drafts?.delete(dk(f));
+            const now = shown(f), val = d ? d + (now?.includes('T') ? now.slice(10) : '') : null;
+            if (val !== (now || null)) sv.put(c, { [f]: val });
+          });
+          ctl = date;
+        } else {
+          const time = el('input', { class: 'input input-sm kb-sf-in kb-sf-clock-in', type: 'time', value: split(v)[1], dataset: { k: dk(f + '-t') },
+            'aria-label': `${label} ${_t('時間')}`, title: _t('時間（選填；不填＝當天結束前）') });
+          keep(time, f + '-t');
+          revert(time, f + '-t', () => split(shown(f))[1]);
+          const send = () => {
+            kit.drafts?.delete(dk(f)); kit.drafts?.delete(dk(f + '-t'));
+            const d = date.value, val = d ? d + (time.value ? `T${time.value}` : '') : null;
+            if (val !== (shown(f) || null)) sv.put(c, { [f]: val });
+          };
+          TT.onDateCommit(date, send);
+          let lastT = time.value;
+          const commitT = () => { if (time.value === lastT) return; lastT = time.value; if (date.value) send(); else kit.drafts?.delete(dk(f + '-t')); };
+          time.addEventListener('change', () => { if (document.activeElement !== time) commitT(); });
+          time.addEventListener('blur', commitT);
+          time.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commitT(); } });
+          ctl = el('div', { class: 'kb-sf-dt' }, date, time);
+        }
       } else ctl = ro(v ? fmt(v, true) : '—', 'is-mono');
       return field(label, ctl, f, null, f === 'due_at' && tm.due === 'overdue' ? 'is-late' : '');
     };
-    grid.append(dateField('start_at', _t('開始')), dateField('due_at', _t('到期')));
+    const startField = dateField('start_at', _t('開始')), dueField = dateField('due_at', _t('到期'));
 
-    // 工時 with ▶ / ■ and the live clock
     const spent = s.spent_minutes || 0, est = s.estimate_minutes || 0;
-    const running = s.my_timer;
-    const others = (s.entries || []).filter(e => e.running && !(running && e.id === running.id));
-    const timerBtn = s.can_update && (running || !CLOSED.has(s.status))
-      ? el('button', { class: 'btn btn-sm kb-sf-timer' + (running ? ' is-on' : ''), type: 'button', dataset: { k: dk('timer') }, text: running ? _t('■ 停止') : _t('▶ 計時'),
-        title: running ? _t('停止計時並記下這段工時') : _t('開始計時（再按一次停止，工時自動記錄）') }) : null;
-    timerBtn?.addEventListener('click', async () => {
-      timerBtn.disabled = true;
-      try {
-        const r = await api(`/api/tasks/${card.id}/comments/${c.id}/timer`, { method: 'POST', body: { action: running ? 'stop' : 'start', work_date: isoDay(now()) } });
-        if (running && r?.entry) kit.setPrompt({ cid: c.id, entry: r.entry });     // stopped: ask what the time was for
-      } catch (e) { toast(e.message, true); }
-      await kit.reload(true);
-    });
     const over = est && spent > est;
-    grid.append(field(_t('工時'), el('div', { class: 'kb-sf-time' },
-      el('span', { class: 'kb-sf-ro is-mono' + (over ? ' is-over' : ''), text: fmtMin(spent) + (est ? ` / ${fmtMin(est)}` : '') }),
-      running ? liveClock(running.elapsed, kit.fetchedAt) : null, timerBtn),
-      null, others.length ? el('small', { class: 'kb-sf-hint', text: _t("{0} 計時中", others.map(e => TT.nameOf(e.user || {}) || _t('有人')).join('、')) }) : null));
-    box.append(grid);
+    if (!compact) {
+      // 工時 / 預估: what was logged on this item / its estimate (the timer and the log are in the window's 工時 box)
+      const te = el('div', { class: 'kb-sf-te' }, el('span', { class: 'kb-sf-ro is-mono' + (over ? ' is-over' : ''), text: `${fmtMin(spent)} /` }), estCtl,
+        s.can_edit ? el('span', { class: 'kb-sf-ro is-mono', 'aria-hidden': 'true', text: 'h' }) : null);
+      const list = [whoField, startField, dueField, prField, field(_t('工時 / 預估'), te, 'estimate_minutes')].filter(Boolean);
+      grid.style.setProperty('--cols', String(list.length));
+      grid.append(...list);
+      box.append(grid);
+    } else {
+      grid.append(...[stField, whoField, field(s.can_edit ? _t('預估（小時）') : _t('預估'), estCtl, 'estimate_minutes'), startField, dueField].filter(Boolean));
+      // 工時 with ▶ / ■ and the live clock
+      const running = s.my_timer;
+      const others = (s.entries || []).filter(e => e.running && !(running && e.id === running.id));
+      const timerBtn = s.can_update && (running || !CLOSED.has(s.status))
+        ? el('button', { class: 'btn btn-sm kb-sf-timer' + (running ? ' is-on' : ''), type: 'button', dataset: { k: dk('timer') }, text: running ? _t('■ 停止') : _t('▶ 計時'),
+          title: running ? _t('停止計時並記下這段工時') : _t('開始計時（再按一次停止，工時自動記錄）') }) : null;
+      timerBtn?.addEventListener('click', async () => {
+        timerBtn.disabled = true;
+        try {
+          const r = await api(`/api/tasks/${card.id}/comments/${c.id}/timer`, { method: 'POST', body: { action: running ? 'stop' : 'start', work_date: isoDay(now()) } });
+          if (running && r?.entry) kit.setPrompt({ cid: c.id, entry: r.entry });     // stopped: ask what the time was for
+        } catch (e) { toast(e.message, true); }
+        await kit.reload(true);
+      });
+      grid.append(field(_t('工時'), el('div', { class: 'kb-sf-time' },
+        el('span', { class: 'kb-sf-ro is-mono' + (over ? ' is-over' : ''), text: fmtMin(spent) + (est ? ` / ${fmtMin(est)}` : '') }),
+        running ? liveClock(running.elapsed, kit.fetchedAt) : null, timerBtn),
+        null, others.length ? el('small', { class: 'kb-sf-hint', text: _t("{0} 計時中", others.map(e => TT.nameOf(e.user || {}) || _t('有人')).join('、')) }) : null));
+      box.append(grid);
+    }
     if (stKey === 'complete' && s.completed_at) box.append(el('p', { class: 'kb-sf-hint', text: _t("完成於 {0}", s.completed_at.slice(0, 16)) }));
 
     // a refused save: the message, and what can be done about it (Esc puts the saved value back)
@@ -2394,7 +2443,9 @@ const TTBoard = window.TTBoard = (() => {
         theirs.addEventListener('click', () => { sv.drop(c.id, key); kit.reload(true); });
         const v = cur[f];
         const text = f === 'assignee' ? (v ? TT.nameOf(v) : _t('（空白）')) : f === 'status' ? stName(STATUS[v] || STATUS.new)
-          : f === 'estimate_minutes' ? (v ? fmtMin(v) : _t('（空白）')) : /_at$/.test(f) ? (v ? fmt(v) : _t('（空白）')) : String(v ?? _t('（空白）'));
+          : f === 'estimate_minutes' ? (v ? fmtMin(v) : _t('（空白）')) : /_at$/.test(f) ? (v ? fmt(v) : _t('（空白）'))
+          : f === 'priority' ? (PRIORITIES.find(p => p[0] === v) || [, v])[1] : f === 'remind' ? (REMINDS.find(r => r[0] === String(v ?? '')) || [, v])[1]
+          : f === 'milestone' ? (v ? _t('是') : _t('否')) : f === 'deps' ? _t('{0} 個前置任務', (v || []).length) : String(v ?? _t('（空白）'));
         box.append(el('div', { class: 'kb-ed-conflict', role: 'alert' }, el('span', { text: _t('「{0}」剛被別人改成 {1}', SUB_NAMES[f] || f, text) }), el('span', { class: 'spacer' }), mine, theirs));
       } else if (kind === 'net') {
         const again = el('button', { class: 'kb-link-btn', type: 'button', html: svg('refresh') + `<span>${TT.esc(_t('重試'))}</span>` });
@@ -4452,376 +4503,1054 @@ const TTBoard = window.TTBoard = (() => {
 
 
   // ------------------------------------------------------------ task window (navigator)
-  // A floating window: the card on the left, its subtasks as title-only cards to the right; clicking one
-  // opens its details (status, time log, comments, its own subtasks) in the next column. One open path:
-  // clicking another card of the same level folds the previous one back. Card + 4 levels at most.
-    function openNavigator(card, startPath = []) {
-    document.querySelector('.kb-nav-modal')?.remove();
-    let threads = [];
-    let path = [...startPath];                       // selected subtask id per level (level 2, 3, 4)
-    let fetchedAt = Date.now();
-    let timeOpen = null, editEntry = null, replyOpen = null, editCmt = null, editDesc = null;
-    const cols = el('div', { class: 'kb-nav-cols' });
-    const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); clearInterval(tick);
-      if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open'); };
-    const onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && !TT.popupOpen(e.key) && TT.topModal() === wrap) { e.stopPropagation(); close(); } };
-    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
-    closeBtn.addEventListener('click', close);
-    const full = el('button', { class: 'btn btn-sm', type: 'button', html: svg('edit') + _t('完整編輯') });
-    full.addEventListener('click', () => { close(); openEditor(find(card.id) || card); });
-    const wrap = el('div', { class: 'modal kb-nav-modal' },
-      el('div', { class: 'modal-card kb-nav', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('任務視窗') },
-        el('div', { class: 'modal-head' }, el('h3', { html: svg('layout') + _t('任務視窗') }), el('span', { class: 'kb-nav-crumbs' }), el('span', { class: 'spacer' }), full, closeBtn),
-        cols));
-    wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
-    document.addEventListener('keydown', onKey, true);
-    document.body.append(wrap);
-    document.body.classList.add('modal-open');
-    const tick = setInterval(() => wrap.querySelectorAll('[data-elapsed]').forEach(x => {
-      const sec = Number(x.dataset.elapsed) + Math.floor((Date.now() - fetchedAt) / 1000);
-      x.textContent = `${Math.floor(sec / 3600)}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
-    }), 1000);
+  // 任務視窗: a header (位置 as buttons, 搜尋, the save status, 完整編輯, ×), then three panes, each painted on its own:
+  // col1 = the items of the level above the parent (with the card, or that item, on top), col2 = the parent's items
+  // (with an add box), and the detail of the one item chosen (`cur`): its header, facts, lower items, description,
+  // comments, and on the side 工時, 排程 and 提醒與附件. Without an item the detail is the card's overview (its
+  // subtasks, description and comments). Every field saves on its own; a repaint keeps each pane's scroll position
+  // and focus. Keys, when no box has the focus: ↑ ↓ same level, ← up, → first item below, / search.
 
-    const subs = () => threads.filter(c => c.task);
-    const byId = id => threads.find(c => c.id === id);
-    const kids = pid => subs().filter(c => (c.task_parent_id || null) === pid)
-      .sort((a, b) => (a.task.sort_order ?? a.id) - (b.task.sort_order ?? b.id) || a.id - b.id);
-    /** outline number of a subtask in this card */
-    const codeOf = c => {
-      const chain = [];
-      for (let x = c, n = 0; x && n < 50; x = x.task_parent_id ? byId(x.task_parent_id) : null, n++) chain.unshift(x);
-      const path = chain.map(x => kids(x.task_parent_id || null).findIndex(y => y.id === x.id) + 1);
-      return TT.wbs.label(TT.wbs.styleOf(cardNow()), path) || '—';
-    };
-    const treeMinutes = id => { const c = byId(id); return (c ? c.task.spent_minutes || 0 : 0) + kids(id).reduce((n, k) => n + treeMinutes(k.id), 0); };
-    const cardNow = () => find(card.id) || card;
-    async function reload(board = true) {
-      try { threads = await api(`/api/tasks/${card.id}/comments`); fetchedAt = Date.now(); }
-      catch (e) { toast(e.message, true); return; }
-      const last = path.length ? byId(path[path.length - 1]) : null;
-      if (last?.task) {                                // the chain above the subtask (a caller may give just the subtask)
-        const chain = [];
-        for (let x = last, n = 0; x && n < 50; x = x.task_parent_id ? byId(x.task_parent_id) : null, n++) chain.unshift(x.id);
-        path = chain;
-      } else path = path.filter((id, i) => { const c = byId(id); return c?.task && (c.task_parent_id || null) === (i ? path[i - 1] : null); });
-      paint();
-      if (board) load(true).catch(() => {});
-    }
-    const call = async (url, opts) => { try { const r = await api(url, opts); await reload(); return r; } catch (e) { toast(e.message, true); return null; } };
-    const base = `/api/tasks/${card.id}/comments`;
-
-    function stChip(status) { const st = STATUS[status] || STATUS.new; return el('span', { class: 'kb-nav-st', style: { '--c': st.color }, text: st.label }); }
-
-    function childList(pid, level, colIndex) {
-      const list = kids(pid);
-      const box = el('div', { class: 'kb-nav-list' });
-      list.forEach((c, i) => {
-        const st = STATUS[c.task.status] || STATUS.new;
-        const tm = timing({ status: c.task.status, due_at: c.task.due_at });
-        const n = kids(c.id).length;
-        const on = path[colIndex] === c.id;
-        const b = el('button', { class: 'kb-nav-item' + (on ? ' on' : '') + (CLOSED.has(c.task.status) ? ' is-closed' : ''), type: 'button', style: { '--c': st.color },
-          title: `${c.task.title}（${st.zh}）` },
-          el('span', { class: 'kb-nav-item-title', text: c.task.title }),
-          el('span', { class: 'kb-nav-item-meta' },
-            c.task.assignee ? TT.avatar(c.task.assignee, 18) : null,
-            c.task.due_at ? el('span', { class: `kb-nav-due due-${tm.due || ''}`, text: tm.dueText || fmt(c.task.due_at) }) : null,
-            n ? el('span', { class: 'kb-nav-n', text: `${kids(c.id).filter(k => k.task.status === 'complete').length}/${n}` }) : null),
-          el('span', { class: 'kb-nav-go', text: on ? '◂' : '▸' }));
-        b.addEventListener('click', () => {
-          // focus: open this one, fold whatever was open at this level and below
-          path = on ? path.slice(0, colIndex) : [...path.slice(0, colIndex), c.id];
-          timeOpen = editEntry = replyOpen = null;
-          paint(true);
-        });
-        box.append(b);
-      });
-      const canAdd = (pid == null ? cardNow().can_edit !== false
-        : (cardNow().can_edit !== false || !!byId(pid)?.task.can_edit));
-      if (canAdd) {
-        const input = el('input', { class: 'input input-sm', maxlength: '200', placeholder: pid == null ? _t('＋ 新增子任務（Enter）') : _t("＋ 新增 {0} 的下層子任務（Enter）", byId(pid) ? codeOf(byId(pid)) : '') });
-        input.addEventListener('keydown', async e => {
-          if (e.key !== 'Enter' || e.isComposing || !input.value.trim()) return;
-          e.preventDefault(); input.disabled = true;
-          const r = await call(`/api/tasks/${card.id}/subtasks`, { method: 'POST', body: { title: input.value.trim(), parent: pid } });
-          if (!r) input.disabled = false;
-        });
-        box.append(input);
-      } else if (!list.length) box.append(el('p', { class: 'hint', text: _t('沒有子任務') }));
-      return box;
-    }
-
-    function cardColumn() {
-      const t = cardNow();
-      const sub = t.subtasks;
-      const pr = sub && sub.total ? Math.round(sub.done / Math.max(1, sub.total - (sub.canceled || 0)) * 100) : null;
-      return el('section', { class: 'kb-nav-col is-card' },
-        el('div', { class: 'kb-nav-kicker', text: _t('主卡') }),
-        el('div', { class: 'kb-nav-head' }, stChip(t.status), el('h4', { class: 'kb-nav-title', text: t.title }), pr != null ? TT.helpTip(TIPS.cardProgress) : null),
-        t.tags?.length ? el('div', { class: 'kb-tags' }, t.tags.map(x => tagChip(x))) : null,
-        el('div', { class: 'kb-nav-meta' },
-          t.start_at ? el('span', { text: _t("開始 {0}", fmt(t.start_at)) }) : null,
-          t.due_at ? el('span', { text: _t("到期 {0}", fmt(t.due_at)) }) : null,
-          el('span', { text: _t("工時 {0}", fmtMin(subs().reduce((n, c) => n + (c.task.spent_minutes || 0), 0))) })),
-        pr != null ? el('div', { class: 'kb-progress' }, el('span', { class: 'kb-progress-bar' }, el('span', { style: { width: pr + '%' } })), el('span', { class: 'kb-progress-text', text: `${pr}%` })) : null,
-        t.description ? TT.richText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { cls: 'kb-nav-desc' }) : null,
-        el('div', { class: 'kb-nav-sec' }, _t('子任務'), TT.helpTip(TIPS.navSubs)),
-        childList(null, 1, 0),
-        el('div', { class: 'kb-nav-sec', text: _t("卡片留言（{0}）", threads.filter(c => !c.task).length) }),
-        cardComments());
-    }
-
-    /** One comment (or reply): author, time, text, edit / delete for whoever may. */
-    function cmt(r, onReply) {
-      const editing = editCmt === r.id;
-      const ed = r.can_edit_body && !r.task ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('修改留言'), html: svg('edit') }) : null;
-      const del = r.can_delete && !r.task ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('刪除留言'), html: svg('trash') }) : null;
-      const rp = onReply ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('回覆'), html: svg('message') }) : null;
-      ed?.addEventListener('click', () => { editCmt = editing ? null : r.id; paint(); });
-      del?.addEventListener('click', () => confirm(r.replies?.length ? _t("刪除這則留言與 {0} 則回覆？", r.replies.length) : _t('刪除這則留言？')) && call(`${base}/${r.id}`, { method: 'DELETE' }));
-      rp?.addEventListener('click', onReply);
-      let body;
-      if (editing) {
-        const ta = el('textarea', { class: 'textarea kb-nav-reply', rows: '3' });
-        ta.value = r.body || '';
-        TT.richInput(ta, { people: meInfo.people });
-        const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('儲存') });
-        const no = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
-        no.addEventListener('click', () => { editCmt = null; paint(); });
-        ok.addEventListener('click', async () => { ok.disabled = true; editCmt = null; await call(`${base}/${r.id}`, { method: 'PUT', body: { body: ta.value } }); });
-        ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ok.click(); } if (e.key === 'Escape') { e.stopPropagation(); no.click(); } });
-        setTimeout(() => ta.isConnected && ta.focus(), 30);
-        body = el('div', { class: 'kb-nav-edit' }, ta, el('div', { class: 'kb-nav-edit-btns' }, no, ok));
-      } else body = TT.richText(r.body, null, { cls: 'kb-nav-cmt-body' });
-      return el('div', { class: 'kb-nav-cmt' },
-        el('div', { class: 'kb-nav-cmt-head' }, TT.avatar(r.author, 18), el('strong', { text: TT.nameOf(r.author) }),
-          el('small', { text: (r.created_at || '').slice(5, 16) + (r.edited_at ? _t('（已編輯）') : '') }), el('span', { class: 'spacer' }), rp, ed, del),
-        body, r.images?.length ? thumbs(r.images, { size: 'sm' }) : null);
-    }
-
-    function newBox(parent, placeholder) {
-      const input = el('textarea', { class: 'textarea kb-nav-reply', rows: '2', placeholder: placeholder + (meInfo.people ? _t('（@ 提到同事，Ctrl+Enter 送出）') : _t('（Ctrl+Enter 送出）')) });
-      TT.richInput(input, { people: meInfo.people });
-      const send = el('button', { class: 'btn btn-sm', type: 'button', text: _t('送出') });
-      send.addEventListener('click', async () => {
-        if (!input.value.trim()) return;
-        send.disabled = true;
-        if (replyOpen === parent) replyOpen = null;
-        const r = await call(base, { method: 'POST', body: parent ? { body: input.value, parent_id: parent } : { body: input.value } });
-        if (!r) send.disabled = false;
-      });
-      input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send.click(); } });
-      return el('div', { class: 'kb-nav-reply-row' }, input, send);
-    }
-
-    /** Comments on the card itself (threads that are not subtasks), with replies. */
-    function cardComments() {
-      const box = el('div', { class: 'kb-nav-comments' });
-      const list = threads.filter(c => !c.task);
-      list.forEach(c => {
-        box.append(cmt(c, () => { replyOpen = replyOpen === c.id ? null : c.id; paint(); }));
-        if (c.replies?.length || replyOpen === c.id) {
-          box.append(el('div', { class: 'kb-nav-replies' }, (c.replies || []).map(r => cmt(r)),
-            replyOpen === c.id ? newBox(c.id, _t("回覆 {0}…", TT.nameOf(c.author))) : null));
-        }
-      });
-      if (!list.length) box.append(el('p', { class: 'hint', text: _t('還沒有留言') }));
-      box.append(newBox(null, _t('在卡片留言…')));
-      return box;
-    }
-
-    function timeBlock(c) {
-      const s = c.task;
-      const running = s.my_timer;
-      const below = treeMinutes(c.id) - (s.spent_minutes || 0);
-      const box = el('div', { class: 'kb-nav-time' });
-      const head = el('div', { class: 'kb-nav-time-head' },
-        el('span', { html: svg('clock') + `<b>${fmtMin(s.spent_minutes)}</b>` + (below ? _t("<span class=\"hint\">　含下層 {0}</span>", fmtMin(treeMinutes(c.id))) : '') }),
-        el('span', { class: 'spacer' }),
-        running ? el('span', { class: 'kb-timer-clock', dataset: { elapsed: running.elapsed } }) : null);
-      if (s.can_update && (running || !CLOSED.has(s.status))) {
-        const tb = el('button', { class: 'btn btn-sm' + (running ? ' btn-danger' : ''), type: 'button', html: running ? _t('■ 停止') : _t('▶ 計時') });
-        tb.addEventListener('click', async () => {
-          tb.disabled = true;
-          const r = await call(`${base}/${c.id}/timer`, { method: 'POST', body: { action: running ? 'stop' : 'start', work_date: isoDay(now()) } });
-          if (running && r && r.entry) { editEntry = { cid: c.id, entry: r.entry, prompt: true }; paint(); }
-        });
-        const add = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', html: svg('plus') + _t('記錄') });
-        add.addEventListener('click', () => { timeOpen = timeOpen === c.id ? null : c.id; editEntry = null; paint(); });
-        head.append(tb, add);
-      }
-      box.append(head);
-      if (timeOpen === c.id) box.append(timeForm(c, null, false));
-      if (editEntry && editEntry.cid === c.id) box.append(timeForm(c, editEntry.entry, editEntry.prompt));
-      const log = el('div', { class: 'kb-nav-log' });
-      (s.entries || []).forEach(e => {
-        const ed = e.can_delete && !e.running ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('修改'), html: svg('edit') }) : null;
-        const del = e.can_delete && !e.running ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('刪除'), html: svg('trash') }) : null;
-        ed?.addEventListener('click', () => { editEntry = { cid: c.id, entry: e }; timeOpen = null; paint(); });
-        del?.addEventListener('click', () => confirm(_t('刪除這筆工時？')) && call(`${base}/${c.id}/time/${e.id}`, { method: 'DELETE' }));
-        log.append(el('div', { class: 'kb-time-row' },
-          el('span', { class: 'kb-time-date', text: e.work_date ? e.work_date.slice(5).replace('-', '/') : '' }),
-          el('b', { text: e.running ? _t('計時中…') : fmtMin(e.minutes) }),
-          el('span', { class: 'kb-time-note' + (e.note ? '' : ' is-empty'), text: e.note || (e.running ? '' : _t('（沒有說明）')) }),
-          meInfo.people && e.user ? el('span', { class: 'kb-time-user', text: TT.nameOf(e.user) }) : null, ed, del));
-      });
-      if (!(s.entries || []).length) log.append(el('p', { class: 'hint', text: _t('還沒有工時紀錄') }));
-      box.append(log);
-      return box;
-    }
-
-    function timeForm(c, entry, prompt) {
-      const mins = entry ? entry.minutes || 0 : 60;
-      const h = el('input', { class: 'input input-sm', type: 'number', min: '0', max: '24', value: String(Math.floor(mins / 60)), 'aria-label': _t('小時') });
-      const m = el('input', { class: 'input input-sm', type: 'number', min: '0', max: '59', step: '5', value: String(mins % 60), 'aria-label': _t('分鐘') });
-      const day = el('input', { class: 'input input-sm', type: 'date', value: entry?.work_date || isoDay(now()) });
-      const note = el('input', { class: 'input input-sm kb-time-note-in', maxlength: '200', value: entry?.note || '', placeholder: _t('這段時間做了什麼？') });
-      const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: entry ? _t('儲存') : _t('記錄') });
-      const skip = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: prompt ? _t('略過') : _t('取消') });
-      skip.addEventListener('click', () => { timeOpen = editEntry = null; paint(); });
-      ok.addEventListener('click', async () => {
-        const minutes = (parseInt(h.value, 10) || 0) * 60 + (parseInt(m.value, 10) || 0);
-        if (minutes < 1) { toast(_t('請輸入工時'), true); return; }
-        ok.disabled = true;
-        timeOpen = editEntry = null;
-        await call(entry ? `${base}/${c.id}/time/${entry.id}` : `${base}/${c.id}/time`,
-          { method: entry ? 'PUT' : 'POST', body: { minutes, note: note.value, work_date: day.value || null } });
-      });
-      note.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ok.click(); } });
-      setTimeout(() => note.isConnected && (entry || timeOpen) && note.focus(), 40);
-      return el('div', { class: 'kb-time-form is-edit' },
-        entry ? el('div', { class: 'kb-time-form-head', text: prompt ? _t("計時已停止：{0}。這段時間做了什麼？", fmtMin(entry.minutes)) : _t('修改這筆工時') }) : null,
-        h, el('span', { text: _t('時') }), m, el('span', { text: _t('分') }), day, note, skip, ok);
-    }
-
-    function comments(c) {
-      const box = el('div', { class: 'kb-nav-comments' });
-      (c.replies || []).forEach(r => box.append(cmt(r)));
-      if (!(c.replies || []).length) box.append(el('p', { class: 'hint', text: _t('還沒有留言') }));
-      box.append(newBox(c.id, _t('留言…')));
-      return box;
-    }
-
-    /** Editable fields of a subtask at any level (assignee, priority, dates, estimate). */
-    function fieldsBlock(c) {
-      const s = c.task;
-      const put = body => call(`${base}/${c.id}/task`, { method: 'PUT', body });
-      const box = el('div', { class: 'kb-nav-fields' });
-      const row = (label, ctl, tip) => el('label', { class: 'kb-nav-field' }, el('span', {}, label, tip ? TT.helpTip(TIPS[tip]) : null), ctl);
-      if (meInfo.people) {
-        const who = el('div', { class: 'kb-nav-who' });
-        const paintWho = () => {
-          const chip = s.assignee ? el('span', { class: 'kb-tree-who' }, TT.avatar(s.assignee, 18), el('span', { text: TT.nameOf(s.assignee) })) : el('span', { class: 'hint', text: _t('未指派') });
-          const pick = s.can_assign ? el('button', { class: 'kb-link-btn', type: 'button', html: svg('user') + `<span>${s.assignee ? _t('改派') : _t('指派')}</span>` }) : null;
-          const clear = s.can_assign && s.assignee ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('取消指派'), html: svg('x') }) : null;
-          clear?.addEventListener('click', () => put({ assignee: '' }));
-          pick?.addEventListener('click', () => {
-            const inp = TT.mentionInput(el('input', { class: 'input input-sm', placeholder: _t('輸入姓名或帳號…') }), { onPick: p => put({ assignee: p.username }) });
-            inp.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); paintWho(); } });
-            inp.addEventListener('blur', () => setTimeout(() => inp.isConnected && paintWho(), 200));
-            who.replaceChildren(inp); inp.focus();
-          });
-          who.replaceChildren(...[chip, clear, pick].filter(Boolean));
-        };
-        paintWho();
-        box.append(el('div', { class: 'kb-nav-field is-wide' }, el('span', {}, _t('負責'), TT.helpTip(TIPS.owner)), who));
-      }
-      const prio = el('select', { class: 'select input-sm', disabled: !s.can_edit }, PRIORITIES.map(([v, l]) => el('option', { value: v, text: l, selected: v === (s.priority || 'normal') })));
-      prio.addEventListener('change', () => put({ priority: prio.value }));
-      box.append(row(_t('優先'), prio));
-      const spans = kids(c.id).length > 0;              // its dates are its subtasks' span
-      const date = key => {
-        const inp = el('input', { class: 'input input-sm', type: 'date', value: (s[key] || '').slice(0, 10), disabled: !s.can_edit || spans,
-          title: spans ? _t('由下層子任務推算：改下層的日期') : '' });
-        TT.onDateCommit(inp, v => put({ [key]: v ? v + (s[key]?.includes('T') ? s[key].slice(10) : '') : null }));
-        return inp;
-      };
-      box.append(row(_t('開始'), date('start_at'), spans ? 'derived' : null), row(_t('到期'), date('due_at'), spans ? 'derived' : null));
-      if (spans) box.append(el('span', { class: 'hint kb-nav-field is-wide', text: _t('開始／到期由下層子任務推算') }));
-      const est = el('input', { class: 'input input-sm', type: 'number', min: '0', max: '1000', step: '0.5', placeholder: '—', disabled: !s.can_edit,
-        value: s.estimate_minutes ? String(+(s.estimate_minutes / 60).toFixed(2)) : '' });
-      est.addEventListener('change', () => { const h = parseFloat(est.value); put({ estimate_minutes: Number.isFinite(h) && h > 0 ? Math.round(h * 60) : null }); });
-      box.append(row(_t('預估（時）'), est, 'estimate'));
-      const sched = scheduleBlock({ key: `s:${c.id}`, item: { ...s, deps: s.deps || [] }, editable: !!s.can_edit,
-        onChange: body => { if (body.milestone && !s.due_at) { toast(_t('里程碑需要到期日'), true); return; } put(body); } });
-      box.append(el('div', { class: 'kb-nav-field is-wide' }, el('span', {}, _t('排程'), TT.helpTip(TIPS.sched)), sched.el));
-      return box;
-    }
-
-    function descBlock(c) {
-      const s = c.task;
-      const text = c.body && c.body.trim() !== (s.title || '').trim() ? c.body : '';
-      if (editDesc === c.id) {
-        const ta = el('textarea', { class: 'textarea kb-nav-reply', rows: '4', placeholder: _t('細節、步驟、注意事項…') });
-        ta.value = text;
-        TT.richInput(ta, { people: meInfo.people });
-        const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('儲存') });
-        const no = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
-        no.addEventListener('click', () => { editDesc = null; paint(); });
-        ok.addEventListener('click', async () => { ok.disabled = true; editDesc = null; await call(`${base}/${c.id}`, { method: 'PUT', body: { body: ta.value } }); });
-        ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ok.click(); } if (e.key === 'Escape') { e.stopPropagation(); no.click(); } });
-        setTimeout(() => ta.isConnected && ta.focus(), 30);
-        return el('div', { class: 'kb-nav-edit' }, ta, el('div', { class: 'kb-nav-edit-btns' }, no, ok));
-      }
-      const ed = c.can_edit_body ? el('button', { class: 'kb-link-btn', type: 'button', html: svg('edit') + `<span>${text ? _t('修改說明') : _t('加說明')}</span>` }) : null;
-      ed?.addEventListener('click', () => { editDesc = c.id; paint(); });
-      return el('div', { class: 'kb-nav-descbox' },
-        text ? TT.richText(text, null, { cls: 'kb-nav-desc' }) : (ed ? null : el('p', { class: 'hint', text: _t('沒有說明') })),
-        c.images?.length ? thumbs(c.images, { size: 'sm' }) : null, ed);
-    }
-
-    function detailColumn(c, level, colIndex) {
-      const s = c.task;
-      const stSel = el('select', { class: 'select kb-nav-status', disabled: !s.can_update, title: _t('狀態') },
-        ...STATUSES.filter(x => !['recurring', 'overdue'].includes(x.key)).map(x => el('option', { value: x.key, text: stName(x), selected: x.key === s.status })));
-      stSel.addEventListener('change', () => {
-        if (stSel.value === 'complete' && kids(c.id).some(k => !CLOSED.has(k.task.status)) && !confirm(_t('底下還有子任務沒完成，仍要改成 Complete？'))) { stSel.value = s.status; return; }
-        call(`${base}/${c.id}/task`, { method: 'PUT', body: { status: stSel.value } });
-      });
-      const tm = timing({ status: s.status, due_at: s.due_at });
-      const del = c.can_delete ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('刪除這個子任務（含下層子任務、工時與留言）'), html: svg('trash') }) : null;
-      del?.addEventListener('click', () => {
-        const n = kids(c.id).length;
-        if (confirm(_t("刪除「{0}」？", s.title) + (n ? _t("\n底下 {0} 個子任務也會一起刪除。", n) : ''))) { path = path.slice(0, colIndex - 1); call(`${base}/${c.id}`, { method: 'DELETE' }); }
-      });
-      let title;
-      if (s.can_edit) {
-        title = el('input', { class: 'input kb-nav-title-in', value: s.title || '', maxlength: '200', title: _t('子任務名稱（Enter 儲存）') });
-        title.addEventListener('change', () => {
-          const v = title.value.trim();
-          if (v && v !== s.title) call(`${base}/${c.id}/task`, { method: 'PUT', body: { title: v } }); else title.value = s.title;
-        });
-        title.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); title.blur(); } });
-      } else title = el('h4', { class: 'kb-nav-title', text: s.title });
-      const more = el('button', { class: 'kb-link-btn', type: 'button', title: _t('附件、時間、提醒等完整設定'), html: svg(s.can_edit ? 'edit' : 'external') + `<span>${s.can_edit ? _t('更多設定') : _t('檢視')}</span>` });
-      more.addEventListener('click', () => openSubtaskEditor(cardNow(), c, () => reload()));
-      return el('section', { class: 'kb-nav-col', style: { '--c': (STATUS[s.status] || STATUS.new).color } },
-        el('div', { class: 'kb-nav-kicker' }, el('span', { text: _t("{0} // 子任務", codeOf(c)), title: _t('第 {0} 層', level) }), el('span', { class: 'spacer' }), more, del),
-        title,
-        el('div', { class: 'kb-nav-strow' }, stSel, TT.helpTip(TIPS.status),
-          tm.due && tm.due !== 'later' ? el('span', { class: `kb-nav-due due-${tm.due}`, text: tm.dueText }) : null),
-        fieldsBlock(c),
-        el('div', { class: 'kb-nav-sec', text: _t('說明') }), descBlock(c),
-        el('div', { class: 'kb-nav-sec' }, _t('工時紀錄'), TT.helpTip(TIPS.timelog)), timeBlock(c),
-        el('div', { class: 'kb-nav-sec', text: _t("留言（{0}）", (c.replies || []).length) }), comments(c),
-        el('div', { class: 'kb-nav-sec', text: _t("{0} 的下層子任務", codeOf(c)) }),
-        childList(c.id, level, colIndex));
-    }
-
-    function paint(scroll = false) {
-      const keep = cols.scrollLeft;
-      const list = [cardColumn()];
-      path.forEach((id, i) => { const c = byId(id); if (c) list.push(detailColumn(c, i + 2, i + 1)); });
-      cols.replaceChildren(...list);
-      const crumbs = wrap.querySelector('.kb-nav-crumbs');
-      crumbs.replaceChildren(...[cardNow().title, ...path.map(id => byId(id)?.task.title)].filter(Boolean)
-        .flatMap((x, i) => [i ? el('span', { class: 'sep', text: '›' }) : null, el('span', { text: x })]).filter(Boolean));
-      cols.scrollLeft = keep;
-      if (scroll) requestAnimationFrame(() => cols.scrollTo({ left: cols.scrollWidth, behavior: 'smooth' }));
-    }
-    paint();
-    reload(false).then(() => { if (path.length) paint(true); });
+  /** The task window on card cardId at subtask subId (the card's overview without one); fetches a card not on the board. */
+  async function openTaskWindow(cardId, subId = null) {
+    let t = find(cardId);
+    if (!t) { await load(true).catch(() => {}); t = find(cardId); }
+    if (!t) t = await api(`/api/tasks/${cardId}`).then(x => { remember([x]); return x; }).catch(() => null);   // a history case
+    if (t) openNavigator(t, subId ? [subId] : []); else toast(_t('這張卡片已被刪除，或你已經看不到它了'), true);
   }
 
-  return { TIPS, deleteCard, init, load, refresh, openNavigator, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
+  function openNavigator(card, startPath = []) {
+    document.querySelectorAll('.kb-nav-modal').forEach(m => (m.shut ? m.shut() : m.remove()));
+    const people = !!meInfo.people;
+    const base = `/api/tasks/${card.id}/comments`;
+    let threads = [], loaded = false, fetchedAt = Date.now();
+    let cur = startPath.length ? Number(startPath[startPath.length - 1]) || null : null;   // the item in the detail pane (null: the card)
+    const asked = cur;
+    let q = '', hit = 0;                 // search text, the result Enter picks
+    let titleEditing = null;             // the item whose title is a box
+    let descEditing = null;              // the item whose description is being edited
+    let editCmt = null, replyOpen = null;            // a comment being edited, a card comment being answered
+    let timeOpen = null, editEntry = null, prompt = null;   // + 記錄 (item id), an entry being fixed { cid, entry }, the note asked after ■
+    let schedOpen = TT.store.get('kb-nav-sched-open', true) !== false;
+    let remindOpen = TT.store.get('kb-nav-remind-open', false) === true;
+    let focusNext = null;                // data-k to focus after the next paint
+    let lastChain = [];                  // the item shown and the ones above it (ids, top first)
+    const drafts = new Map();            // typed, not saved or sent yet (data-k → text): kept across repaints
+    const uploads = new Map();           // item id → files on their way
+    const descSent = new Map(), descBase = new Map();   // a description on its way / saved last { v, at }
+
+    const cardNow = () => find(card.id) || card;
+    const hist = () => !!cardNow().history;
+    const stText = s => (TT_LANG === 'en' ? s.label : `${s.label} ${s.zh}`);
+    const short = v => (v ? fmt(v.slice(0, 10)) : '');
+
+    // ---- the card's items
+    const subs = () => threads.filter(c => c.task);
+    const byId = id => (id == null ? null : threads.find(c => c.id === id && c.task) || null);
+    const byOrder = (a, b) => (a.task.sort_order ?? a.id) - (b.task.sort_order ?? b.id) || a.id - b.id;
+    const kids = pid => subs().filter(c => (c.task_parent_id || null) === pid).sort(byOrder);
+    let paths = new Map();
+    const codeOf = c => (c ? TT.wbs.label(TT.wbs.styleOf(cardNow()), paths.get(c.id)) || '' : '');
+    const parentOf = c => (c?.task_parent_id ? byId(c.task_parent_id) : null);
+    const chain = id => { const out = []; for (let x = byId(id), n = 0; x && n < 50; x = parentOf(x), n++) out.unshift(x); return out; };
+    const below = pid => { const out = []; const walk = p => kids(p).forEach(k => { out.push(k); walk(k.id); }); walk(pid); return out; };
+    const V = (c, f) => sv.view(c, f);
+    const titleOf = c => V(c, 'title') || c.task.title || '';
+    const nameOf = c => codeOf(c) || titleOf(c);
+    const lateOf = c => timing({ status: V(c, 'status') || 'new', due_at: V(c, 'due_at') }).due === 'overdue';
+    const roll = pid => { const d = below(pid).filter(x => V(x, 'status') !== 'canceled'); return { done: d.filter(x => V(x, 'status') === 'complete').length, total: d.length, late: d.filter(lateOf).length }; };
+    const treeMinutes = id => below(id).reduce((n, k) => n + (k.task.spent_minutes || 0), byId(id)?.task.spent_minutes || 0);
+    const canAdd = pid => !hist() && (cardNow().can_edit !== false || (pid != null && !!byId(pid)?.task.can_edit));
+    const isField = x => !!x && x !== document.body && (x.isContentEditable || !!x.matches?.('input, textarea, select'));
+
+    // ---- saving: one field at a time (subtaskSaver); descriptions through their own queue
+    const sv = subtaskSaver(card.id, { after: (c, ok) => (ok ? soon() : paintAll()), onState: () => paintStatus(), row: id => byId(id) });
+    const bodySv = fieldSaver(({ cid, body }, match) => api(`${base}/${cid}`, { method: 'PUT', body: match ? { body, if_match: match } : { body } }), () => paintStatus());
+    const savedMsg = (c, body) => _t('已儲存：{0}', `${nameOf(c)} ${Object.keys(body).map(f => SUB_NAMES[f] || f).join('、')}`);
+    /** save one field of item c (view: what to show until the answer comes); the rows show it at once */
+    function put(c, body, view = body) {
+      sv.put(c, body, view, () => flash(savedMsg(c, body)));
+      if (body.remind != null && (V(c, 'due_at'))) askPermission(true);
+      paintAll();
+    }
+    const kit = {
+      saver: { ...sv, put: (c, body, view = body) => put(c, body, view) }, people, drafts,
+      kids: id => kids(id),
+      get fetchedAt() { return fetchedAt; },
+      prompt: () => null,                // asked in the 工時 box, not in the facts
+      setPrompt: v => { prompt = v; },
+      reload: (force = true) => refreshNow(force),
+      repaint: () => paintAll(true),
+    };
+
+    // ---- the frame
+    const crumbs = el('nav', { class: 'kb-nav-crumbs', 'aria-label': _t('位置') });
+    const qIn = el('input', { class: 'kb-nav-q-in', type: 'text', autocomplete: 'off', placeholder: _t('編號或名稱，例如 A1'), 'aria-label': _t('搜尋子任務'),
+      role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'kb-nav-hits', 'aria-autocomplete': 'list' });
+    const hits = el('div', { class: 'kb-nav-hits', id: 'kb-nav-hits', role: 'listbox', 'aria-label': _t('搜尋結果'), hidden: true });
+    const search = el('div', { class: 'kb-nav-search' }, el('label', { class: 'kb-nav-q' }, el('span', { class: 'kb-nav-q-l', text: _t('搜尋') }), qIn, el('kbd', { text: '/' })), hits);
+    const statusEl = el('span', { class: 'kb-nav-saved', role: 'status', 'aria-live': 'polite' });
+    const full = el('button', { class: 'kb-nav-hbtn is-strong', type: 'button', text: _t('完整編輯'), title: _t('開啟卡片編輯視窗') });
+    const xBtn = el('button', { class: 'kb-nav-hbtn kb-nav-x', type: 'button', 'aria-label': _t('關閉視窗'), title: _t('關閉視窗'), html: svg('x') });
+    const head = el('div', { class: 'kb-nav-top' }, el('span', { class: 'kb-nav-label', text: _t('任務視窗') }), crumbs, search, statusEl,
+      el('span', { class: 'kb-nav-hact' }, full, xBtn));
+    const roBar = el('div', { class: 'kb-nav-ro', role: 'note', hidden: true });
+    const col1 = el('div', { class: 'kb-nav-pane kb-nav-col1' });
+    const col2 = el('div', { class: 'kb-nav-pane kb-nav-col2' });
+    const detail = el('div', { class: 'kb-nav-detail', role: 'region', 'aria-label': _t('內容') });
+    const panes = el('div', { class: 'kb-nav-panes' }, col1, col2, detail);
+    const foot = el('div', { class: 'kb-nav-foot' },
+      el('span', { class: 'kb-nav-keys', html: _t('鍵盤：{0} 同層切換，{1} 上一層，{2} 下一層，{3} 搜尋，{4} 先關選單', '<kbd>↑</kbd> <kbd>↓</kbd>', '<kbd>←</kbd>', '<kbd>→</kbd>', '<kbd>/</kbd>', '<kbd>Esc</kbd>') }),
+      el('span', { class: 'spacer' }), el('span', { text: _t('每個欄位改了就存；換任務不會重畫整個視窗，捲動位置保留') }));
+    const toastEl = el('div', { class: 'kb-nav-toast', role: 'status', hidden: true });
+    const dropMask = el('div', { class: 'kb-nav-dropmask', hidden: true });
+    const box = el('div', { class: 'modal-card kb-nav', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('任務視窗') }, toastEl, head, roBar, panes, foot, dropMask);
+    const wrap = el('div', { class: 'modal kb-nav-modal' }, box);
+    wrap.shut = () => close();
+    let flashT = null;
+    function flash(msg) {
+      toastEl.textContent = msg; toastEl.hidden = false;
+      clearTimeout(flashT); flashT = setTimeout(() => { toastEl.hidden = true; }, 1800);
+    }
+
+    // ---- painting: each pane on its own; it keeps its scroll position and the focus (by data-k). While a box in it
+    //      is typed in, a repaint from elsewhere waits until the box is left (force: now, e.g. after going elsewhere).
+    function paintPane(pane, build, force = false) {
+      const a = document.activeElement;
+      const inside = pane.contains(a);
+      // typing in a box here, or a button held down (its click would be lost): later
+      if (!force && ((inside && isField(a)) || (pressed && pane.contains(pressed)))) { pane.dataset.later = '1'; return false; }
+      delete pane.dataset.later;
+      const key = inside ? a.closest('[data-k]')?.dataset.k : null;
+      const top = pane.scrollTop;
+      pane.replaceChildren(...build().filter(Boolean));
+      pane.scrollTop = top;
+      const want = focusNext || key;
+      if (want) {
+        const n = pane.querySelector(`[data-k="${CSS.escape(want)}"]`);
+        const f = n && (n.matches('button, input, select, textarea, [tabindex]') ? n : n.querySelector('textarea, input, select, button'));
+        if (f) {
+          if (focusNext === want) focusNext = null;
+          if (f.tagName === 'TEXTAREA') setTimeout(() => f.isConnected && f.focus(), 0);      // a rich box is put in place first
+          else f.focus({ preventScroll: true });
+        }
+      }
+      return true;
+    }
+    let pressed = null;                  // the element a mouse button / finger is down on
+    const later = p => setTimeout(() => {
+      if (p.dataset.later && !(p.contains(document.activeElement) && isField(document.activeElement)) && !pressed) paintAll();
+    }, 0);
+    for (const p of [col1, col2, detail]) p.addEventListener('focusout', () => later(p));
+    const onDown = e => { pressed = e.target; };
+    const onUp = () => { if (!pressed) return; pressed = null; [col1, col2, detail].forEach(later); };
+    wrap.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerup', onUp, true);
+    document.addEventListener('pointercancel', onUp, true);
+    function paintAll(force = false) {
+      if (!loaded || !wrap.isConnected) return;
+      if (cur != null && byId(cur)) lastChain = chain(cur).map(x => x.id);   // a deleted item falls back to the nearest one above
+      paintHead();
+      panes.classList.toggle('is-root', cur == null);
+      paintPane(col1, col1Items, force);
+      paintPane(col2, col2Items, force);
+      paintPane(detail, () => (cur == null ? overviewItems() : detailItems(byId(cur))), force);
+    }
+
+    // ---- header: 位置, the save status, the read-only note
+    function paintHead() {
+      const items = [{ id: null, code: '', title: cardNow().title }, ...(cur != null ? chain(cur) : []).map(c => ({ id: c.id, code: codeOf(c), title: titleOf(c) }))];
+      const a = document.activeElement, key = crumbs.contains(a) ? a.dataset.k : null;
+      crumbs.replaceChildren(...items.map((x, i) => {
+        const last = i === items.length - 1;
+        const b = el('button', { class: 'kb-nav-crumb' + (last ? ' is-last' : ''), type: 'button', 'aria-current': last ? 'location' : null, title: x.title,
+          dataset: { k: `crumb:${x.id ?? 'card'}` } }, x.code ? el('span', { class: 'kb-nav-code', text: x.code }) : null, el('span', { class: 'kb-nav-crumb-t', text: x.title }));
+        b.addEventListener('click', () => go(x.id));
+        return el('span', { class: 'kb-nav-crumbi' }, i ? el('span', { class: 'kb-nav-sep', 'aria-hidden': 'true', text: '›' }) : null, b);
+      }));
+      crumbs.classList.toggle('is-long', items.length > 2);
+      if (key) crumbs.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+      const c = byId(cur);
+      const ro = hist() ? _t('歷史案件：只能瀏覽與搜尋，欄位以文字顯示。')
+        : cardNow().can_edit === false && (!c || !(c.task.can_edit || c.task.can_update || c.task.can_assign || c.can_edit_body)) ? _t('唯讀：你可以瀏覽、搜尋和留言；欄位以文字顯示。') : '';
+      roBar.textContent = ro; roBar.hidden = !ro;
+      full.textContent = hist() || cardNow().can_edit === false ? _t('檢視卡片') : _t('完整編輯');
+      paintStatus();
+    }
+    function paintStatus() {
+      const failed = [...sv.failed(), ...bodySv.failed()];
+      const savedAt = [sv.savedAt(), bodySv.savedAt()].filter(Boolean).sort((a, b) => b - a)[0];
+      statusEl.classList.toggle('is-bad', failed.length > 0);
+      if (hist()) statusEl.textContent = _t('歷史案件・只能檢視');
+      else if (failed.length) {
+        if (failed.every(([, f]) => f.kind === 'net')) {
+          const again = el('button', { class: 'kb-link-btn', type: 'button', text: _t('重試') });
+          again.addEventListener('click', () => { sv.retryNet(); bodySv.retryNet(); });
+          statusEl.replaceChildren(el('span', { text: _t('⚠ 儲存失敗・') }), again);
+        } else statusEl.textContent = failed.length === 1 ? _t('⚠ 1 個欄位沒存：{0}', failed[0][1].err.message) : _t('⚠ {0} 個欄位沒存', failed.length);
+      } else if (sv.pending() || bodySv.pending()) statusEl.textContent = _t('儲存中…');
+      else if (savedAt) statusEl.textContent = _t('已儲存 {0}', hm(savedAt));
+      else if (!roBar.hidden) statusEl.textContent = _t('唯讀');
+      else statusEl.textContent = _t('自動儲存');
+    }
+
+    // ---- going somewhere: what is open for the item left is committed or put away
+    function go(id, { key = false } = {}) {
+      if (titleEditing != null) commitTitle(false);
+      if (descEditing != null) commitDesc(false);
+      const moved = id !== cur;
+      cur = id;
+      editCmt = replyOpen = timeOpen = editEntry = null;
+      clearSearch();
+      paintAll(true);
+      if (moved) detail.scrollTop = 0;
+      if (moved && box.scrollTop) box.scrollTop = 0;            // phones: the window scrolls as a whole
+      const a = document.activeElement;
+      if (key || !a || a === document.body || !wrap.contains(a)) focusCur(key);
+    }
+    /** the row of the item chosen (col2, else col1), else the detail's title */
+    function focusCur(scroll = true) {
+      const k = `row:${cur}`;
+      const row = [col2, col1].map(p => p.querySelector(`[data-k="${CSS.escape(k)}"]`)).find(n => n && n.offsetParent);
+      const n = row || detail.querySelector('.kb-nav-title');
+      n?.focus({ preventScroll: true });
+      if (row && scroll) row.scrollIntoView({ block: 'nearest' });
+    }
+
+    // ---- loading
+    let askedSeq = 0, shownSeq = 0, lastSig = null;
+    const sigOf = t => (t ? JSON.stringify([t.comments, t.subtasks || null, t.updated_at || null]) : null);
+    async function loadComments(force = false) {
+      const my = ++askedSeq;
+      try {
+        const at = Date.now();
+        const list = await api(base);
+        if (my < shownSeq || !wrap.isConnected) return;
+        shownSeq = my;
+        threads = list; fetchedAt = Date.now();
+        sv.fresh(at);
+        for (const [k, b] of descBase) if (b.at < at) descBase.delete(k);
+        paths = TT.wbs.paths(subs().sort(byOrder), x => x.task_parent_id);
+        const first = !loaded;
+        loaded = true;
+        if (cur != null && !byId(cur)) {                         // gone (deleted, made a comment again): the nearest item above
+          if (first && asked != null) toast(_t('找不到這個子任務，已改為顯示整張卡片'), true);
+          cur = [...lastChain].reverse().find(id => byId(id)) ?? null;
+          force = true;
+        }
+        if (prompt && !byId(prompt.cid)) prompt = null;
+        paintAll(force);
+        if (first && !wrap.contains(document.activeElement)) { if (cur != null) focusCur(); else detail.querySelector('.kb-nav-title')?.focus({ preventScroll: true }); }
+      } catch (e) {
+        if (!loaded) detail.replaceChildren(el('p', { class: 'kb-nav-empty', text: e.message })); else toast(e.message, true);
+      }
+    }
+    async function refreshCard() {
+      try {
+        const fresh = await api(`/api/tasks/${card.id}`);
+        remember([fresh]);
+        const i = tasks.findIndex(x => x.id === fresh.id);
+        if (i >= 0) tasks[i] = fresh;
+        card = fresh;
+        lastSig = sigOf(fresh);
+        paintAll();
+      } catch { /* the board's reload brings it */ }
+    }
+    let soonT = null, boardT = null;
+    function boardSoon() {
+      clearTimeout(boardT);
+      boardT = setTimeout(() => load(true).then(() => { lastSig = sigOf(find(card.id)); }).catch(() => {}), 1000);
+    }
+    /** after a field was saved: the items (150 ms), the card, the board (1 s) */
+    function soon() { clearTimeout(soonT); soonT = setTimeout(() => { loadComments(); refreshCard(); }, 150); boardSoon(); }
+    /** after adding, deleting, a comment or the timer: now */
+    async function refreshNow(force = true) { clearTimeout(soonT); await Promise.all([loadComments(force), refreshCard()]); boardSoon(); }
+
+    // ================================================================ col1 / col2
+    /** one item in a list: status, number, name, who (people), done/total of everything below (or the due date), › */
+    function navRow(c, on) {
+      const stKey = V(c, 'status') || 'new', st = STATUS[stKey] || STATUS.new, has = kids(c.id).length > 0, r = has ? roll(c.id) : null;
+      const due = V(c, 'due_at'), late = lateOf(c) || (r && r.late > 0), code = codeOf(c), title = titleOf(c), who = people ? V(c, 'assignee') : null;
+      const b = el('button', { class: 'kb-nav-row' + (on ? ' is-on' : '') + (CLOSED.has(stKey) ? ' is-closed' : ''), type: 'button', style: { '--c': st.color },
+        dataset: { k: `row:${c.id}` }, 'aria-current': on ? 'true' : null, title: `${code ? code + ' ' : ''}${title}（${stName(st)}）` },
+        el('span', { class: 'kb-nav-dot', 'aria-hidden': 'true' }),
+        code ? el('span', { class: 'kb-nav-code', text: code }) : null,
+        el('span', { class: 'kb-nav-rtitle', text: title }),
+        who ? TT.avatar(who, 18) : null,
+        el('span', { class: 'kb-nav-meta' + (late ? ' is-late' : ''), text: has ? `${r.done}/${r.total}` : short(due) }),
+        el('span', { class: 'kb-nav-more', 'aria-hidden': 'true', text: has ? '›' : '' }));
+      b.addEventListener('click', () => go(c.id));
+      return b;
+    }
+    /** the card on top of col1: status, kind, name, a bar per status, done/total, overdue, dates */
+    function cardHead(on) {
+      const t = cardNow(), st = STATUS[t.status] || STATUS.new, all = subs().filter(c => V(c, 'status') !== 'canceled'), r = roll(null);
+      const order = ['complete', 'ongoing', 'pending', 'onhold', 'new'];
+      const starts = subs().map(c => V(c, 'start_at')).filter(Boolean).sort(), dues = subs().map(c => V(c, 'due_at')).filter(Boolean).sort();
+      const from = starts[0] || t.start_at, to = dues[dues.length - 1] || t.due_at;
+      const b = el('button', { class: 'kb-nav-chead' + (on ? ' is-on' : ''), type: 'button', dataset: { k: 'card' }, title: _t('整張卡片') },
+        el('span', { class: 'kb-nav-chead-top' }, el('span', { class: 'kb-nav-stchip', style: { '--c': st.color }, text: TT_LANG === 'en' ? st.label : st.zh }),
+          el('span', { class: 'kb-nav-kind', text: isProject(t) ? _t('主卡・專案') : _t('主卡・維運') })),
+        el('span', { class: 'kb-nav-chead-t', text: t.title }),
+        all.length ? el('span', { class: 'kb-nav-stbar', 'aria-hidden': 'true' }, order.map(k => [k, all.filter(c => (V(c, 'status') || 'new') === k).length]).filter(([, n]) => n)
+          .map(([k, n]) => el('span', { style: { flex: String(n), '--c': STATUS[k].color } }))) : null,
+        el('span', { class: 'kb-nav-stat' }, el('span', { text: `${r.done}/${r.total}` }), r.late ? el('span', { class: 'is-late', text: _t('逾期 {0}', r.late) }) : null,
+          from || to ? el('span', { text: `${short(from) || '—'} → ${short(to) || '—'}` }) : null));
+      b.addEventListener('click', () => go(null));
+      return b;
+    }
+    /** an item on top of a list (col1: the grandparent, col2: the parent): number, name, done/total, overdue, due */
+    function nodeHead(c, on) {
+      const r = roll(c.id), due = V(c, 'due_at');
+      const b = el('button', { class: 'kb-nav-nhead' + (on ? ' is-on' : ''), type: 'button', dataset: { k: `head:${c.id}` } },
+        el('span', { class: 'kb-nav-nhead-t' }, codeOf(c) ? el('span', { class: 'kb-nav-code', text: codeOf(c) }) : null, el('b', { text: titleOf(c) })),
+        el('span', { class: 'kb-nav-stat' }, el('span', { text: `${r.done}/${r.total}` }), r.late ? el('span', { class: 'is-late', text: _t('逾期 {0}', r.late) }) : null,
+          due ? el('span', { text: _t('到期 {0}', short(due)) }) : null));
+      b.addEventListener('click', () => go(c.id));
+      return b;
+    }
+    /** the card on top of col2 (the overview): its name and counts */
+    function cardNode(on) {
+      const t = cardNow(), r = roll(null);
+      const b = el('button', { class: 'kb-nav-nhead' + (on ? ' is-on' : ''), type: 'button', dataset: { k: 'head:card' } },
+        el('span', { class: 'kb-nav-nhead-t' }, el('b', { text: t.title })),
+        el('span', { class: 'kb-nav-stat' }, el('span', { text: `${r.done}/${r.total}` }), r.late ? el('span', { class: 'is-late', text: _t('逾期 {0}', r.late) }) : null,
+          t.due_at ? el('span', { text: _t('到期 {0}', short(t.due_at)) }) : null));
+      b.addEventListener('click', () => go(null));
+      return b;
+    }
+    function col1Items() {
+      const c = byId(cur);
+      if (!c) return [];                                      // the overview: col2 has the card's items
+      const p = parentOf(c), g = p ? parentOf(p) : null, sel = p ? p.id : c.id;
+      return [g ? nodeHead(g, false) : cardHead(false),
+        el('div', { class: 'kb-nav-list', role: 'list', 'aria-label': g ? nameOf(g) : _t('主項') }, kids(g ? g.id : null).map(x => navRow(x, x.id === sel)))];
+    }
+    function col2Items() {
+      const c = byId(cur), p = parentOf(c);
+      const pid = c ? (p ? p.id : c.id) : null;
+      const list = kids(pid);
+      return [c ? nodeHead(p || c, !p) : cardNode(true),
+        el('div', { class: 'kb-nav-list', role: 'list' }, list.map(x => navRow(x, !!p && x.id === c.id))),
+        list.length ? null : el('p', { class: 'kb-nav-empty', text: _t('還沒有子任務') }),
+        addBox(pid, 'col')];
+    }
+    /** ＋ 新增: Enter adds below pid (null: the card) */
+    function addBox(pid, where) {
+      if (!canAdd(pid)) return null;
+      const k = `add:${where}:${pid ?? 'card'}`, p = byId(pid);
+      const label = where === 'col' ? (p ? _t('＋ 新增 {0} 的子任務，按 Enter', nameOf(p)) : _t('＋ 新增子任務，按 Enter'))
+        : (p ? _t('新增 {0} 的下層子任務，按 Enter', nameOf(p)) : _t('新增子任務，按 Enter'));
+      const inp = el('input', { class: 'kb-nav-addin', maxlength: '200', placeholder: label, 'aria-label': label, dataset: { k }, value: drafts.get(k) || '' });
+      inp.addEventListener('input', () => setDraft(k, inp.value));
+      inp.addEventListener('keydown', async e => {
+        if (e.isComposing) return;
+        if (e.key === 'Escape' && inp.value) { e.preventDefault(); e.stopPropagation(); inp.value = ''; drafts.delete(k); return; }
+        if (e.key !== 'Enter' || !inp.value.trim()) return;
+        e.preventDefault(); e.stopPropagation();
+        const title = inp.value.trim();
+        inp.disabled = true;
+        try {
+          await api(`/api/tasks/${card.id}/subtasks`, { method: 'POST', body: pid == null ? { title } : { title, parent: pid } });
+          drafts.delete(k); focusNext = k;
+          flash(_t('已新增：{0}', title));
+          await refreshNow(true);
+        } catch (err) { toast(err.message, true); inp.disabled = false; inp.focus(); }
+      });
+      return where === 'col' ? inp : el('label', { class: 'kb-nav-addrow' }, el('span', { 'aria-hidden': 'true', text: '+' }), inp);
+    }
+    const setDraft = (k, v) => { if (String(v ?? '').trim()) drafts.set(k, v); else drafts.delete(k); };
+
+    // ================================================================ detail: shared pieces
+    const sec = (cls, ...kids_) => el('section', { class: 'kb-nav-sec ' + cls }, ...kids_);
+    const h2 = (text, n) => el('div', { class: 'kb-nav-h2row' }, el('h2', { class: 'kb-nav-h2', text }), n != null ? el('span', { class: 'kb-nav-n', text: String(n) }) : null);
+    /** one lower item: number, status, name, who, due, › */
+    function kidRow(k) {
+      const stKey = V(k, 'status') || 'new', st = STATUS[stKey] || STATUS.new, due = V(k, 'due_at');
+      const who = people ? V(k, 'assignee') : null;
+      const b = el('button', { class: 'kb-nav-kid' + (CLOSED.has(stKey) ? ' is-closed' : ''), type: 'button', style: { '--c': st.color }, dataset: { k: `kid:${k.id}` } },
+        el('span', { class: 'kb-nav-code', text: codeOf(k) }),
+        el('span', { class: 'kb-nav-kst', text: TT_LANG === 'en' ? st.label : st.zh }),
+        el('span', { class: 'kb-nav-rtitle', text: titleOf(k) }),
+        people ? (who ? TT.avatar(who, 18) : el('span', { class: 'kb-nav-nobody', 'aria-hidden': 'true' })) : null,
+        el('span', { class: 'kb-nav-kdue' + (lateOf(k) ? ' is-late' : ''), text: short(due) }),
+        el('span', { class: 'kb-nav-more', 'aria-hidden': 'true', text: '›' }));
+      b.addEventListener('click', () => go(k.id));
+      return b;
+    }
+    function kidsSection(pid, title) {
+      const list = kids(pid), r = roll(pid);
+      return sec('kb-nav-kids',
+        h2(title, list.length ? `${r.done}/${r.total}` : '0'),
+        list.length ? el('div', { class: 'kb-nav-kidlist' }, list.map(kidRow)) : null,
+        addBox(pid, 'detail'));
+    }
+    /** a comment: who, when, text, images; 編輯 / 刪除 for whoever may; 回覆 on card comments */
+    function cmtNode(r, onReply) {
+      if (editCmt === r.id) return editBox(r);
+      const ed = r.can_edit_body && !hist() ? el('button', { class: 'kb-link-btn', type: 'button', dataset: { k: `ed:${r.id}` }, html: svg('edit') + `<span>${TT.esc(_t('編輯'))}</span>` }) : null;
+      const del = r.can_delete && !hist() ? el('button', { class: 'kb-link-btn is-danger', type: 'button', dataset: { k: `del:${r.id}` }, 'aria-label': _t('刪除留言'), html: svg('trash') + `<span>${TT.esc(_t('刪除'))}</span>` }) : null;
+      const rp = onReply && !hist() ? el('button', { class: 'kb-link-btn', type: 'button', dataset: { k: `rp:${r.id}` }, html: svg('message') + `<span>${TT.esc(_t('回覆'))}</span>` }) : null;
+      ed?.addEventListener('click', () => { editCmt = r.id; focusNext = `edit:${r.id}`; paintAll(true); });
+      del?.addEventListener('click', async () => {
+        if (!confirm(r.replies?.length ? _t('刪除這則留言與 {0} 則回覆？', r.replies.length) : _t('刪除這則留言？'))) return;
+        try { await api(`${base}/${r.id}`, { method: 'DELETE' }); flash(_t('已刪除留言')); await refreshNow(true); } catch (e) { toast(e.message, true); }
+      });
+      rp?.addEventListener('click', onReply);
+      return el('div', { class: 'kb-nav-cmt', dataset: { cid: r.id } },
+        people ? TT.avatar(r.author, 22) : null,
+        el('div', { class: 'kb-nav-cmt-main' },
+          el('div', { class: 'kb-nav-cmt-head' }, people ? el('strong', { text: TT.nameOf(r.author) }) : null,
+            el('small', { text: (r.created_at || '').slice(5, 16) + (r.edited_at ? _t('（已編輯）') : '') }), el('span', { class: 'spacer' }), rp, ed, del),
+          r.body ? TT.richText(r.body, [cardNow().owner, ...(cardNow().assignees || []), ...(cardNow().mentions || [])], { cls: 'kb-nav-cmt-body' }) : null,
+          r.images?.length ? thumbs(r.images, { size: 'sm' }) : null));
+    }
+    function editBox(r) {
+      const k = `edit:${r.id}`;
+      const ta = el('textarea', { class: 'textarea kb-nav-cin', rows: '3', 'aria-label': _t('修改留言'), dataset: { k } });
+      ta.value = drafts.get(k) ?? (r.body || '');
+      TT.richInput(ta, { people });
+      ta.addEventListener('input', () => { if (ta.value !== (r.body || '')) drafts.set(k, ta.value); else drafts.delete(k); });
+      const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('儲存') });
+      const no = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消') });
+      no.addEventListener('click', () => { drafts.delete(k); editCmt = null; focusNext = `ed:${r.id}`; paintAll(true); });
+      ok.addEventListener('click', async () => {
+        ok.disabled = true;
+        try {
+          await api(`${base}/${r.id}`, { method: 'PUT', body: { body: ta.value, if_match: { body: r.body || '' } } });
+          drafts.delete(k); editCmt = null; focusNext = `ed:${r.id}`;
+          flash(_t('已儲存：{0}', _t('留言')));
+          await refreshNow(true);
+        } catch (e) { toast(e.status === 409 ? _t('這則留言剛被別人修改，請重新開啟後再改') : e.message, true); ok.disabled = false; }
+      });
+      ta.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); ok.click(); }
+        else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); no.click(); }
+      });
+      return el('div', { class: 'kb-nav-cmt is-edit kb-nav-editing' }, el('div', { class: 'kb-nav-cmt-main' }, ta, el('div', { class: 'kb-nav-btns' }, no, ok)));
+    }
+    /** the comment box: Ctrl+Enter or 送出 (history: none) */
+    function composer(parentId, k, placeholder) {
+      if (hist()) return null;
+      const ta = el('textarea', { class: 'textarea kb-nav-cin', rows: '2', 'aria-label': _t('留言'), dataset: { k },
+        placeholder: placeholder + (people ? _t('（@ 提到同事，Ctrl+Enter 送出）') : _t('（Ctrl+Enter 送出）')) });
+      ta.value = drafts.get(k) || '';
+      TT.richInput(ta, { people });
+      ta.addEventListener('input', () => setDraft(k, ta.value));
+      const send = el('button', { class: 'btn kb-nav-send', type: 'button', text: _t('送出'), dataset: { k: `${k}:send` } });
+      let sending = false;
+      const go_ = async () => {
+        const body = ta.value;
+        if (!body.trim() || sending) return;
+        sending = true; send.disabled = true;
+        try {
+          await api(base, { method: 'POST', body: parentId ? { body, parent_id: parentId } : { body } });
+          drafts.delete(k); ta.value = ''; focusNext = k;
+          if (replyOpen === parentId) replyOpen = null;
+          flash(_t('已送出留言'));
+          await refreshNow(true);
+        } catch (e) { toast(e.message, true); }
+        sending = false; send.disabled = false;
+      };
+      send.addEventListener('click', go_);
+      ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); go_(); } });
+      return el('div', { class: 'kb-nav-composer' }, ta, send);
+    }
+    /** a facts grid of text (the card overview) */
+    function factsText(list) {
+      const grid = el('div', { class: 'kb-sf-grid', style: { '--cols': String(list.length) } },
+        list.map(([label, value]) => el('div', { class: 'kb-sf-f' }, el('span', { class: 'kb-sf-l', text: label }), value)));
+      return el('div', { class: 'kb-sf is-facts' }, grid);
+    }
+    const roText = (text, cls = '') => el('span', { class: 'kb-sf-ro' + (cls ? ' ' + cls : ''), text });
+    /** a collapsible box on the side: 排程, 提醒與附件 */
+    function sideBox(cls, open, onToggle, title, state, stateCls, body, tip) {
+      const t = el('button', { class: 'kb-nav-stoggle', type: 'button', 'aria-expanded': String(open), dataset: { k: `toggle:${cls}` } },
+        el('span', { class: 'kb-nav-chev', 'aria-hidden': 'true', text: open ? '▾' : '▸' }), el('span', { class: 'kb-nav-sname', text: title }),
+        state ? el('span', { class: 'kb-nav-sstate' + (stateCls ? ' ' + stateCls : ''), text: state }) : null);
+      t.addEventListener('click', onToggle);
+      return el('section', { class: 'kb-nav-sbox ' + cls }, el('div', { class: 'kb-nav-shead' }, t, tip ? TT.helpTip(tip) : null), open ? el('div', { class: 'kb-nav-sbody' }, body()) : null);
+    }
+
+    // ================================================================ detail: the card overview
+    function overviewItems() {
+      const t = cardNow(), st = STATUS[t.status] || STATUS.new, tm = timing(t), sub = t.subtasks || {};
+      const more = menuButton(el('button', { class: 'kb-nav-hbtn', type: 'button', dataset: { k: 'more' }, text: _t('更多 ⋯') }), () => [
+        { html: svg('link') + TT.esc(_t('複製連結')), run: () => copyLink(`${location.origin}/#/card/${card.id}`) },
+        window.TTAI?.on && window.TTAIPM && !hist() ? { html: svg('sparkles') + TT.esc(_t('賈維斯')), run: () => TTAIPM.open(card.id, { target: { card: card.id, sub: null } }) } : null,
+      ], _t('更多'));
+      const facts = [
+        people ? [_t('負責人'), (t.assignees || []).length ? el('span', { class: 'kb-sf-ro' }, t.assignees.map(p => el('span', { class: 'kb-sf-person' }, TT.avatar(p, 18), el('span', { text: TT.nameOf(p) })))) : roText(_t('未指派'), 'is-muted')] : null,
+        [_t('開始'), roText(t.start_at ? fmt(t.start_at, true) : '—', 'is-mono')],
+        [_t('到期'), roText(t.due_at ? fmt(t.due_at, true) : '—', 'is-mono' + (tm.due === 'overdue' ? ' is-over' : ''))],
+        [_t('優先'), roText((PRIORITIES.find(p => p[0] === (t.priority || 'normal')) || PRIORITIES[1])[1])],
+        [_t('工時 / 預估'), roText(`${fmtMin(sub.spent || 0)} / ${sub.estimate ? fmtMin(sub.estimate) : '—'}`, 'is-mono')],
+      ].filter(Boolean);
+      const desc = (t.description || '').trim();
+      const cmts = threads.filter(c => !c.task);
+      const spent = sub.spent || 0, est = sub.estimate || 0;
+      const fullBtn = el('button', { class: 'kb-link-btn', type: 'button', dataset: { k: 'full2' }, text: hist() || t.can_edit === false ? _t('檢視卡片 →') : _t('完整編輯 →') });
+      fullBtn.addEventListener('click', () => full.click());
+      return [
+        el('div', { class: 'kb-nav-dhead' },
+          el('div', { class: 'kb-nav-dtop' },
+            el('span', { class: 'kb-nav-kicker', text: isProject(t) ? _t('主卡・專案') : _t('主卡・維運') }),
+            el('span', { class: 'kb-nav-st is-static', style: { '--c': st.color } }, el('span', { class: 'kb-nav-st-dot', 'aria-hidden': 'true' }), el('span', { text: stText(st) })),
+            tm.due === 'overdue' ? el('span', { class: 'kb-nav-late', text: tm.dueText }) : null,
+            el('span', { class: 'spacer' }), more),
+          el('h1', { class: 'kb-nav-title', tabindex: '-1', dataset: { k: 'h1' }, text: t.title }),
+          factsText(facts),
+          el('p', { class: 'kb-nav-hint', text: _t('卡片的欄位在「完整編輯」修改；這裡可以新增子任務和留言。') })),
+        el('div', { class: 'kb-nav-dbody' },
+          el('div', { class: 'kb-nav-dmain' },
+            kidsSection(null, _t('子任務')),
+            sec('kb-nav-desc', h2(_t('說明')),
+              desc ? TT.richText(desc, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { cls: 'kb-nav-desc-text' }) : el('p', { class: 'kb-nav-muted', text: _t('沒有說明') }),
+              el('div', { class: 'kb-nav-btns is-start' }, fullBtn)),
+            sec('kb-nav-cmts', h2(_t('卡片留言'), cmts.length),
+              ...cmts.flatMap(c => [cmtNode(c, () => { replyOpen = replyOpen === c.id ? null : c.id; focusNext = replyOpen ? `reply:${c.id}` : `rp:${c.id}`; paintAll(true); }),
+                c.replies?.length || replyOpen === c.id ? el('div', { class: 'kb-nav-replies' }, (c.replies || []).map(r => cmtNode(r)),
+                  replyOpen === c.id ? composer(c.id, `reply:${c.id}`, _t('回覆 {0}…', TT.nameOf(c.author))) : null) : null]),
+              cmts.length ? null : el('p', { class: 'kb-nav-muted', text: _t('還沒有留言') }),
+              composer(null, 'cmt:card', _t('在卡片留言…')),
+              el('p', { class: 'kb-nav-hint', text: _t('子任務的留言留在各子任務裡，這裡只放整張卡片的討論。') }))),
+          el('div', { class: 'kb-nav-dside' },
+            el('section', { class: 'kb-nav-sbox kb-nav-time' },
+              el('div', { class: 'kb-nav-time-head' }, el('h2', { class: 'kb-nav-h2', text: _t('工時') }), el('span', { class: 'kb-nav-mono' + (est && spent > est ? ' is-over' : ''), text: `${fmtMin(spent)} / ${est ? fmtMin(est) : '—'}` })),
+              timeBar(spent, est),
+              el('p', { class: 'kb-nav-hint', text: _t('含所有下層；計時與明細在各子任務') })),
+            sideBox('kb-nav-sched', schedOpen, () => { schedOpen = !schedOpen; TT.store.set('kb-nav-sched-open', schedOpen); paintAll(true); },
+              _t('排程（甘特）'), baselineText(t) || '', '', () => scheduleText({ ...t, deps: t.deps || [] }, { onDep: goDep }).el, TIPS.sched),
+            (t.images || []).length || (t.files || []).length ? el('section', { class: 'kb-nav-sbox' }, el('div', { class: 'kb-nav-time-head' }, el('h2', { class: 'kb-nav-h2', text: _t('附件') }),
+              el('span', { class: 'kb-nav-n', text: String((t.images || []).length + (t.files || []).length) })), thumbs([...(t.images || []), ...(t.files || [])], { size: 'sm' })) : null)),
+      ];
+    }
+    function timeBar(spent, est) {
+      const pct = est ? Math.min(100, Math.round(spent / est * 100)) : 0;
+      return el('div', { class: 'kb-nav-bar', role: 'img', 'aria-label': est ? _t('已用 {0}%', Math.round(spent / est * 100)) : _t('沒有預估') },
+        el('i', { class: est && spent > est ? 'is-over' : '', style: { width: `${pct}%` } }));
+    }
+
+    // ================================================================ detail: one item
+    function detailItems(c) {
+      if (!c) return [];
+      const s = c.task, code = codeOf(c), stKey = V(c, 'status') || 'new', st = STATUS[stKey] || STATUS.new;
+      const tm = timing({ status: stKey, due_at: V(c, 'due_at') });
+      const up = el('button', { class: 'kb-nav-hbtn kb-nav-up', type: 'button', dataset: { k: 'up' }, text: _t('‹ 上一層') });
+      up.addEventListener('click', () => go(c.task_parent_id || null));
+      let stCtl;
+      if (s.can_update && !hist()) {
+        stCtl = menuButton(el('button', { class: 'kb-nav-st', type: 'button', style: { '--c': st.color }, dataset: { k: 'st' }, title: _t('狀態（點一下修改）') },
+          el('span', { class: 'kb-nav-st-dot', 'aria-hidden': 'true' }), el('span', { text: stText(st) }), el('span', { class: 'kb-nav-caret', 'aria-hidden': 'true', text: '▾' })),
+        () => [kids(c.id).length ? { hint: TIPS.derived } : null,
+          ...SUB_STATUSES.map(x => ({ text: stText(x), c: x.color, on: x.key === (V(c, 'status') || 'new'), run: () => setStatus(c, x.key) }))], _t('狀態'));
+      } else stCtl = el('span', { class: 'kb-nav-st is-static', style: { '--c': st.color } }, el('span', { class: 'kb-nav-st-dot', 'aria-hidden': 'true' }), el('span', { text: stText(st) }));
+      const more = menuButton(el('button', { class: 'kb-nav-hbtn', type: 'button', dataset: { k: 'more' }, text: _t('更多 ⋯') }), () => moreItems(c), _t('更多'));
+      return [
+        el('div', { class: 'kb-nav-dhead' },
+          el('div', { class: 'kb-nav-dtop' }, up, code ? el('span', { class: 'kb-nav-dcode', text: code }) : null, stCtl,
+            tm.due === 'overdue' ? el('span', { class: 'kb-nav-late', text: tm.dueText }) : null, el('span', { class: 'spacer' }), more),
+          titleNode(c),
+          subFields(cardNow(), c, { compact: false, kit })),
+        el('div', { class: 'kb-nav-dbody' },
+          el('div', { class: 'kb-nav-dmain' },
+            kidsSection(c.id, _t('下層子任務')),
+            descSection(c),
+            sec('kb-nav-cmts', h2(_t('留言'), (c.replies || []).length),
+              ...(c.replies || []).map(r => cmtNode(r)),
+              composer(c.id, `cmt:${c.id}`, _t('留言…')))),
+          el('div', { class: 'kb-nav-dside' }, timeSection(c), schedSection(c), remindSection(c))),
+      ];
+    }
+    function setStatus(c, v) {
+      if (v === (V(c, 'status') || 'new')) return;
+      if (v === 'complete' && kids(c.id).some(k => !CLOSED.has(V(k, 'status'))) && !confirm(_t('底下還有子任務沒完成，仍要改成 Complete？'))) return;
+      put(c, { status: v });
+    }
+    function moreItems(c) {
+      const s = c.task, ai = !!window.TTAI?.on;
+      return [
+        { html: svg('link') + TT.esc(_t('複製連結')), run: () => copyLink(`${location.origin}/#/card/${card.id}/s/${c.id}`) },
+        ai ? { html: svg('sparkles') + TT.esc(_t('AI 建議')), run: () => TTAI.suggest({ card_id: card.id, comment_id: c.id, title: s.title }, c.can_edit_body && !hist() ? text => openDesc(c, text) : null) } : null,
+        ai && window.TTAIPM && !hist() ? { html: svg('sparkles') + TT.esc(_t('賈維斯')), run: () => TTAIPM.open(card.id, { target: { card: card.id, sub: c.id } }) } : null,
+        !c.task_parent_id && c.can_make_task && !kids(c.id).length && !hist() ? { text: _t('改回一般留言'), run: () => backToComment(c) } : null,
+        c.can_delete && !hist() ? { sep: true } : null,
+        c.can_delete && !hist() ? { html: svg('trash') + TT.esc(_t('刪除')), danger: true, run: () => removeItem(c) } : null,
+      ];
+    }
+    async function copyLink(url) {
+      try { await navigator.clipboard.writeText(url); flash(_t('已複製連結')); }
+      catch { prompt_(_t('複製這個連結：'), url); }
+    }
+    const prompt_ = (msg, v) => window.prompt(msg, v);
+    async function backToComment(c) {
+      if (!confirm(_t('把「{0}」改回一般留言？（工時記錄會保留）', titleOf(c)))) return;
+      try {
+        await api(`${base}/${c.id}/task`, { method: 'PUT', body: { is_task: false } });
+        go(null);
+        flash(_t('已改回一般留言（在卡片留言）'));
+        await refreshNow(true);
+      } catch (e) { toast(e.message, true); }
+    }
+    async function removeItem(c) {
+      const n = below(c.id).length;
+      if (!confirm(_t('刪除「{0}」？', titleOf(c)) + (n ? _t('\n底下 {0} 個子任務也會一起刪除。', n) : ''))) return;
+      try {
+        await api(`${base}/${c.id}`, { method: 'DELETE' });
+        go(c.task_parent_id || null);
+        flash(_t('已刪除：{0}', titleOf(c)));
+        await refreshNow(true);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // ---- the title: click to edit; Enter or leaving saves, Esc puts it back
+    function titleNode(c) {
+      const s = c.task, can = !!s.can_edit && !hist(), text = titleOf(c);
+      if (titleEditing === c.id && can) {
+        const k = `title:${c.id}`;
+        const inp = el('input', { class: 'input kb-nav-title-in', maxlength: '200', 'aria-label': _t('子任務名稱'), dataset: { k }, value: drafts.get(k) ?? text });
+        inp.addEventListener('input', () => drafts.set(k, inp.value));
+        inp.addEventListener('keydown', e => {
+          if (e.isComposing) return;
+          if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitTitle(); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drafts.delete(k); titleEditing = null; focusNext = 'h1'; paintAll(true); }
+        });
+        inp.addEventListener('blur', () => setTimeout(() => {
+          if (titleEditing === c.id && document.hasFocus() && !inp.contains(document.activeElement) && wrap.isConnected) commitTitle(false);
+        }, 0));
+        return inp;
+      }
+      const h = el('h1', { class: 'kb-nav-title' + (can ? ' can-edit' : ''), tabindex: can ? '0' : '-1', dataset: { k: 'h1' }, text });
+      if (can) {
+        h.setAttribute('role', 'button');
+        h.title = _t('點一下編輯');
+        const start = () => { titleEditing = c.id; focusNext = `title:${c.id}`; paintAll(true); detail.querySelector('.kb-nav-title-in')?.select(); };
+        h.addEventListener('click', start);
+        h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); } });
+      }
+      return h;
+    }
+    function commitTitle(back = true) {
+      const c = byId(titleEditing);
+      const k = `title:${titleEditing}`, v = (drafts.get(k) ?? '').trim();
+      titleEditing = null;
+      if (c && drafts.has(k)) {
+        if (!v) toast(_t('名稱不能空白，已改回原本的名稱'), true);
+        else if (v !== titleOf(c)) put(c, { title: v });
+      }
+      drafts.delete(k);
+      if (back) focusNext = 'h1';
+      paintAll(true);
+    }
+
+    // ---- 說明: text; a click opens the editor (toolbar while editing, 完成, AI 建議); 完成 / Ctrl+Enter / leaving saves
+    const storedDesc = c => (c.body && c.body.trim() !== (c.task.title || '').trim() ? c.body : '');
+    const descOf = c => bodySv.get(`desc:${c.id}`)?.job?.view?.body ?? descSent.get(c.id) ?? storedDesc(c);
+    let unwatchDesc = null;
+    function openDesc(c, append) {
+      if (!c.can_edit_body || hist()) return;
+      const k = `desc:${c.id}`;
+      if (descEditing !== c.id) { if (descEditing != null) commitDesc(false); descEditing = c.id; watchDesc(); }
+      if (append) drafts.set(k, ((drafts.get(k) ?? descOf(c)).trim() ? (drafts.get(k) ?? descOf(c)).trimEnd() + '\n\n' : '') + append);
+      focusNext = k;
+      paintAll(true);
+    }
+    /** a click or the focus outside the description (not in its @ list, link box, a menu or a「!」bubble) saves it */
+    function watchDesc() {
+      unwatchDesc?.();
+      let down = false;
+      const sel = '.kb-nav-descsec';
+      const away = x => !!x && x.isConnected !== false && !x.closest?.(`${sel}, .mention-pop, .rt-linkpop, .kb-menu, .help-bubble`) && TT.topModal() === wrap;
+      const pd = () => { down = true; };
+      const pu = e => { down = false; if (away(e.target)) commitDesc(false); };
+      const fi = e => { if (!down && away(e.target)) commitDesc(false); };
+      document.addEventListener('pointerdown', pd, true);
+      document.addEventListener('pointerup', pu, true);
+      document.addEventListener('focusin', fi, true);
+      unwatchDesc = () => { document.removeEventListener('pointerdown', pd, true); document.removeEventListener('pointerup', pu, true); document.removeEventListener('focusin', fi, true); unwatchDesc = null; };
+    }
+    function commitDesc(back = true) {
+      const c = byId(descEditing), k = `desc:${descEditing}`;
+      descEditing = null; unwatchDesc?.();
+      if (c && drafts.has(k)) {
+        const v = drafts.get(k).trim(), was = descOf(c);
+        if (v !== was.trim()) saveDesc(c, v);
+      }
+      drafts.delete(k);
+      if (back) focusNext = `descview:${c?.id}`;
+      setTimeout(() => paintAll(true), 0);              // after the click that left it has landed
+    }
+    function saveDesc(c, v) {
+      const key = `desc:${c.id}`;
+      descSent.set(c.id, v);
+      bodySv.put(key, { body: { cid: c.id, body: v }, view: { body: v },
+        match: () => ({ body: descBase.has(c.id) ? descBase.get(c.id).v : storedDesc(byId(c.id) || c) }),
+        onOk: () => { descSent.delete(c.id); descBase.set(c.id, { v, at: Date.now() }); flash(_t('已儲存：{0}', `${nameOf(c)} ${_t('說明')}`)); soon(); },
+        onFail: () => { descSent.delete(c.id); paintAll(); },
+        onDrop: () => { descSent.delete(c.id); paintAll(); } });
+      paintAll();
+    }
+    function descSection(c) {
+      const can = !!c.can_edit_body && !hist(), k = `desc:${c.id}`, text = descOf(c), f = bodySv.get(k);
+      if (descEditing === c.id && can) {
+        const ta = el('textarea', { class: 'textarea kb-nav-desc-in', rows: '5', 'aria-label': _t('說明'), dataset: { k },
+          placeholder: people ? _t('細節、步驟、注意事項…（@ 提到同事）') : _t('細節、步驟、注意事項…') });
+        ta.value = drafts.get(k) ?? text;
+        if (!drafts.has(k)) drafts.set(k, ta.value);
+        TT.richInput(ta, { people });
+        ta.addEventListener('input', () => drafts.set(k, ta.value));
+        ta.addEventListener('keydown', e => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); commitDesc(); }
+          else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); drafts.delete(k); descEditing = null; unwatchDesc?.(); focusNext = `descview:${c.id}`; paintAll(true); }
+        });
+        const done = el('button', { class: 'btn btn-sm', type: 'button', text: _t('完成'), dataset: { k: `descdone:${c.id}` } });
+        done.addEventListener('click', () => commitDesc());
+        const ai = aiSuggestBtn({ card_id: card.id, comment_id: c.id, title: c.task.title }, ta);
+        ai?.classList.add('btn-sm');
+        return sec('kb-nav-descsec kb-nav-editing', h2(_t('說明')), ta, el('div', { class: 'kb-nav-btns' }, ai, done));
+      }
+      let view;
+      if (text.trim()) {
+        const rich = TT.richText(text, [cardNow().owner, ...(cardNow().assignees || []), ...(cardNow().mentions || [])], { cls: 'kb-nav-desc-text' });
+        if (can) {
+          view = el('div', { class: 'kb-nav-descview', role: 'button', tabindex: '0', title: _t('點一下編輯'), dataset: { k: `descview:${c.id}` } }, rich);
+          view.addEventListener('click', e => { if (!e.target.closest('a, button')) openDesc(c); });
+          view.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === view) { e.preventDefault(); openDesc(c); } });
+        } else view = rich;
+      } else if (can) {
+        view = el('button', { class: 'kb-nav-adddesc', type: 'button', dataset: { k: `descview:${c.id}` }, text: _t('＋ 加說明') });
+        view.addEventListener('click', () => openDesc(c));
+      } else view = el('p', { class: 'kb-nav-muted', text: _t('沒有說明') });
+      return sec('kb-nav-descsec', h2(_t('說明')), view, f ? descError(c, k, f) : null);
+    }
+    function descError(c, k, { err, kind }) {
+      const drop = el('button', { class: 'kb-link-btn', type: 'button', text: _t('放棄這次修改') });
+      drop.addEventListener('click', () => bodySv.drop(k));
+      if (kind === 'conflict') {
+        const mine = el('button', { class: 'btn btn-sm', type: 'button', text: _t('用我的') });
+        const theirs = el('button', { class: 'btn btn-sm', type: 'button', text: _t('用對方的') });
+        mine.addEventListener('click', () => bodySv.retry(k, true));
+        theirs.addEventListener('click', () => { bodySv.drop(k); refreshNow(true); });
+        const v = String(err.detail?.current?.body ?? '').replace(/\s+/g, ' ').slice(0, 40) || _t('（空白）');
+        return el('div', { class: 'kb-ed-conflict', role: 'alert' }, el('span', { text: _t('「{0}」剛被別人改成 {1}', _t('說明'), v) }), el('span', { class: 'spacer' }), mine, theirs);
+      }
+      if (kind === 'net') {
+        const again = el('button', { class: 'kb-link-btn', type: 'button', html: svg('refresh') + `<span>${TT.esc(_t('重試'))}</span>` });
+        again.addEventListener('click', () => bodySv.retry(k));
+        return el('div', { class: 'kb-ed-err', role: 'alert' }, el('span', { text: _t('⚠ 沒有存到（連不上伺服器），你的修改還在') }), again, drop);
+      }
+      return el('div', { class: 'kb-ed-err', role: 'alert' }, el('span', { text: `${_t('說明')}：${err.message}` }), drop);
+    }
+
+    // ---- side: 工時 (bar, own + below, the clock, ▶ / ■ and the note asked after it, + 記錄, the log)
+    function timeSection(c) {
+      const s = c.task, spent = s.spent_minutes || 0, est = V(c, 'estimate_minutes') || 0, running = s.my_timer;
+      const all = treeMinutes(c.id), code = nameOf(c);
+      const others = (s.entries || []).filter(e => e.running && !(running && e.id === running.id));
+      const can = s.can_update && !hist() && (running || !CLOSED.has(V(c, 'status') || 'new'));
+      const btns = can ? (() => {
+        const tb = el('button', { class: 'btn btn-sm kb-nav-timer' + (running ? ' is-on' : ''), type: 'button', dataset: { k: `timer:${c.id}` },
+          text: running ? _t('■ 停止計時') : _t('▶ 計時'), title: running ? _t('停止計時並記下這段工時') : _t('開始計時（再按一次停止，工時自動記錄）') });
+        tb.addEventListener('click', async () => {
+          tb.disabled = true;
+          try {
+            const r = await api(`${base}/${c.id}/timer`, { method: 'POST', body: { action: running ? 'stop' : 'start', work_date: isoDay(now()) } });
+            if (running && r?.entry) { prompt = { cid: c.id, entry: r.entry }; focusNext = `tn:${c.id}`; } else focusNext = `timer:${c.id}`;
+            flash(running ? _t('已停止計時：{0}', code) : _t('開始計時：{0}', code));
+          } catch (e) { toast(e.message, true); }
+          await refreshNow(true);
+        });
+        const add = el('button', { class: 'btn btn-sm btn-ghost kb-nav-addtime', type: 'button', dataset: { k: `addtime:${c.id}` }, 'aria-expanded': String(timeOpen === c.id), text: _t('＋ 記錄') });
+        add.addEventListener('click', () => { timeOpen = timeOpen === c.id ? null : c.id; editEntry = null; focusNext = timeOpen ? `th:${c.id}` : `addtime:${c.id}`; paintAll(true); });
+        return el('div', { class: 'kb-nav-btns is-split' }, tb, add);
+      })() : null;
+      const form = (() => {
+        const close_ = () => { ['th', 'tm', 'td', 'tn'].forEach(p => drafts.delete(`${p}:${c.id}`)); };
+        let f = null;
+        if (prompt?.cid === c.id) f = timeForm(card.id, c, { entry: prompt.entry, prompt: true, done: () => { close_(); prompt = null; flash(_t('已記錄工時：{0}', code)); return refreshNow(true); }, cancel: () => { close_(); prompt = null; focusNext = `timer:${c.id}`; paintAll(true); } });
+        else if (editEntry?.cid === c.id) f = timeForm(card.id, c, { entry: editEntry.entry, done: () => { close_(); editEntry = null; flash(_t('已儲存：{0}', `${code} ${_t('工時')}`)); return refreshNow(true); }, cancel: () => { close_(); editEntry = null; paintAll(true); } });
+        else if (timeOpen === c.id) f = timeForm(card.id, c, { done: () => { close_(); timeOpen = null; focusNext = `addtime:${c.id}`; flash(_t('已記錄工時：{0}', code)); return refreshNow(true); }, cancel: () => { close_(); timeOpen = null; focusNext = `addtime:${c.id}`; paintAll(true); } });
+        if (!f) return null;
+        f.classList.add('kb-nav-editing');
+        const ins = f.querySelectorAll('input');           // hours, minutes, date, note: kept across repaints
+        ['th', 'tm', 'td', 'tn'].forEach((p, i) => {
+          const inp = ins[i], k = `${p}:${c.id}`;
+          if (!inp) return;
+          inp.dataset.k = k;
+          if (drafts.has(k)) inp.value = drafts.get(k);
+          inp.addEventListener('input', () => drafts.set(k, inp.value));
+        });
+        return f;
+      })();
+      const log = (s.entries || []).map(e => {
+        const ed = e.can_delete && !e.running && !hist() ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('修改'), 'aria-label': _t('修改'), dataset: { k: `te:${e.id}` }, html: svg('edit') }) : null;
+        const del = e.can_delete && !e.running && !hist() ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('刪除'), 'aria-label': _t('刪除'), dataset: { k: `tx:${e.id}` }, html: svg('trash') }) : null;
+        ed?.addEventListener('click', () => { editEntry = { cid: c.id, entry: e }; timeOpen = null; focusNext = `tn:${c.id}`; paintAll(true); });
+        del?.addEventListener('click', async () => {
+          if (!confirm(_t('刪除這筆工時？'))) return;
+          try { await api(`${base}/${c.id}/time/${e.id}`, { method: 'DELETE' }); flash(_t('已刪除工時')); await refreshNow(true); } catch (err) { toast(err.message, true); }
+        });
+        return el('div', { class: 'kb-nav-log' },
+          el('span', { class: 'kb-nav-mono', text: e.work_date ? short(e.work_date) : '' }),
+          el('b', { class: 'kb-nav-mono', text: e.running ? _t('計時中…') : fmtMin(e.minutes) }),
+          el('span', { class: 'kb-nav-lognote' + (e.note ? '' : ' is-empty'), text: e.note || (e.running ? '' : _t('（沒有說明）')) }),
+          people && e.user ? el('span', { class: 'kb-nav-logwho', text: TT.nameOf(e.user) }) : null, ed, del);
+      });
+      return el('section', { class: 'kb-nav-sbox kb-nav-time' },
+        el('div', { class: 'kb-nav-time-head' }, el('h2', { class: 'kb-nav-h2', text: _t('工時') }), TT.helpTip(TIPS.timelog),
+          el('span', { class: 'kb-nav-mono' + (est && spent > est ? ' is-over' : ''), text: `${fmtMin(spent)} / ${est ? fmtMin(est) : '—'}` })),
+        timeBar(spent, est),
+        all > spent ? el('p', { class: 'kb-nav-hint', text: _t('含下層 {0}', fmtMin(all)) }) : null,
+        running ? el('div', { class: 'kb-nav-running' }, el('span', { text: _t('計時中') }), liveClock(running.elapsed, fetchedAt)) : null,
+        others.length ? el('p', { class: 'kb-nav-hint', text: _t('{0} 計時中', others.map(e => TT.nameOf(e.user || {}) || _t('有人')).join('、')) }) : null,
+        btns, form,
+        log.length ? el('div', { class: 'kb-nav-logs' }, log) : el('p', { class: 'kb-nav-hint', text: _t('還沒有工時紀錄') }));
+    }
+
+    // ---- side: 排程 (milestone, predecessors with their lag, 共用時段, 實際開始, baseline); a predecessor is a link
+    function schedState(c) {
+      const st = V(c, 'status') || 'new', due = V(c, 'due_at'), tm = timing({ status: st, due_at: due });
+      if (st === 'complete') return [_t('已完成'), 'is-ok'];
+      if (st === 'canceled' || !due) return ['', ''];
+      if (tm.due === 'overdue') return [_t('延誤 {0} 天', Math.max(1, dayDiff(now(), parse(due).date))), 'is-late'];
+      const slip = c.task.base_due ? dayNum(due) - dayNum(c.task.base_due) : 0;
+      return slip > 0 ? [_t('延誤 {0} 天', slip), 'is-late'] : [_t('準時'), 'is-ok'];
+    }
+    function schedSection(c) {
+      const s = c.task, [state, cls] = schedState(c);
+      return sideBox('kb-nav-sched', schedOpen, () => { schedOpen = !schedOpen; TT.store.set('kb-nav-sched-open', schedOpen); focusNext = 'toggle:kb-nav-sched'; paintAll(true); },
+        _t('排程（甘特）'), state, cls, () => scheduleBlock({ key: `s:${c.id}`, editable: !!s.can_edit && !hist(), onDep: goDep,
+          item: { ...s, milestone: !!V(c, 'milestone'), deps: V(c, 'deps') || [], win: V(c, 'win') ?? null, started_at: V(c, 'started_at') ?? null, due_at: V(c, 'due_at') },
+          onChange: (part, all) => {
+            if (part.milestone && !V(c, 'due_at')) { toast(_t('里程碑需要到期日'), true); paintAll(true); return; }
+            put(c, part, part.deps ? { deps: all.deps } : part);       // the predecessors keep their names on screen
+          } }).el, TIPS.sched);
+    }
+    /** a predecessor: in this card, go there; a subtask of another card: its task window; a card: its editor */
+    async function goDep(d) {
+      const m = /^([ts]):(\d+)$/.exec(d.key || '');
+      if (!m) return;
+      const id = Number(m[2]);
+      if (m[1] === 't') { if (id === card.id) go(null); else requestClose(() => openTask(id)); return; }
+      if (byId(id)) { go(id); return; }
+      let cardId = d.card;
+      if (!cardId) cardId = (await ganttRows().catch(() => [])).find(r => r.id === id)?.card;
+      if (cardId) requestClose(() => openTaskWindow(cardId, id)); else toast(_t('找不到這個前置任務'), true);
+    }
+
+    // ---- side: 提醒與附件
+    function remindSection(c) {
+      const s = c.task, rv = V(c, 'remind'), due = V(c, 'due_at');
+      const files = [...(c.images || []), ...(uploads.get(c.id) || []).filter(x => !(c.images || []).some(y => y.id && y.id === x.id))];
+      const rText = rv == null ? _t('不提醒') : (REMINDS.find(r => r[0] === String(rv)) || [, String(rv)])[1];
+      const canFiles = !!c.can_edit_body && !hist();
+      const body = () => {
+        let ctl;
+        if (s.can_edit && !hist()) {
+          ctl = el('select', { class: 'select input-sm', 'aria-label': _t('提醒'), dataset: { k: `remind:${c.id}` }, disabled: !due },
+            REMINDS.map(([v, l]) => el('option', { value: v, text: l })));
+          ctl.value = rv == null ? '' : String(rv);
+          ctl.addEventListener('change', () => put(c, { remind: ctl.value === '' ? null : Number(ctl.value) }));
+        } else ctl = roText(rText);
+        const rm = due ? remindMoment({ due_at: due, remind: rv ?? null }) : null;
+        const hint = due ? _t('到期：{0}{1} · {2}', fmt(due, true), due.includes('T') ? '' : _t('（當天結束前）'), rm ? _t('提醒：') + fmtMoment(rm) : _t('不提醒')) : _t('沒有到期日就不會提醒');
+        const add = canFiles ? el('button', { class: 'btn btn-sm', type: 'button', dataset: { k: `addfile:${c.id}` }, html: svg('paperclip') + TT.esc(_t('＋ 附加檔案')) }) : null;
+        add?.addEventListener('click', () => pickFiles(list => addFiles(c, list)));
+        return el('div', { class: 'kb-nav-remind' },
+          el('label', { class: 'kb-nav-field' }, el('span', { class: 'kb-sf-l' }, _t('提醒'), TT.helpTip(TIPS.remind)), ctl),
+          el('p', { class: 'kb-nav-hint', text: hint }),
+          el('div', { class: 'kb-nav-field' }, el('span', { class: 'kb-sf-l', text: _t('附件') }),
+            files.length ? thumbs(files, { size: 'sm', onRemove: canFiles ? im => removeFile(c, im) : null }) : el('span', { class: 'kb-nav-hint', text: _t('沒有附件') })),
+          add ? el('div', { class: 'kb-nav-btns is-start' }, add, el('span', { class: 'kb-nav-hint', text: _t('也可以貼上（Ctrl+V）或拖進來；加入後立即儲存') })) : null);
+      };
+      return sideBox('kb-nav-remindbox', remindOpen, () => { remindOpen = !remindOpen; TT.store.set('kb-nav-remind-open', remindOpen); focusNext = 'toggle:kb-nav-remindbox'; paintAll(true); },
+        _t('提醒與附件'), `${rText}・${_t('附件 {0}', files.length)}`, '', body);
+    }
+    async function addFiles(c, list) {
+      if (!uploads.has(c.id)) uploads.set(c.id, []);
+      const arr = uploads.get(c.id);
+      remindOpen = true;
+      for (const f of list) {
+        const item = { ...localItem(f), file: null, uploading: true };
+        arr.push(item);
+        paintAll();
+        try {
+          const form = new FormData();
+          form.append('file', f, f.name || 'image.png'); form.append('target', 'comment'); form.append('comment_id', String(c.id));
+          Object.assign(item, await api(`/api/tasks/${card.id}/images`, { method: 'POST', form }), { uploading: false });
+          flash(_t('已附加：{0}', f.name || _t('圖片')));
+        } catch (e) { toast(e.message, true); arr.splice(arr.indexOf(item), 1); }
+      }
+      await refreshNow();
+      uploads.set(c.id, arr.filter(x => x.uploading));
+      paintAll();
+    }
+    async function removeFile(c, im) {
+      if (!confirm(_t('移除「{0}」？', im.name || _t('這個附件')))) return;
+      try { await api(`/api/tasks/${card.id}/images/${im.id}`, { method: 'DELETE' }); flash(_t('已移除：{0}', im.name || _t('這個附件'))); await refreshNow(true); }
+      catch (e) { toast(e.message, true); }
+    }
+
+    // ================================================================ search: by number or name; Enter picks
+    const found = text => {
+      const v = text.trim().toLowerCase();
+      if (!v) return [];
+      const list = subs().map(c => ({ c, code: codeOf(c).toLowerCase(), title: titleOf(c).toLowerCase() }));
+      const exact = list.filter(x => x.code && x.code === v);
+      const rest = list.filter(x => !exact.includes(x) && ((x.code && x.code.startsWith(v)) || x.title.includes(v)));
+      return [...exact, ...rest].slice(0, 8).map(x => x.c);
+    };
+    function paintHits() {
+      const on = !!q.trim() && document.activeElement === qIn;
+      hits.hidden = !on;
+      qIn.setAttribute('aria-expanded', String(on));
+      search.classList.toggle('is-open', on);
+      if (!on) { qIn.removeAttribute('aria-activedescendant'); return; }
+      const list = found(q);
+      hit = Math.max(0, Math.min(hit, list.length - 1));
+      hits.replaceChildren(...(list.length ? list.map((c, i) => {
+        const st = STATUS[V(c, 'status')] || STATUS.new;
+        const b = el('div', { class: 'kb-nav-hit' + (i === hit ? ' is-on' : ''), role: 'option', id: `kb-nav-hit-${i}`, 'aria-selected': String(i === hit), style: { '--c': st.color } },
+          el('span', { class: 'kb-nav-dot', 'aria-hidden': 'true' }), el('span', { class: 'kb-nav-code', text: codeOf(c) }), el('span', { class: 'kb-nav-rtitle', text: titleOf(c) }));
+        b.addEventListener('mousedown', e => { e.preventDefault(); pick(c); });
+        return b;
+      }) : [el('div', { class: 'kb-nav-nohit', text: _t('找不到「{0}」', q.trim()) })]));
+      if (list.length) qIn.setAttribute('aria-activedescendant', `kb-nav-hit-${hit}`); else qIn.removeAttribute('aria-activedescendant');
+    }
+    function clearSearch() { q = ''; qIn.value = ''; hit = 0; paintHits(); }
+    function pick(c) { clearSearch(); qIn.blur(); go(c.id, { key: true }); }
+    qIn.addEventListener('input', () => { q = qIn.value; hit = 0; paintHits(); });
+    qIn.addEventListener('focus', paintHits);
+    qIn.addEventListener('blur', () => setTimeout(paintHits, 0));
+    qIn.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { if (q) { e.preventDefault(); e.stopPropagation(); clearSearch(); } return; }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !hits.hidden) {
+        e.preventDefault(); e.stopPropagation();
+        const n = found(q).length;
+        if (n) { hit = (hit + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; paintHits(); }
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault(); e.stopPropagation();
+        const list = found(q), c = list[hit] || list[0];
+        if (c) pick(c);
+      }
+    });
+
+    // ================================================================ keys, paste / drop, closing
+    /** ↑ ↓ ← → and / when no box has the focus (and nothing is on top of the window): the window's, not the page's
+     *  (the command palette does not open; the image viewer, on top, keeps its arrows) */
+    const onKeyCap = e => {
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '/'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
+      if (TT.topModal() !== wrap || TT.popupOpen(e.key) || document.querySelector('.kb-menu, .help-bubble')) return;   // a menu has its own arrows
+      const a = document.activeElement;
+      if (isField(a) || a?.closest?.('.rt, .kb-nav-editing')) return;
+      if (e.key === '/') { e.preventDefault(); e.stopPropagation(); qIn.focus(); qIn.select(); return; }
+      if (!loaded) return;
+      const c = byId(cur);
+      let to;                                                // undefined: stay
+      if (e.key === 'ArrowRight') to = kids(c ? c.id : null)[0]?.id;
+      else if (e.key === 'ArrowLeft') to = c ? c.task_parent_id || null : undefined;
+      else if (c) {
+        const sib = kids(c.task_parent_id || null), i = sib.findIndex(x => x.id === c.id);
+        to = sib[i + (e.key === 'ArrowDown' ? 1 : -1)]?.id;
+      }
+      if (to === undefined) return;
+      e.preventDefault(); e.stopPropagation();
+      go(to, { key: true });
+    };
+    /** Esc that nothing in the window took (a menu, the search, an edit box take it first): close */
+    const onKeyEsc = e => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || TT.topModal() !== wrap || TT.popupOpen(e.key)) return;
+      e.preventDefault();
+      requestClose();
+    };
+    document.addEventListener('keydown', onKeyCap, true);
+    document.addEventListener('keydown', onKeyEsc);
+    wrap.addEventListener('mousedown', e => { if (e.target === wrap) requestClose(); });
+    xBtn.addEventListener('click', () => requestClose());
+    full.addEventListener('click', () => requestClose(() => openEditor(cardNow())));
+
+    // paste / drop files: the item shown gets them (提醒與附件)
+    const fileTarget = () => { const c = byId(cur); return c && c.can_edit_body && !hist() ? c : null; };
+    wrap.addEventListener('paste', e => {
+      const items = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file');
+      const c = fileTarget();
+      if (!items.length || !c) return;
+      e.preventDefault();
+      const ok = attachFiles(items);
+      if (ok.length) addFiles(c, ok);
+    });
+    const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+    wrap.addEventListener('dragenter', e => { if (hasFiles(e)) e.stopPropagation(); });     // not the page's "add a link" overlay
+    wrap.addEventListener('dragover', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      const c = fileTarget();
+      e.dataTransfer.dropEffect = c ? 'copy' : 'none';
+      dropMask.hidden = !c;
+      if (c) dropMask.textContent = _t('放開：附加到 {0}', nameOf(c));
+    });
+    wrap.addEventListener('dragleave', e => { if (e.target === wrap || !wrap.contains(e.relatedTarget)) dropMask.hidden = true; });
+    wrap.addEventListener('drop', e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      dropMask.hidden = true;
+      const c = fileTarget(), ok = c ? attachFiles(e.dataTransfer.files) : [];
+      if (c && ok.length) addFiles(c, ok);
+    });
+
+    /** something typed and not saved or sent (a comment, an add box, a time form …) */
+    const hasDraft = () => [...drafts.values()].some(v => String(v ?? '').trim());
+    let closing = false;
+    /** Save what is open, wait for the saves, then ask when something failed or was typed and not sent. */
+    async function requestClose(after) {
+      if (closing || !wrap.isConnected) return;
+      closing = true;
+      try {
+        const a = document.activeElement;
+        if (wrap.contains(a) && a.matches?.('input')) a.blur();          // a date, the estimate, a title: saved on leaving
+        if (titleEditing != null) commitTitle(false);
+        if (descEditing != null) commitDesc(false);
+        await Promise.all([sv.flush(), bodySv.flush()]);
+        if (!wrap.isConnected) return;
+        if ((sv.failed().length || bodySv.failed().length || hasDraft()) && !(await askBox(_t('有尚未儲存或送出的內容，仍要關閉？'), _t('仍要關閉')))) return;
+        close(); after?.();
+      } finally { closing = false; }
+    }
+    function close() {
+      wrap.remove();
+      document.removeEventListener('keydown', onKeyCap, true);
+      document.removeEventListener('keydown', onKeyEsc);
+      document.removeEventListener('tt:tasks', onTasks);
+      document.removeEventListener('pointerup', onUp, true);
+      document.removeEventListener('pointercancel', onUp, true);
+      document.querySelectorAll('.kb-menu').forEach(m => m.close?.(false));
+      unwatchDesc?.();
+      clearTimeout(soonT); clearTimeout(boardT); clearTimeout(refreshT); clearTimeout(flashT);
+      if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open');
+    }
+
+    // a change made elsewhere (other people, the portable copy's sync, the board): fetch the items again
+    let refreshT = null;
+    const onTasks = () => {
+      clearTimeout(refreshT);
+      refreshT = setTimeout(() => {
+        if (!wrap.isConnected) return;
+        const fresh = find(card.id);
+        if (!fresh) return;
+        card = fresh;
+        const s = sigOf(fresh);
+        if (s !== lastSig) { lastSig = s; loadComments(); } else paintAll();
+      }, 120);
+    };
+    document.addEventListener('tt:tasks', onTasks);
+    document.body.append(wrap);
+    document.body.classList.add('modal-open');
+    detail.append(el('p', { class: 'kb-nav-empty', text: _t('載入中…') }));
+    paintHead();
+    loadComments(true).then(() => { lastSig = sigOf(find(card.id)); });
+  }
+
+  return { TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
 })();

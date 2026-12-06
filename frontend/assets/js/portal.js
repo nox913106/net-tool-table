@@ -443,6 +443,12 @@
     else if ((m = hash.match(/^#\/help(?:\/([\w-]+))?$/)) && window.TTHelp) TTHelp.render(view, m[1]);
     else if ((m = hash.match(/^#\/aipm(?:\/(\w+)(?:\/(\d+))?)?$/)) && window.TTAIPMMY) TTAIPMMY.render(view, { tab: m[1] || 'chat', id: m[2] ? Number(m[2]) : null });
     else if ((m = hash.match(/^#\/ai(?:\/project\/(\d+)(?:\/(\w+))?)?$/)) && window.TTAI) TTAI.render(view, { project: m[1] ? Number(m[1]) : null, run: m[2] });
+    else if ((m = hash.match(/^#\/card\/(\d+)\/s\/(\d+)/)) && boardOn()) {   // 複製連結 in the task window: the board, with that subtask open
+      const id = Number(m[1]), sub = Number(m[2]);
+      history.replaceState(null, '', '#/board');
+      renderBoard();
+      TTBoard.load().then(() => TTBoard.openTaskWindow(id, sub)).catch(() => {});
+    }
     else if ((m = hash.match(/^#\/card\/(\d+)/)) && boardOn()) {          // a link from Teams: the board, with the card open
       const id = Number(m[1]);
       history.replaceState(null, '', '#/board');

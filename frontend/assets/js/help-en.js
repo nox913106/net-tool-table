@@ -33,6 +33,7 @@ window.TT_HELP_EN = [
         <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Send a comment</td></tr>
         <tr><td><kbd>Alt</kbd>+<kbd>↑</kbd>/<kbd>↓</kbd></td><td>Reorder subtasks</td></tr>
         <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd> (in search)</td><td>Open the full results page</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd> (task window)</td><td>Same level, up a level, down a level; <kbd>/</kbd> searches the subtasks (when not in a box)</td></tr>
       </table>` },
       { h: 'Your settings follow your account', b: 'Favorites, recent links, theme, sidebar state, board / Gantt / radar view choices, export format and language are stored in your profile on the server, so they are the same on any PC or browser.' },
       { h: 'Install as an app, mobile', b: 'The install button in the Chrome / Edge address bar (or the install icon in the header) installs IPMS as a standalone window; on a phone use “Add to Home Screen”. Phones, tablets and desktops are all supported.' },
@@ -326,24 +327,28 @@ window.TT_HELP_EN = [
   },
   {
     id: 'navigator', icon: 'layout', title: 'Task window',
-    intro: 'A floating window where subtasks open level by level from left to right — handy for deep work breakdowns.',
+    intro: 'One window for all of a card\'s subtasks: the two columns on the left are the level above and this level, the right side is the chosen item. Each field saves when you change it; there is no Save button.',
     items: [
-      { h: 'Opening it', b: '“Subtasks x/y ⧉” on a card, “Open in task window” in the editor\'s header, “Open in task window →” in an open subtask row, or a row in the project page list.' },
-      { h: 'Top: path and buttons', b: 'The path (card › subtask › …) jumps back to any level; “Full edit” opens the card editor; × closes (<kbd>Esc</kbd> too).' },
-      { h: 'First column: the card', b: `<ul>
-        <li>The card's status, start, due, hours and progress.</li>
-        <li>“Subtasks”: each subtask's (A, B …) status and name — click to open it on the right; “+ Add a subtask (Enter)” below.</li>
-        <li>“Card comments (N)”: the card's own comments — comment, reply, edit, delete (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends).</li>
+      { h: 'Opening it', b: '“Subtasks x/y ⧉” on a card (opens the whole card), “Open in task window” in the editor\'s header, “Open in task window →” on a subtask row, or a row in the project page list. The link from “More ⋯ › Copy link” opens that subtask directly.' },
+      { h: 'Top', b: '“Location” (card › A › A1 …): click any part to go back; “Search”: type a number or name (e.g. A1-1) and press <kbd>Enter</kbd> to jump there; then the save status (Saved HH:MM, or what was not saved with a retry), “Full edit” opens the card editor, × closes.' },
+      { h: 'The two columns on the left', b: `<ul>
+        <li>First column: the items of the level above (on top, the card or that level's item with done count, overdue count and dates). Hidden on narrower screens.</li>
+        <li>Second column: the items of this level, with “+ Add a subtask to …, press Enter” below.</li>
+        <li>Each row: status colour, number, name, (team mode) assignee; done / total of everything below (canceled not counted) when it has items below, else the due date; red when it or anything below is overdue; › means there are items below.</li>
       </ul>` },
-      { h: 'Subtask columns (A // subtask …)', b: `<ul>
-        <li>Top: “More settings” opens the full subtask window (files, times, reminder); 🗑 deletes it with everything below (asks first and says how many go with it).</li>
-        <li><b>Name</b> (<kbd>Enter</kbd> saves), <b>status</b> (asks first if you set Complete while items below are open), <b>assignee</b> (assign / reassign / unassign), <b>priority</b>, <b>start</b> / <b>due</b> (worked out from below when it has subtasks), <b>estimate (h)</b>, <b>schedule</b> (milestone, predecessors …).</li>
-        <li><b>Description</b>: “Add description / Edit description” edits it in place.</li>
-        <li><b>Time log</b>: ▶ timer / ■ stop, log (hours, minutes, date, note), edit or delete each entry.</li>
-        <li><b>Comments (N)</b>: this subtask's thread.</li>
-        <li><b>Subtasks below (L3)</b>: the list and “+ New L3 subtask (Enter)”; click one to open it further right.</li>
+      { h: 'The right side: the chosen item', b: `<ul>
+        <li>Top: number, <b>status</b> (click to choose; asks first if you set Complete while items below are open), days overdue, “More ⋯” (copy link, AI suggestion, Jarvis, turn back into a comment, delete).</li>
+        <li><b>Name</b>: click to change it; <kbd>Enter</kbd> or leaving saves, <kbd>Esc</kbd> cancels.</li>
+        <li>A row of fields: <b>assignee</b> (team mode), <b>start</b> / <b>due</b> (a date plus an optional time; worked out from below when it has items below), <b>priority</b>, <b>logged / estimate</b>.</li>
+        <li><b>Subtasks below</b>: the list and “Add a subtask under …, press Enter”; click a row to go down a level.</li>
+        <li><b>Description</b>: click to edit (with a toolbar); “Done”, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or clicking elsewhere saves it.</li>
+        <li><b>Comments</b>: this item's comments, which can be edited or deleted; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends.</li>
+        <li>At the side: <b>time</b> (logged / estimate, the total with the levels below, ▶ timer / ■ stop timer then asks what the time was for, + log, edit or delete each entry), <b>schedule (Gantt)</b> (milestone, predecessors, shared window, actual start, baseline; a predecessor can be clicked to go there), <b>reminder and attachments</b> (a reminder before the due date; attach, paste or drop files).</li>
+        <li>With no subtask chosen, the right side is the whole card: its fields (changed in “Full edit”), its subtasks, description and card comments.</li>
       </ul>` },
-      { h: 'Focused expanding', b: 'One item per level is open at a time: clicking another subtask folds the previous one; clicking the same one again folds it. Every change is saved at once.' },
+      { h: 'Keys', b: 'Click the window first (not in a box): <kbd>↑</kbd> / <kbd>↓</kbd> same level, <kbd>←</kbd> up a level, <kbd>→</kbd> down a level, <kbd>/</kbd> search. <kbd>Esc</kbd> closes a menu, then clears the search, then cancels the field being edited, and finally closes the window; it asks first when something was not saved or sent.' },
+      { h: 'Phones and narrow screens', b: 'The window follows the screen\'s width and height. On a narrow screen only the right side shows: use “‹ Up a level” and the list of subtasks below to move; the scroll position goes back to the top when you move to another item and stays otherwise.' },
+      { h: 'Read-only and history cases', b: 'Fields you cannot change are shown as text with “Read-only” at the top; you can still browse, search and comment. A history case can only be browsed and searched.' },
     ],
   },
   {
