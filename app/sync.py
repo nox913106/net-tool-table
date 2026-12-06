@@ -372,6 +372,8 @@ class Report:
     def __init__(self):
         self.applied = 0
         self.cards: set = set()                  # local card ids touched
+        self.rollup: set = set()                 # cards whose subtasks or collaborators changed: their status follows them,
+        self.own_status: set = set()             # … unless the sender's status was taken (it ran the same roll-up, or set it by hand)
         self.rejected: List[tuple] = []          # (table, uid, reason)
         self.stale: set = set()                  # (table, uid): we hold a newer value than the sender
         self.deferred: set = set()               # (table, uid): try again later (attachment not uploaded yet)
@@ -534,6 +536,10 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
             await _log(db, "refused", table, uid, note=rep.reasons[uid] + "：已還原這張卡片", card=cols.get("title"))
         if table == "tasks" or spec["card"]:
             rep.cards.add(rowid if table == "tasks" else cols.get(spec["card"]))
+            if _rolls_up(table, cols):
+                rep.rollup.add(cols.get(spec["card"]))
+            if table == "tasks":
+                rep.own_status.add(rowid)
         if table == "nodes":
             rep.nodes = True
         return
@@ -580,6 +586,10 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
         rep.applied += 1
         if table == "tasks" or spec["card"]:
             rep.cards.add(local["_rid"] if table == "tasks" else (changes.get(spec["card"]) or local[spec["card"]]))
+            if _rolls_up(table, {"is_task": changes.get("is_task") or local["is_task"]} if table == "task_comments" else None):
+                rep.rollup.add(changes.get(spec["card"]) or local[spec["card"]])
+            if table == "tasks" and "status" in changes:
+                rep.own_status.add(local["_rid"])
         if table == "nodes":
             rep.nodes = True
     if take:
@@ -595,6 +605,12 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
 
 
 QUIET_FIELDS = ("updated_at", "edited_at", "sort_order", "completed_at", "overdue_from", "overdue_ack")
+
+
+def _rolls_up(table: str, row) -> bool:
+    """A change the board's routes roll the card's status up for: a subtask, a deleted comment or a collaborator.
+    A change to the card's own fields does not, so a status set by hand stays the same in both editions."""
+    return table == "task_members" or (table == "task_comments" and (row is None or bool(row.get("is_task"))))
 
 
 def rep_reason(rep: "Report", table: str, uid: str) -> str:
@@ -635,6 +651,8 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
             files = [x[0] for x in await cur.fetchall() if x[0]]
         if table == "tasks" or TABLES[table]["card"]:
             rep.cards.add(local["_rid"] if table == "tasks" else local[TABLES[table]["card"]])
+            if _rolls_up(table, None):
+                rep.rollup.add(local[TABLES[table]["card"]])
         if table == "nodes":
             rep.nodes = True
         await db.execute(f"DELETE FROM {table} WHERE rowid = ?", (local["_rid"],))

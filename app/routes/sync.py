@@ -503,7 +503,10 @@ async def _after(db, rep: sync.Report, user: dict, notes: bool = True):
         cur = await db.execute("SELECT 1 FROM tasks WHERE id = ?", (card,))
         if await cur.fetchone():
             await _sync_subtask_members(db, card)
-            await rollup_status(db, card)
+            # as the board's own routes: only when subtasks or collaborators changed and the copy did not send the
+            # card's status itself (it ran the same roll-up, or set it by hand), so a status set by hand stays
+            if card in rep.rollup and card not in rep.own_status:
+                await rollup_status(db, card)
     if not notes:
         return
     for table, uid, rowid in rep.inserted:
