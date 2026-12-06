@@ -195,6 +195,9 @@ const TTBoard = window.TTBoard = (() => {
       selBar = el('div', { class: 'kb-selbar', role: 'toolbar', 'aria-label': _t('已選取的卡片') },
         el('span', { class: 'kb-selbar-text' }, count, el('span', { class: 'hint', text: _t('點卡片或欄位標題的方框勾選') })),
         all, none, el('span', { class: 'spacer' }), delSel, imp, byPeople, dailySel, xls, done);
+      // Tab onto a button half hidden at the edge of the sideways row (narrow screens) brings it into view;
+      // keyboard focus only, so a mouse press never moves the row from under the pointer
+      selBar.addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
       selBar.count = count;
       document.body.append(selBar);
     }
