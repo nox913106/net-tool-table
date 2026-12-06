@@ -1124,7 +1124,6 @@ body.kb-is-dragging .kb-col.kb-col-empty.drop-over::after { content: "⬇"; disp
 .kb-sub-row .kb-flag svg { width: 14px; height: 14px; }
 .kb-sub-row .kb-chip.remind { flex: none; }
 .kb-edited { color: var(--text-3); font-size: 11px; }
-.kb-sub-modal { z-index: 1500; }
 .kb-sub-of { margin: -4px 0 0; }
 
 /* ---- multi-select + Excel export ---- */

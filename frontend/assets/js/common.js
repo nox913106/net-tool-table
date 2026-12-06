@@ -925,11 +925,19 @@ const TT = (() => {
     setTimeout(() => document.addEventListener('mousedown', outside, true), 0);
     (href && !text ? name : url).focus();
   }
-  /** A popup of ours (people list, link box, a「!」help bubble) is open: Esc belongs to it, not to the dialog around it. */
-  const popupOpen = () => !!document.querySelector('.rt-linkpop, .mention-pop:not([hidden]), .help-bubble');
-  /** The dialog on top: the last open .modal (each one is added to <body> when it opens). Its keys are its own:
-   *  Esc / Ctrl+Enter typed in a dialog opened over another one must not close or save the one below. */
-  const topModal = () => { const open = document.querySelectorAll('.modal:not([hidden])'); return open[open.length - 1] || null; };
+  /** A popup of ours takes this key, not the dialog around it: the people list and the link box take every key,
+   *  a「!」help bubble only Esc (it closes first; Ctrl+Enter still saves the dialog). */
+  const popupOpen = key => !!document.querySelector('.rt-linkpop, .mention-pop:not([hidden])' + (key === 'Escape' ? ', .help-bubble' : ''));
+  /** The dialog on top (the highest one painted; the later one when equal): an open .modal or the image viewer. Its keys
+   *  are its own: Esc / Ctrl+Enter typed in a dialog opened over another one must not close or save the one below. */
+  const topModal = () => {
+    let top = null, topZ = -Infinity;
+    document.querySelectorAll('.modal:not([hidden]), .kb-viewer').forEach(m => {
+      const z = parseInt(getComputedStyle(m).zIndex, 10) || 0;
+      if (z >= topZ) { top = m; topZ = z; }
+    });
+    return top;
+  };
 
   /**
    * The rich editor on a textarea (same contract as mentionEditor): returns the box shown instead of it, with

@@ -1893,7 +1893,7 @@ const TTBoard = window.TTBoard = (() => {
       if (changed) await onSaved?.();
     };
     const onKey = e => {
-      if (TT.popupOpen() || TT.topModal() !== wrap) return;   // the @ list / link box / a dialog opened over this one handles its own keys
+      if (TT.popupOpen(e.key) || TT.topModal() !== wrap) return;   // the @ list / link box / a dialog opened over this one handles its own keys
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); }
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopImmediatePropagation(); ok.click(); }
     };
@@ -2829,7 +2829,7 @@ const TTBoard = window.TTBoard = (() => {
 
     const close = () => { stopTicker(); wrap.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('modal-open'); };
     const onKey = e => {
-      if (e.defaultPrevented || TT.popupOpen() || TT.topModal() !== wrap) return;   // a popup or a dialog over this one owns the key
+      if (TT.popupOpen(e.key) || TT.topModal() !== wrap) return;   // a popup or a dialog over this one owns the key
       if (e.key === 'Escape') close();
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
     };
@@ -3080,7 +3080,7 @@ const TTBoard = window.TTBoard = (() => {
     const cols = el('div', { class: 'kb-nav-cols' });
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); clearInterval(tick);
       if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open'); };
-    const onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && !TT.popupOpen() && TT.topModal() === wrap) { e.stopPropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && !e.defaultPrevented && !TT.popupOpen(e.key) && TT.topModal() === wrap) { e.stopPropagation(); close(); } };
     const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
     closeBtn.addEventListener('click', close);
     const full = el('button', { class: 'btn btn-sm', type: 'button', html: svg('edit') + _t('完整編輯') });
@@ -3119,7 +3119,7 @@ const TTBoard = window.TTBoard = (() => {
         const chain = [];
         for (let x = last, n = 0; x && n < 50; x = x.task_parent_id ? byId(x.task_parent_id) : null, n++) chain.unshift(x.id);
         path = chain;
-      } else path = path.filter((id, i) => { const c = byId(id); return c && (c.task_parent_id || null) === (i ? path[i - 1] : null); });
+      } else path = path.filter((id, i) => { const c = byId(id); return c?.task && (c.task_parent_id || null) === (i ? path[i - 1] : null); });
       paint();
       if (board) load(true).catch(() => {});
     }
