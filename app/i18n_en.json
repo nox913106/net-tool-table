@@ -650,5 +650,8 @@
  "範本裡找不到「{0}」工作表": "The template has no “{0}” sheet",
  "這份日報範本只用於標籤 {0} 的卡片或專案": "This daily report template is only for cards or projects tagged {0}",
  "請先選擇卡片或專案": "Choose a card or project first",
- "賈維斯每日對齊：未來 {0} 天有 {1} 項工作": "Jarvis daily check-in: {1} items in the next {0} days"
+ "賈維斯每日對齊：未來 {0} 天有 {1} 項工作": "Jarvis daily check-in: {1} items in the next {0} days",
+ "這個欄位剛被別人修改": "Someone else just changed this field",
+ "里程碑需要到期日": "A milestone needs a due date",
+ "里程碑需要到期日，這一列不設為里程碑": "A milestone needs a due date; this row is imported without the milestone"
 }

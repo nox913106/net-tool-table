@@ -93,7 +93,7 @@ SUMMARY = {
     # 待辦看板
     "GET /api/tasks": "看得到的所有卡片",
     "POST /api/tasks": "新增卡片",
-    "PUT /api/tasks/{task_id}": "修改卡片（只送要改的欄位）",
+    "PUT /api/tasks/{task_id}": "修改卡片（只送要改的欄位；可加 if_match {欄位: 上次看到的值}，別人已改過時回 409、不寫入）",
     "DELETE /api/tasks/{task_id}": "刪除卡片",
     "POST /api/tasks/reorder": "拖曳後的欄位與順序",
     "POST /api/tasks/sweep": "把過期的單次卡片移到「過期未結案」",
@@ -105,9 +105,9 @@ SUMMARY = {
     # 子任務、留言與工時
     "GET /api/tasks/{task_id}/comments": "留言串與子任務",
     "POST /api/tasks/{task_id}/comments": "新增留言或回覆",
-    "PUT /api/tasks/{task_id}/comments/{comment_id}": "修改留言內容",
+    "PUT /api/tasks/{task_id}/comments/{comment_id}": "修改留言內容（可加 if_match {body: 上次看到的內容}）",
     "DELETE /api/tasks/{task_id}/comments/{comment_id}": "刪除留言（含回覆、附件、工時）",
-    "PUT /api/tasks/{task_id}/comments/{comment_id}/task": "設為子任務／修改子任務欄位",
+    "PUT /api/tasks/{task_id}/comments/{comment_id}/task": "設為子任務／修改子任務欄位（只送要改的欄位；可加 if_match）",
     "POST /api/tasks/{task_id}/subtasks": "新增子任務（可指定上層子任務）",
     "POST /api/tasks/{task_id}/subtasks/order": "子任務排序",
     "POST /api/tasks/{task_id}/comments/{comment_id}/timer": "開始／停止計時",

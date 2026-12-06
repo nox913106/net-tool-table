@@ -25,7 +25,7 @@ import os
 from urllib.parse import quote
 import re
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
@@ -446,6 +446,7 @@ class TaskUpdate(BaseModel):
     outline_style: Optional[str] = None            # level prefix before titles: alpha | num | zh | pts | none ("" = default)
     kind: Optional[str] = None                     # ops | project
     project_id: Optional[int] = None               # the project an ops card belongs to (0 / null = none)
+    if_match: Optional[Dict[str, Any]] = None      # {field: the value last seen}: 409 when one changed since (never written)
 
     @field_validator("kind")
     @classmethod
@@ -510,6 +511,9 @@ class TaskUpdate(BaseModel):
         return _remind(v)
 
 
+CARD_MATCH = tuple(k for k in TaskUpdate.model_fields if k != "if_match")     # the card fields if_match can name
+
+
 class Reorder(BaseModel):
     status: str
     ids: List[int]
@@ -525,6 +529,76 @@ def _check_dates(start, due, repeat=None):
         raise HTTPException(status_code=400, detail="開始日不能晚於到期日")
     if repeat and not due:
         raise HTTPException(status_code=400, detail="重複的卡片需要設定到期日（下一次依到期日推算）")
+
+
+def _check_milestone(milestone, due):
+    """A milestone is one date, its due date (checked when a request sends the milestone flag or the due date)."""
+    if milestone and not due:
+        raise HTTPException(status_code=400, detail="里程碑需要到期日")
+
+
+MILESTONE_NO_DUE = "里程碑需要到期日，這一列不設為里程碑"     # the Excel import: the row is imported without it
+
+
+# ------------------------------------------------------------------ if_match
+# A client that saves one field at a time can send if_match {field: the value it last saw}. When a stored
+# value differs (someone changed it since), nothing is written: 409 {"msg", "field", "current": {field:
+# the stored value, in the form GET returns it}}. Both sides are compared normalised the way they are
+# stored; fields the route does not know are ignored, and a request without if_match works as before.
+IF_MATCH_MSG = "這個欄位剛被別人修改"
+
+
+def _match_form(k: str, v):
+    """A field's value in the form it is stored and compared in."""
+    try:
+        if k in ("start_at", "due_at", "started_at"):
+            return _date(v)
+        if k == "title":
+            return (v or "").strip() or None
+        if k == "status":
+            return v or "new"
+        if k == "priority":
+            return v or "normal"
+        if k == "remind":
+            return None if v in (None, "") else int(v)
+        if k == "repeat":
+            return _repeat(v)
+        if k == "repeat_every":
+            return int(v or 1)
+        if k in ("milestone", "is_task"):
+            return bool(v)
+        if k == "tags":
+            return _tags(tags_list(v) if isinstance(v, str) else v) or []
+        if k == "deps" and isinstance(v, (list, type(None))):
+            return sorted((str(d.get("key")), int(d.get("lag") or 0)) for d in (v or []) if isinstance(d, dict))
+        if k in ("win", "outline_style"):
+            return v or None
+        if k == "kind":
+            return v or "ops"
+        if k in ("project_id", "estimate_minutes"):
+            return int(v or 0) or None
+        if k == "assignees" and isinstance(v, (list, type(None))):
+            return sorted({str((x.get("username") if isinstance(x, dict) else x) or "").strip().lower() for x in (v or [])} - {""})
+        if k == "assignee":
+            return str((v.get("username") if isinstance(v, dict) else v) or "").strip().lower() or None
+    except (ValueError, TypeError, AttributeError):
+        pass
+    return v
+
+
+async def _check_if_match(db, want: Optional[dict], now: dict):
+    """want: the request's if_match; now: {field: the stored value as GET returns it} for the fields it can check."""
+    for k, v in (want or {}).items():
+        if k not in now:
+            continue
+        have = now[k]
+        if k in ("description", "body"):
+            v = await canon_mentions(db, v if v is None or isinstance(v, str) else str(v))
+            same = richtext.same(v, have) or richtext.same(v, richtext.sanitize(have)) or richtext.same(richtext.sanitize(v), have)
+        else:
+            same = _match_form(k, v) == _match_form(k, have)
+        if not same:
+            raise HTTPException(status_code=409, detail={"msg": IF_MATCH_MSG, "field": k, "current": {k: have}})
 
 
 class SweepIn(BaseModel):
@@ -1226,7 +1300,9 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                         if it.get("card_kind") and it["card_kind"] != (t.get("kind") or "ops"):
                             changes["kind"] = it["card_kind"]
                             out["changes"].append(_diff("類型", "專案" if t.get("kind") == "project" else "一般", "專案" if it["card_kind"] == "project" else "一般"))
-                        if it.get("milestone") is not None and it["milestone"] != bool(t.get("milestone")):
+                        if it.get("milestone") and it["milestone"] != bool(t.get("milestone")) and not (changes.get("due_at") or t["due_at"]):
+                            out["warnings"].append(MILESTONE_NO_DUE)
+                        elif it.get("milestone") is not None and it["milestone"] != bool(t.get("milestone")):
                             changes["milestone"] = it["milestone"]; out["changes"].append(_diff("里程碑", "是" if t.get("milestone") else "否", "是" if it["milestone"] else "否"))
                             changes.pop("start_at", None)
                         if it.get("status") and it["status"] != t["status"]:
@@ -1253,7 +1329,9 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                     for k in ("priority", "start_at", "due_at"):
                         if it.get(k):
                             fields[k] = it[k]
-                    if it.get("milestone"):
+                    if it.get("milestone") and not fields.get("due_at"):
+                        out["warnings"].append(MILESTONE_NO_DUE)
+                    elif it.get("milestone"):
                         fields["milestone"] = True
                         out["changes"].append("里程碑")
                     if it.get("card_kind") == "project":
@@ -1303,7 +1381,9 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                     for k, label in (("start_at", "開始"), ("due_at", "到期")):
                         if it.get(k) and it[k] != (s[k] or ""):
                             fields[k] = it[k]; out["changes"].append(_diff(label, s[k], it[k]))
-                    if it.get("milestone") is not None and it["milestone"] != bool(s["milestone"]):
+                    if it.get("milestone") and it["milestone"] != bool(s["milestone"]) and not (fields.get("due_at") or s["due_at"]):
+                        out["warnings"].append(MILESTONE_NO_DUE)
+                    elif it.get("milestone") is not None and it["milestone"] != bool(s["milestone"]):
                         fields["milestone"] = it["milestone"]; out["changes"].append(_diff("里程碑", "是" if s["milestone"] else "否", "是" if it["milestone"] else "否"))
                         fields.pop("start_at", None)
                     if "estimate_minutes" in it and (it["estimate_minutes"] or None) != (s["estimate_minutes"] or None):
@@ -1328,6 +1408,9 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                         out["errors"].append("你沒有權限在這張卡片加子任務")
                         continue
                     fields = {k: it[k] for k in ("status", "priority", "start_at", "due_at", "estimate_minutes", "milestone") if it.get(k)}
+                    if fields.get("milestone") and not fields.get("due_at"):
+                        del fields["milestone"]
+                        out["warnings"].append(MILESTONE_NO_DUE)
                     if person:
                         fields["assignee"] = person["username"]
                     out["action"], out["_op"] = "create", ("sub_create", it["title"], fields, parent)
@@ -1955,6 +2038,7 @@ async def search_tasks(request: Request, q: str = "", limit: int = 30):
 async def create_task(t: TaskIn, request: Request):
     user = current_user(request)
     _check_dates(t.start_at, t.due_at, t.repeat)
+    _check_milestone(t.milestone, t.due_at)
     repeat = _monthly_anchor(t.repeat, t.due_at)
     db = await get_db()
     try:
@@ -2002,12 +2086,17 @@ async def create_task(t: TaskIn, request: Request):
 
 @router.put("/{task_id}")
 async def update_task(task_id: int, t: TaskUpdate, request: Request):
+    """Change a card: only the fields sent change (if_match: 409 when one of them was changed by someone else).
+    Saving other fields leaves a status set by hand; assignees and @mentions in the description roll it up."""
     user = current_user(request)
     db = await get_db()
     try:
         cur_task = await _get_visible(db, task_id, user)
         await _require_edit(db, task_id, user)
-        changes = {k: getattr(t, k) for k in t.model_fields_set if k != "assignees"}
+        if t.if_match:
+            card = (await _enrich(db, [dict(cur_task)], user))[0]
+            await _check_if_match(db, t.if_match, {k: card.get(k) for k in CARD_MATCH})
+        changes = {k: getattr(t, k) for k in t.model_fields_set if k not in ("assignees", "if_match")}
         if changes.get("description"):
             changes["description"] = await canon_mentions(db, changes["description"])
         if "description" in changes and (richtext.same(changes["description"], cur_task.get("description"))
@@ -2051,6 +2140,8 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
             changes["tags"] = tags_json(changes["tags"])
         merged = {**cur_task, **changes}
         _check_dates(merged["start_at"], merged["due_at"], merged["repeat"])
+        if "milestone" in changes or "due_at" in changes:
+            _check_milestone(merged["milestone"], merged["due_at"])
         rule = merged["repeat"] or ""
         if rule.startswith("monthly") and ("repeat" in changes or "due_at" in changes):
             changes["repeat"] = _monthly_anchor("monthly", merged["due_at"])   # follow the (new) due day
@@ -2077,8 +2168,10 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
                                    before=await canon_mentions(db, cur_task.get("description")) or "")
         if changes.get("status") == "complete" and cur_task["status"] != "complete":
             await spawn_next(db, task_id)
-        if "status" not in changes:               # a status set by hand stays until a subtask / collaborator changes
-            await rollup_status(db, task_id)      # (collaborators changed)
+        if "status" not in changes and (assignees is not None or "description" in changes):
+            # a status set by hand stays until a subtask or a collaborator changes: assignees, or people
+            # @mentioned in the description (both count in _open_collaborators); other fields leave it
+            await rollup_status(db, task_id)
         await db.commit()
         return await _one(db, task_id, user)
     finally:
@@ -2249,6 +2342,7 @@ class SubtaskIn(BaseModel):
     deps: Optional[List[DepIn]] = None      # predecessors
     started_at: Optional[str] = None        # actual start (set automatically; can be corrected)
     win: Optional[str] = None               # the shared window it needs ("" = none)
+    if_match: Optional[Dict[str, Any]] = None   # {field: the value last seen}: 409 when one changed since (never written)
 
     @field_validator("win")
     @classmethod
@@ -2389,6 +2483,20 @@ async def _card_people(db, task_id: int, owner_id) -> set:
 
 def _person(uid, username, name):
     return {"id": uid, "username": username, "name": name or username or "本機"} if (uid or username) else None
+
+
+async def _subtask_now(db, c) -> dict:
+    """A subtask's fields that if_match can name, as GET /comments shows them (task.*)."""
+    assignee = None
+    if c["assignee_id"]:
+        cur = await db.execute("SELECT id, username, display_name, department FROM users WHERE id = ?", (c["assignee_id"],))
+        u = await cur.fetchone()
+        if u:
+            assignee = {**_person(u["id"], u["username"], u["display_name"]), "department": u["department"]}
+    return {"is_task": bool(c["is_task"]), "title": c["title"], "status": c["status"] or "new", "start_at": c["start_at"],
+            "due_at": c["due_at"], "assignee": assignee, "estimate_minutes": c["estimate_minutes"],
+            "priority": c["priority"] or "normal", "remind": c["remind"], "milestone": bool(c["milestone"]),
+            "deps": (await deps_out(db, [c["deps"]])).get(c["deps"] or "", []), "started_at": c["started_at"], "win": c["win"]}
 
 
 @router.get("/{task_id}/comments")
@@ -2550,6 +2658,7 @@ async def add_comment(task_id: int, body: CommentIn, request: Request):
 
 class CommentEdit(BaseModel):
     body: str
+    if_match: Optional[Dict[str, Any]] = None   # {"body": the text last seen}: 409 when it changed since
 
     @field_validator("body")
     @classmethod
@@ -2559,7 +2668,7 @@ class CommentEdit(BaseModel):
 
 @router.put("/{task_id}/comments/{comment_id}")
 async def edit_comment(task_id: int, comment_id: int, body: CommentEdit, request: Request):
-    """Change a comment's text (a subtask's text is its description)."""
+    """Change a comment's text (a subtask's text is its description); if_match {body}: 409 when it changed since."""
     user = current_user(request)
     db = await get_db()
     try:
@@ -2567,6 +2676,8 @@ async def edit_comment(task_id: int, comment_id: int, body: CommentEdit, request
         c = await _comment(db, task_id, comment_id)
         if not (await _comment_rights(db, task_id, c, user))["edit_body"]:
             raise HTTPException(status_code=403, detail="只能修改自己的留言")
+        if body.if_match:
+            await _check_if_match(db, body.if_match, {"body": c["body"]})
         cur = await db.execute("SELECT COUNT(*) AS n FROM task_images WHERE comment_id = ?", (comment_id,))
         if not body.body and not c["is_task"] and not (await cur.fetchone())["n"]:
             raise HTTPException(status_code=400, detail="留言不能是空的（要刪除請按刪除）")
@@ -2620,7 +2731,7 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
     Card editors change everything; the subtask's assignee may change its status."""
     user = current_user(request)
     me = user.get("id")
-    sent = body.model_fields_set
+    sent = body.model_fields_set - {"if_match"}
     db = await get_db()
     try:
         t = await _get_visible(db, task_id, user)
@@ -2631,6 +2742,8 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
         editor = rights["editor"]
         if not editor and ("is_task" in sent or not rights["edit_task"] or ("assignee" in sent and not rights["assign"])):
             raise HTTPException(status_code=403, detail="只有能編輯這張卡片的人可以設定或指派子任務；子任務負責人可以修改其他內容（上層子任務的負責人也可以指派下層）")
+        if body.if_match:
+            await _check_if_match(db, body.if_match, await _subtask_now(db, c))
         is_task = bool(c["is_task"]) if body.is_task is None else body.is_task
         if not is_task:
             cur = await db.execute("SELECT 1 FROM task_comments WHERE task_parent_id = ? LIMIT 1", (comment_id,))
@@ -2677,6 +2790,8 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
         due = fields.get("due_at", c["due_at"])
         if start and due and start[:10] > due[:10]:
             raise HTTPException(status_code=400, detail="開始日不能晚於到期日")
+        if sent & {"milestone", "due_at"}:
+            _check_milestone(fields.get("milestone", c["milestone"]), due)
         new_assignee = c["assignee_id"]
         if "assignee" in sent:
             if body.assignee:
