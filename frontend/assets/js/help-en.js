@@ -73,7 +73,7 @@ window.TT_HELP_EN = [
         <tr><td>Complete</td><td>Done</td></tr>
         <tr><td>Canceled</td><td>Canceled</td></tr>
       </table>Empty columns collapse into a narrow strip; click to expand. You can also drop a card on the strip.` },
-      { h: 'Adding a card', b: 'Click “New card” (above the board or at the bottom of a column, which sets that status). Enter a title and click “Add”; the other fields can be filled in later. A new card is assigned to you by default.' },
+      { h: 'Adding a card', b: 'Click “New card” (above the board or at the bottom of a column, which sets that status). Enter a title and click “Create” (or <kbd>Enter</kbd>); fill in other fields now or after creating it: the window stays open and each field then saves as it changes. A new card is assigned to you by default.' },
       { h: 'Moving and ordering', b: 'Drag a card to another column to change its status, or up and down in a column to reorder. Cards with subtasks get their status calculated automatically (see “Card → Summary cards”), but can still be dragged.' },
       { h: 'Filters and views', b: `<ul>
         <li><b>Whose cards</b>: everyone, mine, me and my reports, one report, one department (depending on your permissions).</li>
@@ -168,10 +168,10 @@ window.TT_HELP_EN = [
   },
   {
     id: 'card', icon: 'edit', title: 'Card editor: every field',
-    intro: 'Click a card to open its editor. Below, every field, button and option from top to bottom. The fields at the top take effect when you press Save; attachments, blocked, the baseline, comments and subtasks are saved the moment you use them.',
+    intro: 'Click a card to open its editor. The title, status and priority are at the top; below are four tabs: Contents, Comments, Attachments and Activity. <b>Each field saves as soon as it changes; there is no Save button</b>: fields show as text, a click edits one in place, and leaving it or pressing <kbd>Enter</kbd> saves just that field; the bottom of the window reads “All changes saved automatically · time”. Below, every field, button and option from top to bottom.',
     items: [
-      { h: 'Title', b: 'Required, up to 200 characters. Pressing <kbd>Enter</kbd> in the title saves (or adds, for a new card).' },
-      { h: 'Description', b: 'Details, links, notes; optional. Type <code>@</code> to pick a colleague: they become a collaborator, can see the card and are notified. Text can be bold, italic, struck through, in bulleted or numbered lists, and have <b>named links</b>: see “Formatting and links” under “Comments, replies and @”.' },
+      { h: 'Title', b: 'Required, up to 200 characters. Click the title to change it; <kbd>Enter</kbd> or clicking elsewhere saves, <kbd>Esc</kbd> puts the old one back. An empty title is not saved: “The title cannot be empty; the previous title is back”.' },
+      { h: 'Description', b: 'On the left of the Contents tab, shown as text; click the text to edit it with its toolbar. “Done”, clicking outside it or <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves; <kbd>Esc</kbd> drops the edit. “AI suggestions” next to it can add a suggestion. Type <code>@</code> to pick a colleague: they become a collaborator, can see the card and are notified. Text can be bold, italic, struck through, in bulleted or numbered lists, and have <b>named links</b>: see “Formatting and links” under “Comments, replies and @”.' },
       { h: 'Tags', b: `<ul>
         <li>Type a name and press <kbd>Enter</kbd> or a comma; a leading <code>#</code> is optional.</li>
         <li><kbd>Backspace</kbd> in the empty box removes the last tag; × on a tag removes it.</li>
@@ -183,17 +183,17 @@ window.TT_HELP_EN = [
         <li><b>Project</b>: has its own project page (Gantt, project board, list) and appears as a project card on the board. A project cannot belong to another project.</li>
       </ul>` },
       { h: 'Attachments', b: `<ul>
-        <li>“Add files”, or paste (<kbd>Ctrl</kbd>+<kbd>V</kbd>) or drop files on the window (dropped on the comments they go to a comment). An existing card saves them at once; a new card uploads them after “Add”.</li>
-        <li>Images: PNG, JPG, GIF, WebP, up to 10 MB each, shown as thumbnails; the first is the card cover; click for full screen, <kbd>←</kbd><kbd>→</kbd> to browse, <kbd>Esc</kbd> to close.</li>
+        <li>On the Attachments tab: drag files onto the dashed box or press “Choose files”; you can also paste (<kbd>Ctrl</kbd>+<kbd>V</kbd>) or drop files anywhere on the window (on the Comments tab they go to the comment you are writing). An existing card saves them at once; a new card uploads them when you press “Create”. The number on the tab is the file count.</li>
+        <li>Images: PNG, JPG, GIF, WebP, up to 10 MB each; the list shows a thumbnail, the name and the size; the first image is the card cover; click the name for full screen, <kbd>←</kbd><kbd>→</kbd> to browse, <kbd>Esc</kbd> to close.</li>
         <li>Documents: PDF, Word, Excel, PowerPoint, md, json, yaml, toml, txt, py, rs, mermaid, up to 25 MB each. PDF and text open in the browser, Office files download.</li>
-        <li>× on a thumbnail removes it (after asking). Only people who can see the card can open its files; the server checks each file's content.</li>
+        <li>Each row has download and × (remove, after asking). Only people who can see the card can open its files; the server checks each file's content.</li>
       </ul>` },
       { h: 'Assignees', b: `<ul>
-        <li>Type a name or account and pick from the list; several people can share a card. × next to an avatar removes them.</li>
-        <li>People allowed to assign see the box: the card\'s <b>creator</b> (a card you created can be assigned or handed over to anyone; they are notified), board admins, department admins and managers; otherwise it says “Unassigned (only the creator, admins or managers can assign)”.</li>
+        <li>Click the Assignees row under Properties, type a name or account and pick from the list; several people can share a card. × next to an avatar removes them. Each add or removal saves at once.</li>
+        <li>Only people allowed to assign can open it: the card\'s <b>creator</b> (a card you created can be assigned or handed over to anyone; they are notified), board admins, department admins and managers; otherwise it says “Unassigned (only the creator, admins or managers can assign)”.</li>
         <li>A new card with nobody assigned is assigned to you.</li>
       </ul>` },
-      { h: 'Status', b: `Eight choices: <table>
+      { h: 'Status', b: `The status button next to the title opens a menu of eight (the current one ticked; picking one saves it): <table>
         <tr><td>Recurring</td><td>A card with a repeat rule, waiting for this round to close</td></tr>
         <tr><td>Overdue</td><td>Past due and not closed; one-off cards are moved here automatically, and once you move one elsewhere it is not moved back</td></tr>
         <tr><td>New</td><td>Not started</td></tr>
@@ -202,25 +202,25 @@ window.TT_HELP_EN = [
         <tr><td>On hold</td><td>Paused</td></tr>
         <tr><td>Complete</td><td>Closed; a recurring card schedules the next one; asks first if subtasks are still open</td></tr>
         <tr><td>Canceled</td><td>Dropped; not counted toward completion</td></tr>
-      </table>A card with subtasks shows “the status updates by itself; you can also change it” (rules under “Summary cards”).` },
-      { h: 'Priority', b: 'Low / Normal / High buttons. High shows 🚩 on cards and subtasks and ranks higher on the radar.' },
+      </table>On a card with subtasks the top of the menu says “the status updates by itself; you can also change it” (rules under “Summary cards”).` },
+      { h: 'Priority', b: 'The “Priority: …” button next to the status opens Low / Normal / High; picking one saves it. High shows 🚩 on cards and subtasks and ranks higher on the radar.' },
       { h: '⛔ Flag as blocked…', b: `<ul>
-        <li>Write where it is stuck and who you are waiting for, then “Flag as blocked” (or <kbd>Enter</kbd>); <kbd>Esc</kbd> or “Cancel” to back out. A reason is required.</li>
-        <li>Then a red bar shows “⛔ Blocked N days: reason (flagged by …)” with “Change reason” and “✅ Unblock”.</li>
-        <li>Takes effect at once (no Save needed), adds a comment and notifies the card's people and the lead's manager.</li>
+        <li>Press ⋯ at the right of the title bar → “⛔ Flag as blocked…”, write where it is stuck and who you are waiting for, then “Flag as blocked” (or <kbd>Enter</kbd>); <kbd>Esc</kbd> or “Cancel” to back out. A reason is required.</li>
+        <li>Then a red bar under the title bar shows “⛔ Blocked N days: reason (flagged by …)” with “Change reason” and “✅ Unblock”.</li>
+        <li>Takes effect at once, adds a comment and notifies the card's people and the lead's manager.</li>
         <li>Anyone who can edit the card can flag or clear it; not shown on closed cards, and cleared automatically when the card closes.</li>
       </ul>` },
-      { h: 'Start date', b: `<ul>
-        <li>A date plus an optional time. Shortcuts: <b>Today</b>, <b>Tomorrow</b>, <b>Clear</b>.</li>
+      { h: 'Dates: start date', b: `<ul>
+        <li>Click the Dates row under Properties: a date plus an optional time. Shortcuts: <b>Today</b>, <b>Tomorrow</b>, <b>Clear</b>. Start and due are saved together when you pick a date, leave a date box or press <kbd>Enter</kbd>.</li>
         <li>When the start date comes and the card is still New, it shows “Should start” and appears under 🔔.</li>
-        <li>Cannot be after the due date; not used for milestones.</li>
+        <li>Cannot be after the due date (a red message shows under the field and nothing is saved); not used for milestones.</li>
       </ul>` },
-      { h: 'Due date', b: `<ul>
+      { h: 'Dates: due date', b: `<ul>
         <li>A date plus an optional time; no time = <b>by the end of that day</b>. Shortcuts: <b>Today</b>, <b>Tomorrow</b>, <b>Next Monday</b>, <b>In a week</b>, <b>Clear</b> (clears the time too).</li>
         <li>Past due and not closed, the card turns red “N days overdue” and a one-off card moves to the Overdue column; overdue cards are summed up once a day at 09:30.</li>
-        <li>Milestones and repeats need a due date.</li>
+        <li>Milestones and repeats need a due date. Clearing the due date of a repeating card asks first and then stops the repeat too.</li>
       </ul>` },
-      { h: 'Schedule (Gantt): Milestone', b: 'Ticked, the item only has a due date and is drawn as ◆ on the Gantt; the start date is not used. Needs a due date.' },
+      { h: 'Schedule (Gantt): Milestone', b: 'Click the “Schedule (Gantt)” heading to open or fold it (remembered); folded, it shows the actual start, the number of predecessors, whether it is a milestone, and the days behind the baseline. Ticked, a milestone only has a due date and is drawn as ◆ on the Gantt chart; the start date is not used. Needs a due date. Each schedule field saves as soon as it changes.' },
       { h: 'Schedule: Predecessors', b: `<ul>
         <li>Type in “+ Predecessor” and pick any card or subtask you can see (the list says “card” or “subtask of …”). You can add several.</li>
         <li>Each one shows as a chip: “card” or “sub” + name + “+ N days”. N is how many days after the predecessor finishes this one starts; 0 = the next day, negative allowed (-365 to 365).</li>
@@ -234,25 +234,25 @@ window.TT_HELP_EN = [
         <li><b>Set baseline</b>: stores the current start and due dates of the card and all its subtasks as the planned dates, at once. With a baseline the button reads <b>Reset baseline</b> (asks first).</li>
         <li><b>Clear</b>: removes the baseline.</li>
       </ul>` },
-      { h: 'Reminder', b: 'None, at due time, 15 minutes, 1 hour, 1 day (default), 2 days or 1 week before. Disabled without a due date. All-day cards count back from 09:00 that day. It appears under 🔔 and, if you allow it, as a desktop notification (asked the first time you save a reminder).' },
+      { h: 'Reminder', b: 'The Reminder row under Properties (shared with the repeat, e.g. “1 day before · Every Monday”). None, at due time, 15 minutes, 1 hour, 1 day (default), 2 days or 1 week before; picking one saves it. Disabled without a due date. All-day cards count back from 09:00 that day. It appears under 🔔 and, if you allow it, as a desktop notification (asked the first time you set a reminder).' },
       { h: 'Repeat', b: `<ul>
         <li>Choices: No repeat, Daily, Every weekday (Mon–Fri), Weekly, Monthly, Yearly.</li>
         <li><b>Every N days / weeks / months / years</b>: shown for daily, weekly, monthly and yearly, 1–365.</li>
         <li><b>Weekday buttons</b> (Sun–Sat): shown for weekly, several allowed; none picked = the due date's weekday.</li>
         <li>Monthly follows the due date's day of the month (e.g. the 15th).</li>
-        <li>The hint below spells out the rule and the next date; without a due date it warns “⚠ Repeating needs a due date” and you cannot save.</li>
+        <li>The hint below spells out the rule and the next date; without a due date it warns “⚠ Repeating needs a due date” and nothing is saved.</li>
         <li>At the due time (18:00 for all-day cards) a dialog asks “Close and schedule the next” or “Ask again in an hour”; dragging to Complete also schedules the next. Subtasks and attachments are copied to the next card, statuses reset and dates moved on.</li>
       </ul>` },
-      { h: 'Summary line and created info', b: 'Below the dates a live line reads “Start: … · Due: … (end of day) · Reminder: …”; the last line is “… created on … · completed on … · collaborators: …”.' },
-      { h: 'Comments and subtasks', b: 'An existing card has “Comments and subtasks (N)” in its lower half: the subtask summary and outline on top, then the threads and subtasks, and the comment box at the bottom. See “Subtasks (in the editor)” and “Comments, replies and @”.' },
-      { h: 'Buttons at the bottom', b: `<ul>
-        <li><b>Delete</b> (red): only the creator or an admin who can edit all cards; asks first; subtasks, comments, time and files go too.</li>
-        <li><b>Excel</b>: exports this card (with subtasks, comments, time) as a progress report, in a format you pick.</li>
-        <li><b>Task window</b>: closes the editor and opens the task window.</li>
-        <li><b>Cancel</b>: close without saving (called “Close” when read-only). <b>Save</b> / <b>Add</b>: submit.</li>
+      { h: 'Dates hint and created info', b: 'With the Dates row open, a live line reads “Start: … · Due: … (end of day) · Reminder: …”; the last line of the left column is “… created on … · completed on … · collaborators: …”.' },
+      { h: 'Subtasks and comments', b: 'For an existing card the right of the Contents tab holds the subtasks (type a name at the top and press <kbd>Enter</kbd> to add one; below are the summary, the outline and each subtask); the Comments tab is only for the card as a whole, comments on a subtask stay with that subtask, and the number on the tab is the comment count. See “Subtasks (in the editor)” and “Comments, replies and @”.' },
+      { h: 'Buttons in the title bar and at the bottom', b: `<ul>
+        <li>Title bar: <b>Open in task window</b> (saves first, then opens the task window), <b>⋯</b> (⛔ Flag as blocked…, AI suggestions, Jarvis, Copy link) and <b>×</b> to close.</li>
+        <li>Bottom: <b>Delete</b> (red; only the creator or an admin who can edit all cards; asks first; subtasks, comments, time and files go too), <b>Export Excel</b> (a progress report of this card with subtasks, comments and time), <b>Daily report</b> (where it applies).</li>
+        <li>To the right is the save status: “Each field saves as soon as it changes”, “Saving…”, “All changes saved automatically · time”, or “⚠ N fields not saved” when a save fails (with “Retry” when the server cannot be reached); then “Close”.</li>
+        <li>A <b>new card</b> uses the same window with “Cancel” and “Create” at the bottom: after “Create” (or <kbd>Enter</kbd> in the title) the window stays open and each field then saves as it changes.</li>
       </ul>` },
-      { h: 'Keyboard and closing', b: '<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> saves from any field. <kbd>Enter</kbd> in the title saves. <kbd>Esc</kbd>, × at the top right, or a click outside closes without saving. While another dialog or menu is open over it (Jarvis, AI suggestions, daily report, the subtask dialog, the @ list, a “!” note), <kbd>Esc</kbd> and <kbd>Ctrl</kbd>+<kbd>Enter</kbd> act on the one on top only and do not close or save this card.' },
-      { h: 'Checks on save', b: 'An empty title, a start after the due date, a milestone or a repeat without a due date cannot be saved: a message says why and the cursor goes to that field. Setting Complete while subtasks are open asks once.' },
+      { h: 'Keyboard and closing', b: '<kbd>Enter</kbd> saves the title (creates a new card). <kbd>Esc</kbd> first drops the field being edited or closes a menu; pressed again it closes the window. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> no longer saves the whole card: it finishes the description and sends a comment or reply. Closing (×, “Close”, <kbd>Esc</kbd>, a click outside) first finishes the saves on their way; if a field could not be saved, or a comment, reply or time entry is not sent, it asks “Something is not saved or sent yet. Close anyway?” (Cancel is the default). While another dialog or menu is open over it (Jarvis, AI suggestions, daily report, the subtask dialog, the @ list, a “!” note), keys act on the one on top only.' },
+      { h: 'Checks on each field', b: 'A start after the due date, a milestone or a repeat without a due date, or a change the server refuses (no permission, for example) outlines the field in red with the reason below and is not saved; fix it and it saves, or press <kbd>Esc</kbd> for the previous value. When someone else just changed the same field it says “Someone just changed “field” to …”: “Use mine” saves your value, “Use theirs” takes theirs. When the server cannot be reached your change is kept; press “Retry”. Setting Complete while subtasks are open asks once.' },
       { h: 'Summary cards: automatic status', b: `Once a card has subtasks it is a summary task, recalculated whenever subtasks or collaborators change: <ul>
         <li>All subtasks done and all collaborators ticked → Complete; subtasks done but a collaborator not ticked → Pending.</li>
         <li>Nothing started → New; otherwise On going > Pending > On hold (canceled ones ignored).</li>
@@ -260,7 +260,7 @@ window.TT_HELP_EN = [
         <li>With subtasks, the card's start and due dates come from them.</li>
       </ul>` },
       { h: 'Read-only and history', b: `<ul>
-        <li>Title “View card” and “🔒 Read-only: you can view and comment on this card, not change it”: every field is locked and there is no Save, but you can comment, reply and open files (e.g. read-only admins, or someone assigned a subtask looking at the main card).</li>
+        <li>Title “View card” and “🔒 Read-only: you can view and comment on this card, not change it”: the fields show as text and do not open, but you can comment, reply and open files (e.g. read-only admins, or someone assigned a subtask looking at the main card).</li>
         <li>Title “Closed case”: the card was closed longer ago than the set time (default 72 hours), with the closing date shown; nobody can change it or comment, but threads and files still open.</li>
       </ul>` },
     ],
@@ -362,7 +362,7 @@ window.TT_HELP_EN = [
       { h: 'Replies', b: '“Reply” on a comment opens a reply box (<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends, <kbd>Esc</kbd> cancels). Replying to someone\'s reply @mentions them and notifies the whole thread.' },
       { h: 'Editing and deleting', b: 'Your own comments have “Edit” (shows “(edited)” afterwards; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels) and 🗑 delete; with replies, or on a subtask, it asks first and deletes the replies too.' },
       { h: '@ mentions', b: 'Type <code>@</code> for a list (yourself, then managers / reports / peers first; you can @ yourself); the person picked can see the card and is notified. With AD reachable you can also @ people who have never signed in. Mentions are always saved as <code>@username</code>: typing <code>@Full Name</code> without picking is changed to the username (left as typed when several people share the name; pick from the list then). A person picked is a name bubble in the box (hover for the username); Backspace / Delete removes the whole bubble, so one stray key cannot break or change the mention. Comments, descriptions and cards show mentions as name bubbles too.' },
-      { h: 'Sort and filter buttons', b: 'Top right of the comments: “🕒 Oldest first / Newest first” and “✓ All comments / Subtasks only” (in outline order); “Closed: folded / shown”: finished or canceled subtasks fold to one line by default (status, title, items below, assignee, date) — click one to open it, “Fold” closes it again; the outline above does not list their items below either (shows +N), and jumping to an item inside one opens it. Your choices are kept on your account.' },
+      { h: 'Sort and fold buttons', b: '“🕒 Oldest first / Newest first” at the top right of the Comments tab sorts by time (subtasks are on the Contents tab, not mixed into the comments). “Closed: folded / shown” above the subtasks on the Contents tab: finished or canceled subtasks fold to one line by default (status, title, items below, assignee, date) — click one to open it, “Fold” closes it again; the outline above does not list their items below either (shows +N), and jumping to an item inside one opens it. Your choices are kept on your account.' },
       { h: 'When read-only', b: 'Read-only people can still comment, reply and attach files; read-only admins cannot change the card\'s files but can attach files to comments. Closed cases take no comments.' },
     ],
   },
