@@ -586,7 +586,8 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
         rep.applied += 1
         if table == "tasks" or spec["card"]:
             rep.cards.add(local["_rid"] if table == "tasks" else (changes.get(spec["card"]) or local[spec["card"]]))
-            if _rolls_up(table, {"is_task": changes.get("is_task") or local["is_task"]} if table == "task_comments" else None):
+            if _rolls_up(table, {"is_task": changes.get("is_task") or local["is_task"]} if table == "task_comments"
+                         else {"role": changes.get("role") or local["role"]} if table == "task_members" else None, changes):
                 rep.rollup.add(changes.get(spec["card"]) or local[spec["card"]])
             if table == "tasks" and "status" in changes:
                 rep.own_status.add(local["_rid"])
@@ -607,10 +608,13 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
 QUIET_FIELDS = ("updated_at", "edited_at", "sort_order", "completed_at", "overdue_from", "overdue_ack")
 
 
-def _rolls_up(table: str, row) -> bool:
-    """A change the board's routes roll the card's status up for: a subtask, a deleted comment or a collaborator.
-    A change to the card's own fields does not, so a status set by hand stays the same in both editions."""
-    return table == "task_members" or (table == "task_comments" and (row is None or bool(row.get("is_task"))))
+def _rolls_up(table: str, row, changed=()) -> bool:
+    """A change the board's routes roll the card's status up for: a subtask, a deleted comment, an assignee, or a
+    collaborator marking their part done. The card's own fields and an @mention (a comment's) do not, so a status
+    set by hand stays the same in both editions. row: the row's values (is_task / role), None for a deleted comment."""
+    if table == "task_members":
+        return (row or {}).get("role") != "mention" or "done_at" in changed
+    return table == "task_comments" and (row is None or bool(row.get("is_task")))
 
 
 def rep_reason(rep: "Report", table: str, uid: str) -> str:
@@ -651,7 +655,7 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
             files = [x[0] for x in await cur.fetchall() if x[0]]
         if table == "tasks" or TABLES[table]["card"]:
             rep.cards.add(local["_rid"] if table == "tasks" else local[TABLES[table]["card"]])
-            if _rolls_up(table, None):
+            if _rolls_up(table, {"role": local["role"]} if table == "task_members" else None):
                 rep.rollup.add(local[TABLES[table]["card"]])
         if table == "nodes":
             rep.nodes = True
