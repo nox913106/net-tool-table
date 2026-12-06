@@ -352,9 +352,8 @@ async def get_db():
             await db.execute("CREATE TEMP TABLE IF NOT EXISTS tt_actor (user_id INTEGER)")
             for sql in _capture_sql():
                 await db.execute(sql)
-            cur = await db.execute("SELECT 1 FROM temp.tt_actor")
-            if not await cur.fetchone():
-                await db.execute("INSERT INTO temp.tt_actor (user_id) VALUES (?)", (ACTOR.get(),))
+            await db.execute("INSERT INTO temp.tt_actor (user_id) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM temp.tt_actor)",
+                             (ACTOR.get(),))
         except Exception:                      # never let notifications get in the way of the work itself
             pass
     return db
