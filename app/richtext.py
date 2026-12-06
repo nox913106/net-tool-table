@@ -716,14 +716,26 @@ def _ed_marks(c: str, n: int) -> Optional[int]:
     return 0 if n == 1 else 4 if n <= 3 else None
 
 
+def _ASCII_ALNUM(c: str) -> bool:
+    return c.isascii() and c.isalnum()
+
+
 def _ed_step(st: int, marks: Optional[int], w: str, a: int, b: int, lo: int, hi: int) -> Optional[int]:
     """The open marks after a run w[a:b] of the line w[lo:hi] that turns marks on or off: a mark it opens has a
-    non-space after it, one it closes a non-space before it (the editor moves spaces out of marks); None if not."""
+    non-space after it, one it closes a non-space before it (the editor moves spaces out of marks; in "~~~" the
+    lone "~" may be the side next to the space: "~~10:00 ~~~12:00"); None if not. A lone * between two letters
+    or digits ("5*60", "a*b") or opening before "." ("*.log") is no mark: that is how plain text has them, while
+    the editor rarely starts or ends italic inside an English word or number."""
     if marks is None:
         return None
-    if marks & ~st and (b >= hi or w[b].isspace()):
+    if w[a] == "*" and b - a == 1 and (a and _ASCII_ALNUM(w[a - 1]) and b < len(w) and _ASCII_ALNUM(w[b])
+                                       or marks & ~st and w[b:b + 1] == "."):
         return None
-    if marks & st and (a <= lo or w[a - 1].isspace()):
+    space_before = a <= lo or w[a - 1].isspace()
+    space_after = b >= hi or w[b].isspace()
+    if b - a == 3 and w[a] == "~":
+        space_before = space_after = space_before and space_after
+    if marks & ~st and space_after or marks & st and space_before:
         return None
     return st ^ marks
 
@@ -747,9 +759,10 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     """The links 26.4.0's editor wrote bare (_ED_LINKISH runs of t) → ([(start, end)], ok). Outside them every
     unescaped * and ~~ it wrote opens or closes bold / italic / strike, and each line closes what it opened (it
     closes marks at a line break). The * and ~ a link ends with ("https://a.com/api/*") may be such marks
-    ("**https://a.com/docs**", "~~www.a.com~~,") or linked text: whichever leaves every line's marks paired, a
-    mark closing at the first link it can (as Markdown pairs a closer with the nearest opener). w: t with what is
-    no mark masked (same length). ok: False when some line pairs no way (its links then keep what they end with)."""
+    ("**https://a.com/docs**", "~~www.a.com~~,"; the editor opens no mark right after a link it made) or linked
+    text: whichever leaves every line's marks paired, closing the mark at a link it wraps, else keeping the linked
+    text. w: t with what is no mark masked (same length). ok: False when some line pairs no way (its links then
+    keep what they end with)."""
     runs = []
     for m in _ED_LINKISH.finditer(t):
         x, y = m.span()
@@ -761,6 +774,11 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
     w = "".join(w2)
     end = [y for _, _, _, y in runs]
     tails = [(cx, ce, i) for i, (_, cx, ce, _) in enumerate(runs) if cx < ce]
+    order = {}                                         # a link the mark wraps ("**https://a.com/docs**") ends where
+    for cx, ce, i in tails:                            # the mark closes; any other keeps what it ends with if it can
+        x = runs[i][0]
+        ks = range(min(ce - cx, 8) + 1)
+        order[i] = ks[::-1] if x and t[x - 1] in "*~" else ks
     ok, r, lo = True, 0, 0
     for line in t.split("\n"):
         hi = lo + len(line)
@@ -780,14 +798,14 @@ def _ed_links(t: str, w: Optional[str] = None) -> Tuple[List[Tuple[int, int]], b
                     if s2 is not None and s2 not in new:
                         new[s2] = (st, 0)
                     continue
-                for k in range(min(b - a, 8), -1, -1):  # its last k characters are marks (the earliest close first)
+                for k in order[i]:                     # its last k characters close marks
                     s2, p = st, b - k
                     while s2 is not None and p < b:
                         q = p
                         while q < b and t[q] == t[p]:
                             q += 1
                         marks = None if t[p] == "~" and q - p != 2 else _ed_marks(t[p], q - p)
-                        s2 = _ed_step(s2, marks, w, p, q, lo, hi)
+                        s2 = _ed_step(s2, marks, w, p, q, lo, hi) if marks and marks & s2 == marks else None
                         p = q
                     if s2 is not None and s2 not in new:
                         new[s2] = (st, k)
@@ -902,8 +920,20 @@ def editor_fix(md: Optional[str]) -> str:
 _CUT_AT = re.compile(r"[\s\[\]*_~`&<!\\@]")
 _CUT_BLANK = re.compile(r"\n[ \t]*\n")
 # the end of an @mention, address, URL, number or word: a cut inside one would show (and mention) another
-_CUT_WORD = re.compile(r"(?<![A-Za-z0-9_.\-@/:%+#?=])[A-Za-z0-9_.\-@/:%+#?=]{1,64}$")
-_CUT_WORD_CH = re.compile(r"[A-Za-z0-9_.\-@/:%+#?=]")
+_CUT_WORD = re.compile(r"(?<![A-Za-z0-9_.\-@/:%+#?=&~!])[A-Za-z0-9_.\-@/:%+#?=&~!]{1,64}$")
+_CUT_WORD_CH = re.compile(r"[A-Za-z0-9_.\-@/:%+#?=&~!]")
+_CUT_MENTION = re.compile(r"@[A-Za-z0-9._\-]*$")
+
+
+def _word_cut(s: str, nxt: str) -> int:
+    """Where to end s, the text before a cut (nxt: the character after it), so as not to end inside an @mention,
+    address, URL, number or word: before that word (of up to 64 characters; in a longer run, before its last
+    @mention). len(s) when the cut is not inside one (before an "@" is not), or the word is all of s (not an
+    @mention)."""
+    if not nxt or nxt == "@" or not _CUT_WORD_CH.match(nxt):
+        return len(s)
+    w = _CUT_WORD.search(s, max(0, len(s) - 65)) or _CUT_MENTION.search(s, max(0, len(s) - 65))
+    return w.start() if w and (w.start() or s.startswith("@")) else len(s)
 
 
 def cut(md: str, n: int) -> str:
@@ -915,9 +945,9 @@ def cut(md: str, n: int) -> str:
     v = md[:n]
     for _ in range(40):
         v = v.rstrip()
-        w = _CUT_WORD_CH.match(md, len(v)) and _CUT_WORD.search(v, max(0, len(v) - 65))
-        if w and w.start():
-            v = v[:w.start()]                             # not inside "@alice" / "bob@corp.com" / a URL / "12"
+        k = _word_cut(v, md[len(v):len(v) + 1])
+        if k < len(v):
+            v = v[:k]                                     # not inside "@alice" / "bob@corp.com" / a URL / "12"
             continue
         if whole.startswith(to_plain(v).rstrip()) and not (len(v) - len(v.rstrip("\\"))) % 2:
             return v
@@ -927,7 +957,8 @@ def cut(md: str, n: int) -> str:
         if not m or m.start() == 0:
             break
         v = v[:m.start()]
-    return from_plain(whole[:n].rstrip())
+    v = whole[:n].rstrip()
+    return from_plain(v[:_word_cut(v, whole[len(v):len(v) + 1])].rstrip())
 
 
 def _safe(url: str) -> bool:

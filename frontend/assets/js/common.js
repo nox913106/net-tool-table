@@ -692,11 +692,12 @@ const TT = (() => {
         if (tok && e) tok.raw = src.slice(0, tok.raw.length + e[0].length - e[1].length);
         // an item whose text starts on the next line ("- " / "2. " and the line ends, the text indented below) is
         // that text; Tiptap's numbered list reads an item's first line as formatted text only when it is a
-        // paragraph (an item that starts with no text — empty, or a code block, quote or list — starts with an
-        // empty paragraph, as in a bullet list; HTML is read as a paragraph of text)
+        // paragraph (an item that starts with no text — empty, or a code block, quote, heading or list — starts
+        // with an empty paragraph, as a bullet item does; HTML is read as a paragraph of text)
         if (tok) tok.items.forEach(it => {
           it.tokens = it.tokens || [];
-          while (it.tokens[0]?.type === 'space') it.tokens.shift();
+          const lead = it.tokens.findIndex(t => t.type !== 'space');
+          if (tok.ordered || ['text', 'paragraph'].includes(it.tokens[lead]?.type)) it.tokens.splice(0, lead < 0 ? it.tokens.length : lead);
           if (!tok.ordered) return;
           it.tokens.forEach(t => { if (t.type === 'text' && t.tokens) t.type = 'paragraph'; });
           const first = it.tokens[0]?.type;
