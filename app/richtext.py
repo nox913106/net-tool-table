@@ -878,6 +878,21 @@ def editor_like(md: Optional[str]) -> bool:
     return True
 
 
+_HTML_OPEN = re.compile(r"<(strong|em)>")
+
+
+def _html_spans(mask: str) -> List[Tuple[int, int]]:
+    """Where the board reads Markdown as HTML: from a <strong> / <em> to the next closing one on its line (Tiptap
+    joins what is between and parses it as HTML, so "\\*" there shows as typed: nothing in it is to be escaped)."""
+    out = []
+    for m in _HTML_OPEN.finditer(mask):
+        nl = mask.find("\n", m.end())
+        c = mask.find(f"</{m.group(1)}>", m.end(), len(mask) if nl < 0 else nl)
+        if c >= 0:
+            out.append((m.start(), c + len(m.group(1)) + 3))
+    return out
+
+
 _ED_MAILISH = re.compile(r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*[A-Za-z0-9._]@[A-Za-z0-9_\-]+"
                          r"(?:\.[A-Za-z0-9_\-]*[A-Za-z0-9])+")
 
@@ -901,10 +916,11 @@ def editor_fix(md: Optional[str]) -> str:
         t = "".join(m2)
         _ed_mask_prefixes(s, mask, m2)
         runs = _ed_links(t, "".join(m2))[0] + [m.span() for m in _ED_MAILISH.finditer(t)]
+        html = _html_spans(mask)
         end = 0
         for x, y in sorted(runs):
-            if x < end:
-                continue                                  # inside an earlier run
+            if x < end or any(p <= x < q for p, q in html):
+                continue                                  # inside an earlier run, or read as HTML (as typed)
             end = y
             f = _FTP_TEXT.match(s, x, y)                  # "ftp://host" reads as typed: only what follows is written
             new = s[x:f.end()] + from_plain(s[f.end():y]) if f else from_plain(s[x:y])
