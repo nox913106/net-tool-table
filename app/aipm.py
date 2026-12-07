@@ -37,6 +37,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Dict, List, Optional
@@ -46,6 +47,7 @@ from fastapi import HTTPException
 from . import ai
 from . import ai_assist as A
 from . import richtext
+from . import upgrade
 from .auth import ANON
 from .database import get_db
 
@@ -69,6 +71,13 @@ QUESTION_GAP_DAYS, QUESTION_EXPIRE_DAYS = 7, 7
 SIMILAR = 0.4
 EVENT_GAP_MIN, EVENT_SETTLE_MIN = 30, 10
 NOTE_MARK = "【賈維斯】"
+# this system's own version log (CHANGELOG.md, installed with the program — the portable edition has the same copy):
+# read only when a member's message asks about it, by name or by one of its version numbers
+# (a looser word — 版本, 發版 … — counts only in a project whose items already name one of its versions)
+LOG_ASK = re.compile(r"change\s?log|release\s?notes?|版本紀錄|版本記錄|更新紀錄|更新記錄|改版紀錄|改版記錄", re.I)
+LOG_HINT = re.compile(r"版本|版號|發版|改版|上版|release|version", re.I)
+VERSION = re.compile(r"(?<![\w.])v(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\.?\d)", re.I)
+LOG_CHARS, LOG_ROW, LOG_LATEST = 12000, 1200, 15
 
 
 def sys_request():
@@ -280,6 +289,64 @@ def _item_line(it, today) -> str:
     return line
 
 
+def release_notes(snap: Dict, message: Optional[Dict]) -> str:
+    """The prompt section with this system's own version log, or '' when the member's message does not ask about it.
+    The rows after the newest version the project's items already mention (oldest first, so a backfill goes on from
+    where the project stopped), plus any older version the message names; without such a mention, the newest
+    LOG_LATEST versions. Cut to LOG_CHARS, saying what was left out."""
+    text = (message or {}).get("text") or ""
+    if not text:
+        return ""
+    vt = lambda m: tuple(int(x) for x in m.groups())
+    try:
+        rows = {vt(m): r for r in upgrade.changelog() for m in [VERSION.fullmatch(r["version"])] if m}
+        now = (upgrade.APP_DIR / "VERSION").read_text().strip() if (upgrade.APP_DIR / "VERSION").is_file() else ""
+    except OSError:
+        return ""
+    if not rows:
+        return ""
+    asked = {vt(m) for m in VERSION.finditer(text)} & rows.keys()
+    last, where = None, ""
+    for it in snap["items"]:
+        blob = " ".join(str(x or "") for x in (it.get("title"), it.get("desc"), *(it.get("notes") or [])))
+        for m in VERSION.finditer(blob):
+            v = vt(m)
+            if v in rows and (last is None or v > last):
+                last, where = v, it.get("code") or ""
+    if not (LOG_ASK.search(text) or asked or (last is not None and LOG_HINT.search(text))):
+        return ""
+    sha = upgrade.current()["commit"] or ""
+    main = sorted(v for v in rows if last is None or v > last)
+    if last is None:
+        main = main[-LOG_LATEST:]
+    # what stays when it does not fit: the versions the message names, then the oldest of a gap (else the newest)
+    order = sorted(asked - set(main)) + (main if last is not None else main[::-1])
+    keep, size = [], 0
+    for v in order:
+        r = rows[v]
+        body = r["text"] if len(r["text"]) <= LOG_ROW else r["text"][:LOG_ROW] + "…"
+        commit = r["commit"] if re.fullmatch(r"[0-9a-f]{7,40}", r["commit"]) or r["version"] != f"v{now}" else (sha or r["commit"])
+        line = f"- {r['version']}｜{r['date']}｜{commit}｜{upgrade.TYPES.get(r['type'], r['type'])}｜{body}"
+        if keep and size + len(line) > LOG_CHARS:
+            break
+        keep.append((v, line))
+        size += len(line)
+    cut = len(order) - len(keep)
+    lines = [line for _, line in sorted(keep)]
+    head = (f"這是你所在的這套專案管理系統本身的版本紀錄（程式內建的 CHANGELOG.md，目前執行 v{now}；"
+            "版本號｜日期｜commit｜類型｜內容）。只在專案或成員講的是本系統的開發、版本時才用；"
+            "引用或補登時，版本號、日期、commit 照表上的寫，不要自己推算。")
+    seen = (f"專案項目裡提到的最新版本是 v{'.'.join(map(str, last))}（{where}），下面是之後的版本"
+            if last is not None else "專案項目裡沒有提到本系統的版本號，下面是最新的幾版")
+    if asked - set(main):
+        seen += "，以及成員訊息裡提到的版本"
+    more = ""
+    if cut:
+        more = (f"\n…另有 {cut} 版較新的沒列出：先處理上面這些，之後再問一次就會接著列。" if last is not None
+                else f"\n…另有 {cut} 版較舊的沒列出。")
+    return f"\n\n## 本系統的版本紀錄\n{head}\n{seen}：\n" + "\n".join(lines) + more
+
+
 def build_prompt(snap: Dict, open_items: List[Dict], history: List[Dict], message: Optional[Dict], source: str,
                  asked_before: Optional[List[Dict]] = None, ask_n: int = 1) -> str:
     today = snap["today"]
@@ -308,7 +375,8 @@ def build_prompt(snap: Dict, open_items: List[Dict], history: List[Dict], messag
             else f"\n這次最多問 {ask_n} 個問題，而且只問非問不可的。")
     return (f"{head}\n\n## 專案項目（編號｜狀態｜名稱｜負責｜日期｜…）\n" + "\n".join(lines)
             + f"\n\n## 系統偵測到的狀況\n{sig}\n\n## 人員\n{people}\n\n## 待追蹤事項（未結）\n{track}"
-            + f"\n\n## 尚未回答的問題\n{asked}\n\n## 問過的問題（已回答或略過，不要再問）\n{done_q}\n\n## 尚未處理的變更建議\n{pend}\n\n## 最近的對話\n{chat}\n\n## 這次\n{ask}\n\n{SCHEMA}")
+            + f"\n\n## 尚未回答的問題\n{asked}\n\n## 問過的問題（已回答或略過，不要再問）\n{done_q}\n\n## 尚未處理的變更建議\n{pend}\n\n## 最近的對話\n{chat}"
+            + release_notes(snap, message) + f"\n\n## 這次\n{ask}\n\n{SCHEMA}")
 
 
 # ---------------------------------------------------------------- normalizing what the model said
