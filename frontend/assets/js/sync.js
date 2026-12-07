@@ -249,7 +249,7 @@
       return el('div', { class: 'sync-status' },
         row(_t('狀態'), el('span', { class: 'sync-pill sync-inline ' + v.cls }, el('span', { class: 'sync-dot' }), el('span', { text: v.text }))),
         row(_t('伺服器'), el('span', { text: st.server })),
-        row(_t('帳號'), el('span', { text: `${st.user.display_name || st.user.username}（${st.user.username}）` })),
+        row(_t('帳號'), el('span', { text: _t('{0}（{1}）', st.user.display_name || st.user.username, st.user.username) })),
         row(_t('上次同步'), el('span', { text: ago(st.last_ok) })),
         st.error ? row(_t('訊息'), el('span', { class: 'sync-err-text', text: st.error })) : null);
     }

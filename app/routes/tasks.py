@@ -2751,7 +2751,7 @@ ACTIVITY_PEOPLE = {("m", "assignee"), ("m", "done"), ("s", "assignee")}      # o
 
 @router.get("/{task_id}/activity")
 async def card_activity(task_id: int, request: Request, before: Optional[int] = None, limit: int = 50):
-    """The card's 活動紀錄, newest first: {items: [{id, at, actor, auto, kind, field, sub, old, new}], more,
+    """The card's activity log, newest first: {items: [{id, at, actor, auto, kind, field, sub, old, new}], more,
     created: {at, actor}, since}. before: the id of the last item shown (the next page starts after it).
     Statuses and dates stay raw (the page words them); people come as their names. 轉成卡片 (kind conv, field
     out on the card it left / in on the new card): sub is the item ({title, path, style}: its number on the card it

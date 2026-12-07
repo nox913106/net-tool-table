@@ -90,7 +90,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'People bar', b: 'Above the board: each person with their workload (status-colored squares; ⛔ counts their blocked cards). Click a person to <b>focus</b>: only the cards they own, plus cards they take part in (dashed border, saying what they do). Click again or press <kbd>Esc</kbd> to leave. Managers see all their reports.' },
       { h: 'Project strip', b: 'One line above the board: how many projects are running, how many are late (by up to how many days), how many have problems, this week\'s milestones; click it to open Projects.' },
-      { h: 'Workload thresholds', b: 'When a column holds more cards than the threshold, its header says “Busy” or “Overloaded” (set by administrators; 6 and 9 cards by default).' },
+      { h: 'Workload thresholds', b: 'When a column holds more cards than the threshold, its header says “Heavy” or “Over” (set by administrators; 6 and 9 cards by default).' },
       { h: 'Select and export', b: 'Click “Select / export” or <kbd>Ctrl</kbd>+click a card: tick cards, “Select this column” or “Select all shown”, then “Export report”. There are also “Export by person…”, “Import report…” and “Delete” (deletes the selected cards and projects you may delete, skipping the rest). See “Export and import”.' },
       { h: 'Live updates', b: 'When someone changes a card, your screen updates right away without reloading.' },
     ],
@@ -140,7 +140,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'Date and state marks', b: `<table>
         <tr><td>▶ Starts tomorrow / in N days / on a date</td><td>Before the start date</td></tr>
-        <tr><td>▶ Should start</td><td>The start date has come but the status is still New</td></tr>
+        <tr><td>▶ Time to start</td><td>The start date has come but the status is still New</td></tr>
         <tr><td>🕒 Due on a date</td><td>Due date still far off (closed cards show their due date too)</td></tr>
         <tr><td>🕒 Due in N days / tomorrow / today</td><td>Due soon (how many days counts as soon is set by an admin, default 2)</td></tr>
         <tr><td>🕒 N days overdue / Overdue (time)</td><td>Past due and not closed, in red</td></tr>
@@ -177,7 +177,7 @@ window.TT_HELP_EN = [
       { h: 'Tags', b: `<ul>
         <li>Type a name and press <kbd>Enter</kbd> or a comma; a leading <code>#</code> is optional.</li>
         <li><kbd>Backspace</kbd> in the empty box removes the last tag; × on a tag removes it.</li>
-        <li>“Frequent:” below lists tags in use; click one to add it. Suggestions also pop up while typing.</li>
+        <li>“Common:” below lists tags in use; click one to add it. Suggestions also pop up while typing.</li>
         <li>Up to 8 per card, 24 characters each; case does not matter. A name always has the same colour (admins can set it).</li>
       </ul>` },
       { h: 'Type: Everyday (ops) / Project', b: `<ul>
@@ -214,15 +214,15 @@ window.TT_HELP_EN = [
         <tr><td>Canceled</td><td>Dropped; not counted toward completion</td></tr>
       </table>On a card with subtasks the top of the menu says “the status updates by itself; you can also change it” (rules under “Summary cards”).` },
       { h: 'Priority', b: 'The “Priority: …” button next to the status opens Low / Normal / High; picking one saves it. High shows 🚩 on cards and subtasks and ranks higher on the radar.' },
-      { h: '⛔ Flag as blocked…', b: `<ul>
-        <li>Press ⋯ at the right of the title bar → “⛔ Flag as blocked…”, write where it is stuck and who you are waiting for, then “Flag as blocked” (or <kbd>Enter</kbd>); <kbd>Esc</kbd> or “Cancel” to back out. A reason is required.</li>
-        <li>Then a red bar under the title bar shows “⛔ Blocked N days: reason (flagged by …)” with “Change reason” and “✅ Unblock”.</li>
+      { h: '⛔ Mark as blocked…', b: `<ul>
+        <li>Press ⋯ at the right of the title bar → “⛔ Mark as blocked…”, write where it is stuck and who you are waiting for, then “Mark as blocked” (or <kbd>Enter</kbd>); <kbd>Esc</kbd> or “Cancel” to back out. A reason is required.</li>
+        <li>Then a red bar under the title bar shows “⛔ Blocked N days: reason (marked by …)” with “Change reason” and “✅ Unblock”.</li>
         <li>Takes effect at once, adds a comment and notifies the card's people and the lead's manager.</li>
         <li>Anyone who can edit the card can flag or clear it; not shown on closed cards, and cleared automatically when the card closes.</li>
       </ul>` },
       { h: 'Dates: start date', b: `<ul>
         <li>Click the Dates row under Properties: a date plus an optional time. Shortcuts: <b>Today</b>, <b>Tomorrow</b>, <b>Clear</b>. Start and due are saved together when you pick a date, leave a date box or press <kbd>Enter</kbd>.</li>
-        <li>When the start date comes and the card is still New, it shows “Should start” and appears under 🔔.</li>
+        <li>When the start date comes and the card is still New, it shows “Time to start” and appears under 🔔.</li>
         <li>Cannot be after the due date (a red message shows under the field and nothing is saved); not used for milestones.</li>
       </ul>` },
       { h: 'Dates: due date', b: `<ul>
@@ -251,12 +251,12 @@ window.TT_HELP_EN = [
         <li><b>Weekday buttons</b> (Sun–Sat): shown for weekly, several allowed; none picked = the due date's weekday.</li>
         <li>Monthly follows the due date's day of the month (e.g. the 15th).</li>
         <li>The hint below spells out the rule and the next date; without a due date it warns “⚠ Repeating needs a due date” and nothing is saved.</li>
-        <li>At the due time (18:00 for all-day cards) a dialog asks “Close and schedule the next” or “Ask again in an hour”; dragging to Complete also schedules the next. Subtasks and attachments are copied to the next card, statuses reset and dates moved on.</li>
+        <li>At the due time (18:00 for all-day cards) a dialog asks “Close and schedule the next one” or “Ask again in 1 hour”; dragging to Complete also schedules the next. Subtasks and attachments are copied to the next card, statuses reset and dates moved on.</li>
       </ul>` },
-      { h: 'Dates hint and created info', b: 'With the Dates row open, a live line reads “Start: … · Due: … (end of day) · Reminder: …”; the last line of the left column is “… created on … · completed on … · collaborators: …”.' },
+      { h: 'Dates hint and created info', b: 'With the Dates row open, a live line reads “Start: … · Due: … (end of day) · Reminder: …”; the last line of the left column is “Created by … (date) · completed (date) · collaborators: …”.' },
       { h: 'Subtasks and comments', b: 'For an existing card the right of the Content tab holds the subtasks (counts and filters on top, a list level by level below, and a click on a row changes it in place); the Comments tab is only for the card as a whole, comments on a subtask stay with that subtask, and the number on the tab is the comment count. See “Subtasks (in the editor)” and “Comments, replies and @”.' },
       { h: 'Buttons in the title bar and at the bottom', b: `<ul>
-        <li>Title bar: <b>Open in task window</b> (saves first, then opens the task window), <b>⋯</b> (⛔ Flag as blocked…, AI suggestions, Jarvis, Copy link) and <b>×</b> to close.</li>
+        <li>Title bar: <b>Open in task window</b> (saves first, then opens the task window), <b>⋯</b> (⛔ Mark as blocked…, AI suggestions, Jarvis, Copy link) and <b>×</b> to close.</li>
         <li>Bottom: <b>Delete</b> (red): only the creator or an admin who can edit all cards; subtasks, comments, time and files go too. It opens a confirmation where Cancel has the focus (pressing <kbd>Enter</kbd> or <kbd>Esc</kbd> straight away does not delete), the red Delete is on the left and Cancel on the right; for a card with subtasks or a project you also have to type “Delete”. Deleting several cards in selection mode, or a subtask with lower levels, works the same way. Next to it: <b>Export Excel</b> (a progress report of this card with subtasks, comments and time) and <b>Daily report</b> (where it applies).</li>
         <li>To the right is the save status: “Each field saves as soon as it changes”, “Saving…”, “All changes saved automatically · time”, or “⚠ N fields not saved” when a save fails (with “Retry” when the server cannot be reached); then “Close”.</li>
         <li>A <b>new card</b> uses the same window with “Cancel” and “Create” at the bottom: after “Create” (or <kbd>Enter</kbd> in the title) the window stays open and each field then saves as it changes.</li>
@@ -270,8 +270,8 @@ window.TT_HELP_EN = [
         <li>With subtasks, the card's start and due dates come from them.</li>
       </ul>` },
       { h: 'Read-only and history', b: `<ul>
-        <li>Title “View card” and “🔒 Read-only: you can view and comment on this card, not change it”: the fields show as text and do not open, but you can comment, reply and open files (e.g. read-only admins, or someone assigned a subtask looking at the main card).</li>
-        <li>Title “Closed case”: the card was closed longer ago than the set time (default 72 hours), with the closing date shown; nobody can change it or comment, but threads and files still open.</li>
+        <li>Title “View card” and “🔒 Read-only: you can view and comment on this card, but not change it”: the fields show as text and do not open, but you can comment, reply and open files (e.g. read-only admins, or someone assigned a subtask looking at the main card).</li>
+        <li>Title “History case”: the card was closed longer ago than the set time (default 72 hours), with the closing date shown; nobody can change it or comment, but threads and files still open.</li>
       </ul>` },
     ],
   },
@@ -280,11 +280,11 @@ window.TT_HELP_EN = [
     intro: 'The right of the editor\'s Content tab holds the subtasks: counts and filters on top, a list level by level below it, and a click on a row opens its fields in place; each field saves as soon as it changes. Levels count from the card: the card is L1, its first-level subtasks (main items) L2, then L3, L4 … with no limit. Description, files, schedule and reminders are changed in the task window.',
     items: [
       { h: 'Heading and adding', b: `<ul>
-        <li>“Subtasks N main items · M items”: the first level and all levels (canceled ones not counted).</li>
+        <li>“Subtasks N main · M in all”: the first level and all levels (canceled ones not counted).</li>
         <li><b>Expand all / Collapse all</b>: opens or closes every item that has items below it (the “Fold completed main items” choice stays as it is).</li>
         <li><b>+ New subtask</b> (people who can edit the card): type a name and press <kbd>Enter</kbd> to add a first-level subtask; the box stays for the next one, <kbd>Esc</kbd> cancels.</li>
         <li>In an open row, “+ New item under X” adds an item under that one: type a name and press <kbd>Enter</kbd>.</li>
-        <li>“Make subtask” on a top-level comment in the Comments tab also makes a first-level subtask (the comment becomes its description).</li>
+        <li>“Make it a subtask” on a top-level comment in the Comments tab also makes a first-level subtask (the comment becomes its description).</li>
       </ul>` },
       { h: 'The four tiles and the status bar', b: `<ul>
         <li><b>Done</b>: done / all (every level, canceled ones not counted) and the percentage; “Main items x / y” below counts the first level only.</li>
@@ -312,11 +312,11 @@ window.TT_HELP_EN = [
       { h: 'An open row: time', b: `<ul>
         <li>“Logged / estimate”, red when over the estimate; “… timing” when someone else is timing it.</li>
         <li><b>▶ Timer</b>: shows the running time (h:mm:ss); <b>■ Stop</b> asks right away “Timer stopped: …. What did you do in this time?” — correct the hours, minutes and date and Save, or Skip. Closed subtasks cannot be timed; reassigning or closing stops a running timer.</li>
-        <li>Logging time by hand and changing or deleting entries are in the task window. A completed subtask shows “Completed on …”.</li>
+        <li>Logging time by hand and changing or deleting entries are in the task window. A completed subtask shows “Completed (date and time)”.</li>
       </ul>` },
       { h: 'An open row: comments and more', b: `<ul>
         <li>The subtask's own comments (edit and delete your own), and one line to write a new one: <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line, and <kbd>Enter</kbd> while an input method is choosing characters does not send.</li>
-        <li><b>⋯</b>: “Open in task window →”, “Turn into a card” (people who can edit the card; see “Turning a subtask into a card” below), “Move under another item…” (see “Moving a subtask” below), “Back to a comment” (first level with nothing below; asks first, time logs are kept), “Delete” (with everything below, its time and replies; cannot be undone): it opens a confirmation that lists what goes with it (the subtasks below at every level, logged time, comments and files); Cancel has the focus (pressing <kbd>Enter</kbd> or <kbd>Esc</kbd> straight away does not delete), and when there are subtasks below you also have to type “Delete”. Afterwards the focus is on the next item at the same level (else the one before, or the one above).</li>
+        <li><b>⋯</b>: “Open in task window →”, “Turn into a card” (people who can edit the card; see “Turning a subtask into a card” below), “Move under another item…” (see “Moving a subtask” below), “Back to a plain comment” (first level with nothing below; asks first, time logs are kept), “Delete” (with everything below, its time and replies; cannot be undone): it opens a confirmation that lists what goes with it (the subtasks below at every level, logged time, comments and files); Cancel has the focus (pressing <kbd>Enter</kbd> or <kbd>Esc</kbd> straight away does not delete), and when there are subtasks below you also have to type “Delete”. Afterwards the focus is on the next item at the same level (else the one before, or the one above).</li>
         <li>The last line, “Description, files, schedule and reminders are in the task window” with “Open in task window →”, opens the task window with every level down to this item open.</li>
       </ul>` },
       { h: 'Moving a subtask', b: `<ul>
@@ -338,7 +338,7 @@ window.TT_HELP_EN = [
       { h: 'Read-only and closed cases', b: 'Fields you cannot change show as text, not as greyed-out boxes: read-only people see every value and can still comment on subtasks; closed cases can only be viewed and have no comment box.' },
       { h: 'Who can change subtasks', b: `<ul>
         <li>People who can edit the card: add, change, assign, reorder and delete at any level.</li>
-        <li>A subtask's assignee: everything on their subtask except assigning it, status and time, plus adding, changing, assigning, logging and deleting below it — a higher assignee manages the whole branch.</li>
+        <li>A subtask's assignee: everything on their subtask except assigning it (its status and time included), plus adding, changing, assigning, logging time and deleting below it — a higher assignee manages the whole branch.</li>
         <li>People assigned a subtask can see the main card (read-only + comments); 🔔 reminds them of their subtasks' due and overdue dates.</li>
       </ul>` },
     ],
@@ -355,7 +355,7 @@ window.TT_HELP_EN = [
         <li>Each row: status colour, number, name, (team mode) assignee; done / total of everything below (canceled not counted) when it has items below, else the due date; red when it or anything below is overdue; › means there are items below.</li>
       </ul>` },
       { h: 'The right side: the chosen item', b: `<ul>
-        <li>Top: number, <b>status</b> (click to choose; asks first if you set Complete while items below are open), days overdue, “More ⋯” (copy link, turn into a card (it becomes a new card with everything below it; see “Turning a subtask into a card” under Subtasks), move under another item… (choose another item of this card or the top level; it moves with everything below it, its number follows and the window stays on it; see “Moving a subtask” under Subtasks), AI suggestion, Jarvis, turn back into a comment (top level with nothing below), delete (with everything below; it asks first and lists the subtasks below, time, comments and files that go too; with subtasks below you type “Delete”; afterwards the window shows the next item at the same level, else the one before, else the one above, or the card's overview at the top)).</li>
+        <li>Top: number, <b>status</b> (click to choose; asks first if you set Complete while items below are open), days overdue, “More ⋯” (copy link, turn into a card (it becomes a new card with everything below it; see “Turning a subtask into a card” under Subtasks), move under another item… (choose another item of this card or the top level; it moves with everything below it, its number follows and the window stays on it; see “Moving a subtask” under Subtasks), AI suggestions, Jarvis, back to a plain comment (top level with nothing below), delete (with everything below; it asks first and lists the subtasks below, time, comments and files that go too; with subtasks below you type “Delete”; afterwards the window shows the next item at the same level, else the one before, else the one above, or the card's overview at the top)).</li>
         <li><b>Name</b>: click to change it; <kbd>Enter</kbd> or leaving saves, <kbd>Esc</kbd> cancels.</li>
         <li>A row of fields: <b>assignee</b> (team mode), <b>start</b> / <b>due</b> (a date plus an optional time; worked out from below when it has items below), <b>priority</b>, <b>logged / estimate</b>.</li>
         <li><b>Subtasks below</b>: the list and “Add a subtask under …, press Enter”; click a row to go down a level.</li>
@@ -381,7 +381,7 @@ window.TT_HELP_EN = [
         <li>The boxes for descriptions, comments, replies and subtask descriptions are text editors with a toolbar: <b>B</b> bold, <i>I</i> italic, S strikethrough, bulleted list, numbered list, 🔗 link, remove link. Typing works too: <code>- </code> starts a bulleted list, <code>1. </code> a numbered one, <code>**text**</code> is bold.</li>
         <li><kbd>Enter</kbd> starts a new paragraph, <kbd>Shift</kbd>+<kbd>Enter</kbd> breaks the line; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> sends a comment or reply and saves a comment being edited; in a description it is “Done”.</li>
         <li><b>Addresses become links</b>: type or paste <code>https://…</code>, <code>www.…</code> or an e-mail address and it becomes a clickable link after the space, shown exactly as typed.</li>
-        <li><b>Named links</b>: select some text and press 🔗 (or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>), enter the address, and the text becomes the link; with nothing selected, put a name (e.g. “Quotation”) in “Text shown”, or leave it empty to show the address. With the cursor on a link, 🔗 changes its address or name, or removes it. https:// may be left out; only http, https and e-mail are accepted.</li>
+        <li><b>Named links</b>: select some text and press 🔗 (or <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>K</kbd>), enter the address, and the text becomes the link; with nothing selected, put a name (e.g. “Quotation”) in “Text to show”, or leave it empty to show the address. With the cursor on a link, 🔗 changes its address or name, or removes it. https:// may be left out; only http, https and e-mail are accepted.</li>
         <li>To open a link while editing: <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+click it; on cards and comments just click it (a new tab; hovering a named link shows its address).</li>
         <li>The text is stored as Markdown (a link as <code>[name](address)</code>, a mention as <code>@username</code>); Excel exports, daily reports, notifications and Jarvis read it without the formatting, addresses kept. Older descriptions and comments show as they were, and saving text nobody changed does not rewrite it.</li>
       </ul>` },
@@ -398,7 +398,7 @@ window.TT_HELP_EN = [
     items: [
       { h: 'Reading the Gantt (as in OpenProject)', b: '<b>On the left, a table</b>: number, type, name (tree: › opens, ⌄ closes, or “Expand all / Collapse all”), status, start date, finish date (red when late), duration, owner; “Columns” in the toolbar picks which columns to show and their order (drag ⋮⋮) (the name always; priority and done % are also available; “Select all”, “Reset to default”), kept with your account; drag the divider between the table and the time line to resize it — when it is too narrow the less important columns fold away first. <b>Types</b>: project (purple), summary (orange: it has items below, its period is worked out from them, the bar has bracket ends), task (blue), milestone (green diamond). <b>On the right, the time line</b>: year, month and week numbers (plus days at the day scale), today as a red dashed line; each bar shows its start date on the left and its finish date (red when late) and its name in italics on the right; finished bars are faded, cancelled ones hatched; the thin line under a bar is the baseline, the small triangle above it the actual start, dashed arrows are predecessors (red = a schedule conflict).' },
       { h: 'Editing by dragging', b: 'Drag a bar to move its dates, or its ends to change start or due; changes are saved immediately. When later work depends on it, you are asked whether to shift it too. <b>Click</b> any row (name or bar) to open the details panel on the right, where you can <b>edit</b> the name, status, owner, start and finish dates, milestone, priority and description in place — each change saves at once (the same permissions as the card editor; an item with items below takes its status and dates from them, so those are not edited here). For predecessors, files, reminders and more, <b>double-click</b> or use “Open full editor” (a card opens the card editor, a subtask the task window on that item).' },
-      { h: 'Scale and tools', b: 'Day / Week / Month changes the scale; “Today” jumps back; “Hide unscheduled” skips cards without any date; “Export” exports the cards on the Gantt (Excel Gantt or MS Project).' },
+      { h: 'Scale and tools', b: 'Day / Week / Month changes the scale; “Today” jumps back; “Hide undated” skips cards without any date; “Export” exports the cards on the Gantt (Excel Gantt or MS Project).' },
       { h: 'Linked with the board', b: 'On by default: only the cards the board currently shows are listed (whose cards, focus, tags and hide-complete all apply), and hovering a row highlights its card. Turn it off for an independent Gantt with its own search, “Only mine” and hide-complete.' },
       { h: 'Scheduling rules', b: 'Items with subtasks start and end exactly where their subtasks do; a project card spans the whole project.' },
     ],
@@ -429,7 +429,7 @@ window.TT_HELP_EN = [
       { h: 'Task radar', b: `<ul>
         <li>Floats in the bottom-right corner and can shrink to a small square (showing the overdue count). Nearer the center = more urgent: overdue → today → 3 days → 7 days → 30 days → later.</li>
         <li>Four quadrants: I high priority, II normal, III low, IV paused (Pending / On hold / Canceled).</li>
-        <li>Only items that need attention are drawn: ops cards are diamonds, subtasks small dots; healthy ones are merged into “N healthy” at the bottom left (click to show them).</li>
+        <li>Only items that need attention are drawn: ops cards are diamonds, subtasks small dots; healthy ones are merged into “N OK” at the bottom left (click to show them).</li>
         <li>Each <b>project is a hexagon</b>: distance = next milestone, color = health, number = problems; click it for the <b>project radar</b>, where sectors are phases and clicking a blip opens it in the task window.</li>
         <li>The “Alerts” tab lists every problem, filterable by type or only mine.</li>
       </ul>` },
@@ -502,7 +502,7 @@ window.TT_HELP_EN = [
         <li>Jarvis never suggests or applies changes to items that are complete or canceled.</li>
         <li>Notes are added at the end of the description (marked 【Jarvis】 with the date, nothing overwritten) and cannot be undone once the description has been edited again. Approved changes run with the approver\'s permissions.</li>
       </ul>` },
-      { h: 'Follow-ups', b: 'Things Jarvis thinks need chasing (a vendor reply, a change window, a check after go-live…), with a date. Press “Done” or “No need”; Jarvis also closes the ones that are done when it next reviews.' },
+      { h: 'Follow-ups', b: 'Things Jarvis thinks need chasing (a vendor reply, a change window, a check after go-live…), with a date. Press “Completed” when it is done, or “No need” when it is not needed; Jarvis also closes the ones that are done when it next reviews.' },
       { h: 'What the system detects', b: 'Computed by the system, not the AI: overdue, due soon but not started, blocked, milestones within 7 days, in progress with no update for 5+ days, no owner, no due date, no estimate, no description, done without any screenshot or file, and how far behind plan. Jarvis gets these as evidence too.' },
       { h: 'Jarvis reviews on its own', b: 'Without being asked: after a project changes (checked every 10 minutes, at most every 30 minutes per project, once changes have settled for 10 minutes) and at the daily patrol time (08:30 by default, set by the administrator) it reviews active projects, leaves suggestions for approval and questions, and notifies only those concerned. On-hold, finished, canceled and History projects are skipped. “Ask Jarvis to review” runs it any time.' },
       { h: 'Note', b: 'Jarvis only knows what is in the system and what you tell it, and marks guesses as estimates; important changes always need a person. Projects in History are read-only.' },
@@ -551,8 +551,8 @@ window.TT_HELP_EN = [
     id: 'sync', icon: 'refresh', title: 'Windows portable and sync',
     intro: 'The Windows connected edition is still in development. The portable edition works offline and syncs both ways with your account once connected to the server.',
     items: [
-      { h: 'Connecting', b: 'Click the sync badge in the header (“Local”) and enter the server URL and your AD credentials, or “Sign in with the browser” and confirm the code there. Guest accounts cannot connect.' },
-      { h: 'Sync status', b: 'The badge shows “Synced”, “Syncing”, “Offline · N pending” or “Conflict”. While the server is reachable, local changes go up within about a second and others\' changes come down at once; offline changes queue and are sent when the connection is back. “Sync now” forces it.' },
+      { h: 'Connecting', b: 'Click the sync badge in the header (“Standalone”) and enter the server URL and your AD credentials, or “Sign in in a browser instead (Microsoft account)” and confirm the code there. Guest accounts cannot connect.' },
+      { h: 'Sync status', b: 'The badge shows “Synced”, “Syncing…”, “Offline · N to sync” or “N conflicts”. While the server is reachable, local changes go up within about a second and others\' changes come down at once; offline changes queue and are sent when the connection is back. “Sync now” forces it.' },
       { h: 'Conflicts', b: 'When both sides change the same field, the later one wins and both versions are kept; in the sync panel\'s “Conflicts”, choose “Use mine” or “Use theirs”. Changes to different fields are not conflicts.' },
       { h: 'Updates', b: 'After connecting, the version is checked automatically; if it differs from the server, “Updating IPMS” appears and the page reloads after a few seconds, with your data untouched. If new components are needed you are asked to run the full installer.' },
       { h: 'Window', b: 'There is no black console window; closing the IPMS window ends the program after about 5 seconds.' },
@@ -568,8 +568,8 @@ window.TT_HELP_EN = [
         <tr><td>Department admin RO</td><td>Sees their departments\' cards + their own; changes only their own, comments on others</td></tr>
         <tr><td>User</td><td>Cards they created, are assigned or are @mentioned on; can assign the cards they created to anyone</td></tr>
         <tr><td>Guest</td><td>Only the public portal links, waiting for an administrator</td></tr>
-              <tr><td>+ System admin</td><td>An extra identity any level except guest can be given: the admin console only (settings and queries), no extra board rights — e.g. “User + System admin” still sees just their own cards on the board</td></tr>
-      </table>A card belongs to the departments of its creator and assignees (AD “department”).` },
+        <tr><td>+ System admin</td><td>An extra identity any level except guest can be given: the admin console only (settings and queries), no extra board rights — e.g. “User + System admin” still sees just their own cards on the board</td></tr>
+      </table>A card belongs to the departments of its creator and assignees (AD “department”). In Accounts, tick “+ System admin” next to an account\'s level; at least one AD account must keep system admin, and you cannot remove your own.` },
       { h: 'Managers and reports', b: 'With an org chart, a person\'s manager comes from it: members report to their department\'s head, and a head reports to the head of the department above; when a post is vacant, people go to the next head up, so the line never breaks. People not in the org chart get their manager from AD\'s “manager” attribute. Administrators can still set a person\'s manager by hand in Accounts (an exception). Across several levels, managers see all their reports\' cards (reports of reports included, marked “Report”) and, depending on the setting, can edit and assign to reports, or only view and comment. For a concurrent member, the head of that department is their manager too; an acting head counts as the head during their period.' },
       { h: 'Org chart', b: 'Admin console → Org chart: departments form a tree (company → division → department → section…, any depth), each with one head. Everything is drag and drop: drop a <b>department</b> on the upper part / middle / lower part of another to place it before / inside / after it, or on the dashed box at the bottom to make it top-level; drop a <b>person</b> on a department to move them, hold <kbd>Ctrl</kbd> while dropping to make them a concurrent member, drop on a department\'s <b>head slot</b> to make them its head, and drag them back to “Unassigned” to take them out. Click a department to rename it, set or change the head, make the post vacant, add an <b>acting head</b> (optionally for a period: they see and edit the whole department\'s cards then, and with no head they are the members\' manager), add <b>concurrent members</b>, or delete it (its departments and people move up one level). Every change is saved at once, everyone\'s manager and department are worked out again, and it is written to the audit log. People whose manager was set by hand in Accounts earlier are marked “Exception” and do not follow the chart; the page shows how many, and “Follow the org chart for all” reverts them at once. When a department is added or renamed, unplaced people whose AD department has that name go into it. To start, “Build from AD departments” brings in AD\'s departments and people to arrange; later, a new person signing in for the first time goes to the department with their AD department\'s name (people placed by hand are never changed by AD, and nothing is written back to AD). A department manager of a department also manages the departments below it.' },
       { h: 'Language and personal settings', b: '“EN / 中” in the header switches the language, saved to your account; other personal settings (favorites, layouts, view choices) are stored on the server too.' },
