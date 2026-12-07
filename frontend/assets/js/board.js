@@ -14,6 +14,9 @@
 
 const TTBoard = window.TTBoard = (() => {
   const { api, el, svg, toast, store } = TT;
+  /** a key that belongs to the IME (the Enter / Esc that picks or ends a composition): never a save, send or close.
+   *  Some browsers send it with isComposing already false, but always as keyCode 229. */
+  const ime = e => e.isComposing || e.keyCode === 229;
 
   const STATUSES = [
     { key: 'recurring', label: 'Recurring', zh: _t('週期工作'), color: '#14b8a6' },
@@ -481,11 +484,12 @@ const TTBoard = window.TTBoard = (() => {
     tasks = tasks.filter(t => t.id !== id);
     changed();
   }
-  /** Ask, then delete a card / project (editor, project page). True when it was deleted. */
-  async function deleteCard(task) {
+  /** Ask, then delete a card / project (editor, project page). True when it was deleted.
+   *  title: the one shown where 刪除 was pressed (the editor's, renamed a moment ago, before the board has it). */
+  async function deleteCard(task, title = null) {
     task = find(task.id) || task;                                  // the board's copy: the editor's may be older (subtasks added since)
     const heavy = !!task.subtasks?.total || isProject(task);      // more than the card goes: the word must be typed
-    if (!await TT.confirmDanger({ title: _t("刪除「{0}」？", task.title), type: heavy ? _t('刪除') : '',
+    if (!await TT.confirmDanger({ title: _t("刪除「{0}」？", title || task.title), type: heavy ? _t('刪除') : '',
       lines: [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '',
         isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : '', _t('刪除後無法復原。')] })) return false;
     try {
@@ -1451,7 +1455,7 @@ const TTBoard = window.TTBoard = (() => {
       more.addEventListener('click', () => { openEditor(null, { status, title: input.value.trim() }); done(); });
       input.addEventListener('keydown', async e => {
         if (e.key === 'Escape') done();
-        if (e.key !== 'Enter' || e.isComposing) return;
+        if (e.key !== 'Enter' || ime(e)) return;
         const title = input.value.trim();
         if (!title) return;
         input.disabled = true;
@@ -2022,6 +2026,9 @@ const TTBoard = window.TTBoard = (() => {
 
   // ----------------------------------------------------------------- 刪除 a subtask
   // Shared by the card editor's tree row ⋯ and the task window's ⋯. t: { below(id) → every item under id, titleOf(x) }
+  /** 刪除 a comment (not a subtask), in the card editor and the task window alike: the app's question (Enter / Esc
+   *  cancel), saying so when its n replies go too. */
+  const askDeleteComment = (n = 0) => TT.confirmDanger({ title: n ? _t('刪除這則留言與 {0} 則回覆？', n) : _t('刪除這則留言？'), lines: [_t('刪除後無法復原。')] });
   /** Ask first (TT.confirmDanger): what goes with item c; with items below it (any level) the word must be typed. */
   function askDeleteSub(c, t) {
     const { items, mins, files, notes } = goesWith(c, t);
@@ -2165,9 +2172,9 @@ const TTBoard = window.TTBoard = (() => {
         await done?.();
       } catch (e) { toast(e.message, true); ok.disabled = false; }
     });
-    note.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); ok.click(); } });
+    note.addEventListener('keydown', e => { if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); e.stopPropagation(); ok.click(); } });
     const form = el('div', { class: 'kb-time-form' + (entry ? ' is-edit' : ''), role: 'group', 'aria-label': _t('工時') });
-    form.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); skip.click(); } });
+    form.addEventListener('keydown', e => { if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); skip.click(); } });
     if (entry) setTimeout(() => note.isConnected && note.focus(), 40);
     const head = entry ? el('div', { class: 'kb-time-form-head', text: prompt ? _t("計時已停止：{0}。這段時間做了什麼？", fmtMin(entry.minutes)) : _t('修改這筆工時') }) : null;
     form.append(...[head, h, el('span', { text: _t('小時') }), m, el('span', { text: _t('分') }), day, note, skip, ok].filter(Boolean));
@@ -2198,7 +2205,7 @@ const TTBoard = window.TTBoard = (() => {
     /** Esc: what was typed is dropped and the saved value is back before the row closes, so leaving the box
      *  (or a typed date waiting to be applied) sends nothing */
     const revert = (inp, f, saved) => inp.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || e.isComposing) return;
+      if (e.key !== 'Escape' || ime(e)) return;
       // the task window: the first Esc only puts a typed value back; the next one closes the window
       if (!compact && (inp.value !== saved() || inp.validity?.badInput)) { e.preventDefault(); e.stopPropagation(); }
       inp.value = saved();
@@ -2240,7 +2247,7 @@ const TTBoard = window.TTBoard = (() => {
           const inp = TT.mentionInput(el('input', { class: 'input input-sm kb-sf-in', placeholder: _t('輸入姓名或帳號…'), 'aria-label': _t('指派負責人'), dataset: { k: dk('pick') } }), {
             onPick: p => { sv.put(c, { assignee: p.username }, { assignee: { username: p.username, name: TT.nameOf(p), department: p.department } }); paintWho(); who.querySelector('button')?.focus(); },
           });
-          inp.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); paintWho(); who.querySelector('button')?.focus(); } });
+          inp.addEventListener('keydown', e => { if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); paintWho(); who.querySelector('button')?.focus(); } });
           inp.addEventListener('blur', () => setTimeout(() => { if (inp.isConnected && document.activeElement !== inp) paintWho(); }, 200));
           who.replaceChildren(inp);
           setTimeout(() => inp.focus(), 0);
@@ -2404,7 +2411,7 @@ const TTBoard = window.TTBoard = (() => {
       box.querySelectorAll('.kb-sf-f[data-f]').forEach(n => n.classList.toggle('is-invalid', fails.has(n.dataset.f) && fails.get(n.dataset.f).kind !== 'conflict'));
     };
     box.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !fails.size || TT.popupOpen(e.key)) return;
+      if (e.key !== 'Escape' || ime(e) || e.defaultPrevented || !fails.size || TT.popupOpen(e.key)) return;
       e.preventDefault(); e.stopPropagation();
       [...fails.keys()].forEach(k => sv.drop(c.id, k));
       kit.repaint();
@@ -2431,7 +2438,49 @@ const TTBoard = window.TTBoard = (() => {
    * if_match), so there is no 儲存 button. A new card (task = null) is filled in the same window, created with
    * 建立, and the window then goes on with autosave.
    */
+  /** One card editor or task window at a time (a link to another card, a notice, a search hit while one is open):
+   *  the open one saves what is open and asks about what would be lost (its requestClose), then next() runs.
+   *  Declined: it stays and nothing else opens. False when none was open. */
+  function closeOpenWork(next) {
+    const open = document.querySelector('.modal.kb-ed-modal, .modal.kb-nav-modal');
+    if (!open?.shut) return false;
+    open.shut(next);
+    return true;
+  }
+
+  /** The card editor and the task window keep the keyboard: Tab from their last control goes to their first one (and
+   *  Shift+Tab back), never to the page behind them. The key handler, added on open and removed on close. */
+  function tabInside(wrap, box) {
+    return e => {
+      if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || TT.topModal() !== wrap || TT.popupOpen('Tab')) return;
+      const all = [...box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex], [contenteditable="true"]')]
+        .filter(x => (x.tabIndex >= 0 || x.isContentEditable) && x.getAttribute('tabindex') !== '-1' && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+      if (!all.length) return;
+      const a = document.activeElement;
+      const pos = x => a.compareDocumentPosition(x);
+      const ahead = box.contains(a) && all.some(x => x !== a && !x.contains(a) && pos(x) & (e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
+      if (ahead) return;                                         // the browser moves it, inside
+      e.preventDefault();
+      (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+    };
+  }
+  /** Where the focus was when a dialog opened; the returned function gives it back once no dialog is open (a board
+   *  card painted again meanwhile is found by its id). */
+  function focusBack() {
+    const a = document.activeElement;
+    const id = a?.closest?.('.kb-card[data-id]')?.dataset.id;
+    return () => {
+      if (document.querySelector('.modal:not([hidden])')) return;
+      const n = a?.isConnected ? a : id ? document.querySelector(`.kb-card[data-id="${CSS.escape(id)}"]`) : null;
+      if (n && n !== document.body) n.focus({ preventScroll: true });
+    };
+  }
+
   function openEditor(task, defaults = {}) {
+    const open = document.querySelector('.modal.kb-ed-modal');
+    if (task && open?.cardId?.() === task.id) return;              // that card's editor is already open
+    if (closeOpenWork(() => openEditor(task, defaults))) return;
+    const giveBack = focusBack();
     let t = task ? { ...task } : { title: defaults.title || '', description: '', status: defaults.status || 'new', priority: 'normal',
       start_at: null, due_at: null, remind: 1440, repeat: defaults.repeat || null, repeat_every: 1,
       assignees: (defaults.assignees || []).map(p => ({ ...p })), kind: defaults.kind || 'ops', project_id: defaults.project_id || null,
@@ -2599,8 +2648,8 @@ const TTBoard = window.TTBoard = (() => {
         titleIn = el('input', { class: 'input kb-ed-title-in', maxlength: '200', 'aria-label': _t('標題'), placeholder: _t('要做什麼？'),
           value: f?.job?.view?.title ?? (task ? V('title') : t.title) ?? '' });
         titleIn.addEventListener('keydown', e => {
-          if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (task) { commitTitle(); titleBox.querySelector('h1')?.focus(); } else create(); }
-          else if (e.key === 'Escape' && task && !e.isComposing) { e.preventDefault(); e.stopPropagation(); saver.drop('title'); endTitle(); }
+          if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); if (task) { commitTitle(); titleBox.querySelector('h1')?.focus(); } else create(); }
+          else if (e.key === 'Escape' && task && !ime(e)) { e.preventDefault(); e.stopPropagation(); saver.drop('title'); endTitle(); }
         });
         if (!task) titleIn.addEventListener('input', () => { t.title = titleIn.value; });
         titleBox.replaceChildren(titleIn);
@@ -2695,7 +2744,7 @@ const TTBoard = window.TTBoard = (() => {
         };
         ok.addEventListener('click', go);
         reason.addEventListener('keydown', e => {
-          if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); }
+          if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); go(); }
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); paintBlock(); }
         });
         no.addEventListener('click', () => paintBlock());
@@ -2790,7 +2839,7 @@ const TTBoard = window.TTBoard = (() => {
         TT.richInput(descTa, { people: meInfo.people });
         descTa.addEventListener('keydown', e => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); commitDesc(); }
-          else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); saver.drop('description'); endDesc(); }
+          else if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); saver.drop('description'); endDesc(); }
         });
         const done = el('button', { class: 'btn btn-sm', type: 'button', text: _t('完成') });
         done.addEventListener('click', () => commitDesc());
@@ -2858,7 +2907,7 @@ const TTBoard = window.TTBoard = (() => {
         paintNow(r.part);
       };
       row.addEventListener('keydown', e => {
-        if (e.key !== 'Escape' || e.isComposing || !r.open || e.defaultPrevented) return;
+        if (e.key !== 'Escape' || ime(e) || !r.open || e.defaultPrevented) return;
         e.preventDefault(); e.stopPropagation();
         keys.forEach(k => saver.drop(k));
         r.close(true, true);
@@ -3070,7 +3119,7 @@ const TTBoard = window.TTBoard = (() => {
           })] : []));
         }
         input.addEventListener('keydown', e => {
-          if ((e.key === 'Enter' || e.key === ',' || e.key === '，') && !e.isComposing) { e.preventDefault(); e.stopPropagation(); input.add(input.value); input.value = ''; }
+          if ((e.key === 'Enter' || e.key === ',' || e.key === '，') && !ime(e)) { e.preventDefault(); e.stopPropagation(); input.add(input.value); input.value = ''; }
           else if (e.key === 'Backspace' && !input.value && list.length) { list.pop(); send(); paintTags(); }
         });
         input.addEventListener('change', () => { if (knownTags().some(x => x === input.value)) { input.add(input.value); input.value = ''; } });
@@ -3473,7 +3522,7 @@ const TTBoard = window.TTBoard = (() => {
       } else {
         const del = t.can_delete !== false && !isHist() ? el('button', { class: 'btn kb-ed-del', type: 'button', html: svg('trash') + TT.esc(_t('刪除')) }) : null;
         del?.addEventListener('click', async () => {
-          if (await deleteCard(task)) close();
+          if (await deleteCard(task, (titleEditing && titleIn?.value.trim()) || V('title'))) close();
           else if (!del.isConnected && !document.querySelector('.tt-danger')) foot.querySelector('.kb-ed-del')?.focus({ preventScroll: true });   // repainted meanwhile
         });
         const xls = el('button', { class: 'btn kb-ed-fbtn', type: 'button', title: _t('把這張卡片（含子任務、留言、工時）匯出成 Excel'), html: svg('download') + TT.esc(_t('匯出 Excel')) });
@@ -3515,6 +3564,8 @@ const TTBoard = window.TTBoard = (() => {
     const card = el('div', { class: 'modal-card kb-ed', role: 'dialog', 'aria-modal': 'true', 'aria-label': task ? _t('編輯卡片') : _t('新增卡片') },
       head, blockBox, roBox, tabStrip, body, foot, dropMask);
     const wrap = el('div', { class: 'modal kb-ed-modal' }, card);
+    wrap.shut = after => requestClose(after);
+    wrap.cardId = () => task?.id ?? null;
 
     // ================================================================ 子任務 + 留言 (existing cards)
     let threads = null;
@@ -3646,24 +3697,26 @@ const TTBoard = window.TTBoard = (() => {
       };
 
       const renderBody = text => TT.richText(text, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { cls: 'kb-comment-body' });
-      /** 刪除: a subtask asks with what goes with it (the word typed when items below it go too), a comment with
-       *  replies asks too. Declined: the focus back on ⋯ / 🗑. Deleted: the next item at its level has the focus. */
+      /** 刪除: a subtask asks with what goes with it (the word typed when items below it go too), a comment asks too
+       *  (askDeleteComment). Declined: the focus back on ⋯ / 🗑. Deleted: the next item at its level has the focus;
+       *  a comment's box gets it (the subtask's own comment box, or the card's in 留言). */
       async function removeThread(c, isRoot = true) {
         const from = document.activeElement;
         const ok = c.task ? await askDeleteSub(c, { below: id => belowItems(id), titleOf: x => subSv.view(x, 'title') || x.task.title })
-          : isRoot && c.replies?.length ? await TT.confirmDanger({ title: _t('刪除這則留言與 {0} 則回覆？', c.replies.length), lines: [_t('刪除後無法復原。')] })
-          : true;
+          : await askDeleteComment(isRoot ? c.replies?.length : 0);
         if (!ok) { refocus(from, subsBox.closest('.modal')); return; }
         const next = c.task ? afterDelete(c, kidsOf) : null;
         try {
           await api(`/api/tasks/${task.id}/comments/${c.id}`, { method: 'DELETE' });
           if (openId === c.id) openId = null;
+          const ofSub = !c.task && !!byId(c.parent_id)?.task;
           if (c.task) focusNext = next != null ? `title:${next}` : 'addtop';
+          else if (ofSub) focusNext = `cmt:${c.parent_id}`;
           await reloadAll();
           if (c.task) {
             if (!subsBox.contains(document.activeElement)) (subsBox.querySelector('.kb-ed-ttitle') || subsBox.querySelector('button'))?.focus({ preventScroll: true });
             if (subsBox.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
-          }
+          } else if (!ofSub && (!document.activeElement || document.activeElement === document.body)) input.focus();
         } catch (e) { toast(e.message, true); refocus(from, subsBox.closest('.modal')); }
       }
       const delBtn = (c, isRoot) => {
@@ -3694,7 +3747,7 @@ const TTBoard = window.TTBoard = (() => {
         });
         box.addEventListener('keydown', e => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); ok.click(); }
-          if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); cancel.click(); }
+          if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); cancel.click(); }
         });
         setTimeout(() => box.focus(), 0);
         return el('div', { class: 'kb-reply-new' }, box, el('div', { class: 'kb-comment-btns' }, ok, cancel));
@@ -3716,7 +3769,7 @@ const TTBoard = window.TTBoard = (() => {
         });
         box.addEventListener('keydown', e => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); go.click(); }
-          if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); cancel.click(); }
+          if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); cancel.click(); }
         });
         setTimeout(() => { box.focus(); box.setSelectionRange?.(box.value.length, box.value.length); }, 0);
         return el('div', { class: 'kb-reply-new' }, box, el('div', { class: 'kb-comment-btns' }, go, cancel));
@@ -3847,8 +3900,8 @@ const TTBoard = window.TTBoard = (() => {
         const inp = el('input', { class: 'input input-sm kb-ed-newsub', maxlength: '200', placeholder: _t('新增子任務名稱，按 Enter（Esc 取消）'), 'aria-label': _t('新增子任務'), dataset: { k }, value: drafts.get(k) || '' });
         inp.addEventListener('input', () => drafts.set(k, inp.value));
         inp.addEventListener('keydown', async e => {
-          if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); drafts.delete(k); adding = false; focusNext = 'addtop'; paintSubs(true); return; }
-          if (e.key !== 'Enter' || e.isComposing || !inp.value.trim()) return;
+          if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); drafts.delete(k); adding = false; focusNext = 'addtop'; paintSubs(true); return; }
+          if (e.key !== 'Enter' || ime(e) || !inp.value.trim()) return;
           e.preventDefault(); e.stopPropagation(); inp.disabled = true;
           try { await addSub(inp.value.trim()); drafts.delete(k); focusNext = k; await refreshNow(); }
           catch (err) { toast(err.message, true); inp.disabled = false; inp.focus(); }
@@ -4014,8 +4067,8 @@ const TTBoard = window.TTBoard = (() => {
         };
         inp.addEventListener('input', () => drafts.set(k, inp.value));
         inp.addEventListener('keydown', e => {
-          if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); end(true); }
-          else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); end(false); }
+          if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); e.stopPropagation(); end(true); }
+          else if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); end(false); }
         });
         inp.addEventListener('blur', () => end(true, true));
         return inp;
@@ -4046,8 +4099,8 @@ const TTBoard = window.TTBoard = (() => {
         ta.addEventListener('input', () => { if (ta.value.trim()) drafts.set(k, ta.value); else drafts.delete(k); });
         ta.addEventListener('keydown', async e => {
           // Esc (the editor keeps it from reaching the column): the row closes like from its other boxes, the text stays
-          if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeRow(); return; }
-          if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+          if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); closeRow(); return; }
+          if (e.key !== 'Enter' || e.shiftKey || ime(e)) return;
           e.preventDefault(); e.stopPropagation();
           const body = ta.value.trim();
           if (!body || sending) return;
@@ -4069,8 +4122,8 @@ const TTBoard = window.TTBoard = (() => {
           placeholder: _t('＋ 新增 {0} 的下層子任務，按 Enter', nameOf(c)), value: drafts.get(k) || '' });
         inp.addEventListener('input', () => drafts.set(k, inp.value));
         inp.addEventListener('keydown', async e => {
-          if (e.key === 'Escape' && inp.value && !e.isComposing) { e.preventDefault(); e.stopPropagation(); inp.value = ''; drafts.delete(k); return; }
-          if (e.key !== 'Enter' || e.isComposing || !inp.value.trim()) return;
+          if (e.key === 'Escape' && inp.value && !ime(e)) { e.preventDefault(); e.stopPropagation(); inp.value = ''; drafts.delete(k); return; }
+          if (e.key !== 'Enter' || ime(e) || !inp.value.trim()) return;
           e.preventDefault(); e.stopPropagation(); inp.disabled = true;
           try { await addSub(inp.value.trim(), c.id); drafts.delete(k); focusNext = k; await refreshNow(); }
           catch (err) { toast(err.message, true); inp.disabled = false; inp.focus(); }
@@ -4148,7 +4201,7 @@ const TTBoard = window.TTBoard = (() => {
         paintSubs(true);
       }
       subsBox.addEventListener('keydown', e => {
-        if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || openId == null || TT.popupOpen(e.key)) return;
+        if (e.key !== 'Escape' || ime(e) || e.defaultPrevented || openId == null || TT.popupOpen(e.key)) return;
         if (!e.target.closest('.kb-ed-tedit, .kb-ed-trow.is-open')) return;
         e.preventDefault(); e.stopPropagation();
         closeRow();
@@ -4203,7 +4256,7 @@ const TTBoard = window.TTBoard = (() => {
       input.addEventListener('keydown', e => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); send.click(); }
         // Esc: the editor keeps the key from the dialog, so close from here (a typed comment is asked about first)
-        else if (e.key === 'Escape' && !e.isComposing && TT.topModal() === wrap) { e.preventDefault(); e.stopPropagation(); requestClose(); }
+        else if (e.key === 'Escape' && !ime(e) && TT.topModal() === wrap) { e.preventDefault(); e.stopPropagation(); requestClose(); }
       });
       const composer = el('div', { class: 'kb-comment-new' }, input, el('div', { class: 'kb-comment-btns' }, attach, send));
 
@@ -4268,19 +4321,22 @@ const TTBoard = window.TTBoard = (() => {
       threads?.stop();
       wrap.remove();
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onTab);
       document.removeEventListener('tt:tasks', onTasks);
       document.querySelectorAll('.kb-menu').forEach(m => m.close?.(false));
       unwatchTitle?.(); unwatchDesc?.(); rows.forEach(r => r.stop());
       clearTimeout(refreshTimer);
       if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open');
+      giveBack();
     }
     // Esc closes (an open editor, menu, @ list or dialog on top takes it first). Ctrl+Enter no longer saves the card:
     // it sends the comment / reply box it was typed in and finishes the description.
     const onKey = e => {
       if (TT.popupOpen(e.key) || TT.topModal() !== wrap) return;
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) { e.preventDefault(); requestClose(); }   // an Esc that cancels an IME candidate list is the IME's
+      if (e.key === 'Escape' && !e.defaultPrevented && !ime(e)) { e.preventDefault(); requestClose(); }   // an Esc that cancels an IME candidate list is the IME's
     };
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) requestClose(); });
+    const onTab = tabInside(wrap, card);
 
     // paste / drop files: on the 留言 tab → the comment being written; anywhere else → the card's attachments
     const target = () => (tab === 'comments' ? (task && !isHist() ? threads?.addFiles : null) : canEdit() ? addCardImages : null);
@@ -4387,6 +4443,7 @@ const TTBoard = window.TTBoard = (() => {
     setTab('content');
     paintTabs();
     document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onTab);
     document.body.append(wrap);
     document.body.classList.add('modal-open');
     setTimeout(() => {
@@ -4532,7 +4589,8 @@ const TTBoard = window.TTBoard = (() => {
   }
 
   function openNavigator(card, startPath = []) {
-    document.querySelectorAll('.kb-nav-modal').forEach(m => (m.shut ? m.shut() : m.remove()));
+    if (closeOpenWork(() => openNavigator(card, startPath))) return;
+    const giveBack = focusBack();
     const people = !!meInfo.people;
     const base = `/api/tasks/${card.id}/comments`;
     let threads = [], loaded = false, fetchedAt = Date.now();
@@ -4626,7 +4684,7 @@ const TTBoard = window.TTBoard = (() => {
     const dropMask = el('div', { class: 'kb-nav-dropmask', hidden: true });
     const box = el('div', { class: 'modal-card kb-nav', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('任務視窗') }, toastEl, head, roBar, panes, foot, dropMask);
     const wrap = el('div', { class: 'modal kb-nav-modal' }, box);
-    wrap.shut = () => close();
+    wrap.shut = after => requestClose(after);
     let flashT = null;
     function flash(msg) {
       toastEl.textContent = msg; toastEl.hidden = false;
@@ -4868,7 +4926,7 @@ const TTBoard = window.TTBoard = (() => {
       const inp = el('input', { class: 'kb-nav-addin', maxlength: '200', placeholder: label, 'aria-label': label, dataset: { k }, value: drafts.get(k) || '' });
       inp.addEventListener('input', () => setDraft(k, inp.value));
       inp.addEventListener('keydown', async e => {
-        if (e.isComposing) return;
+        if (ime(e)) return;
         if (e.key === 'Escape' && inp.value) { e.preventDefault(); e.stopPropagation(); inp.value = ''; drafts.delete(k); return; }
         if (e.key !== 'Enter' || !inp.value.trim()) return;
         e.preventDefault(); e.stopPropagation();
@@ -4918,9 +4976,12 @@ const TTBoard = window.TTBoard = (() => {
       ed?.addEventListener('click', () => { editCmt = r.id; focusNext = `edit:${r.id}`; paintAll(true); });
       del?.addEventListener('click', async () => {
         const from = document.activeElement;
-        if (!(r.replies?.length ? await TT.confirmDanger({ title: _t('刪除這則留言與 {0} 則回覆？', r.replies.length), lines: [_t('刪除後無法復原。')] })
-          : confirm(_t('刪除這則留言？')))) { refocus(from, wrap); return; }
-        try { await api(`${base}/${r.id}`, { method: 'DELETE' }); flash(_t('已刪除留言')); await refreshNow(true); } catch (e) { toast(e.message, true); }
+        if (!(await askDeleteComment(r.replies?.length))) { refocus(from, wrap); return; }
+        try { await api(`${base}/${r.id}`, { method: 'DELETE' }); flash(_t('已刪除留言')); await refreshNow(true); }
+        catch (e) { toast(e.message, true); return; }
+        // deleted: the focus goes to the comment box of the same place (the item's, or the card's)
+        const a = document.activeElement;
+        if (!a || a === document.body || !wrap.contains(a)) detail.querySelector(`[data-k="${byId(r.parent_id) ? `cmt:${r.parent_id}` : 'cmt:card'}"]`)?.focus();
       });
       rp?.addEventListener('click', onReply);
       return el('div', { class: 'kb-nav-cmt', dataset: { cid: r.id } },
@@ -4951,7 +5012,7 @@ const TTBoard = window.TTBoard = (() => {
       });
       ta.addEventListener('keydown', e => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); ok.click(); }
-        else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); no.click(); }
+        else if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); no.click(); }
       });
       return el('div', { class: 'kb-nav-cmt is-edit kb-nav-editing' }, el('div', { class: 'kb-nav-cmt-main' }, ta, el('div', { class: 'kb-nav-btns' }, no, ok)));
     }
@@ -4982,7 +5043,7 @@ const TTBoard = window.TTBoard = (() => {
       ta.addEventListener('keydown', e => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); go_(); }
         // Esc: the text editor keeps the key from the window, so close from here (a typed comment is asked about first)
-        else if (e.key === 'Escape' && !e.isComposing && TT.topModal() === wrap && !TT.popupOpen(e.key)) { e.preventDefault(); e.stopPropagation(); requestClose(); }
+        else if (e.key === 'Escape' && !ime(e) && TT.topModal() === wrap && !TT.popupOpen(e.key)) { e.preventDefault(); e.stopPropagation(); requestClose(); }
       });
       return el('div', { class: 'kb-nav-composer' }, ta, send);
     }
@@ -5172,7 +5233,7 @@ const TTBoard = window.TTBoard = (() => {
         const inp = el('input', { class: 'input kb-nav-title-in', maxlength: '200', 'aria-label': _t('子任務名稱'), dataset: { k }, value: drafts.get(k) ?? text });
         inp.addEventListener('input', () => drafts.set(k, inp.value));
         inp.addEventListener('keydown', e => {
-          if (e.isComposing) return;
+          if (ime(e)) return;
           if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitTitle(); }
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drafts.delete(k); titleEditing = null; focusNext = 'h1'; paintAll(true); }
         });
@@ -5263,7 +5324,7 @@ const TTBoard = window.TTBoard = (() => {
         ta.addEventListener('input', () => drafts.set(k, ta.value));
         ta.addEventListener('keydown', e => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); commitDesc(); }
-          else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); drafts.delete(k); descEditing = null; unwatchDesc?.(); focusNext = `descview:${c.id}`; paintAll(true); }
+          else if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); drafts.delete(k); descEditing = null; unwatchDesc?.(); focusNext = `descview:${c.id}`; paintAll(true); }
         });
         const done = el('button', { class: 'btn btn-sm', type: 'button', text: _t('完成'), dataset: { k: `descdone:${c.id}` } });
         done.addEventListener('click', () => commitDesc());
@@ -5496,7 +5557,7 @@ const TTBoard = window.TTBoard = (() => {
     qIn.addEventListener('focus', paintHits);
     qIn.addEventListener('blur', () => setTimeout(paintHits, 0));
     qIn.addEventListener('keydown', e => {
-      if (e.isComposing) return;
+      if (ime(e)) return;
       if (e.key === 'Escape') { if (q) { e.preventDefault(); e.stopPropagation(); clearSearch(); } return; }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !hits.hidden) {
         e.preventDefault(); e.stopPropagation();
@@ -5516,7 +5577,7 @@ const TTBoard = window.TTBoard = (() => {
      *  (the command palette does not open; the image viewer, on top, keeps its arrows) */
     const onKeyCap = e => {
       // ("/" needs Shift on some keyboards: still the window's search, not the page's command palette)
-      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '/'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && e.key !== '/') || e.isComposing || e.defaultPrevented) return;
+      if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '/'].includes(e.key) || e.altKey || e.ctrlKey || e.metaKey || (e.shiftKey && e.key !== '/') || ime(e) || e.defaultPrevented) return;
       if (TT.topModal() !== wrap || TT.popupOpen(e.key) || document.querySelector('.kb-menu, .help-bubble')) return;   // a menu has its own arrows
       const a = document.activeElement;
       if (isField(a) || a?.closest?.('.rt, .kb-nav-editing')) return;
@@ -5536,12 +5597,14 @@ const TTBoard = window.TTBoard = (() => {
     };
     /** Esc that nothing in the window took (a menu, the search, an edit box take it first): close */
     const onKeyEsc = e => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || TT.topModal() !== wrap || TT.popupOpen(e.key)) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || ime(e) || TT.topModal() !== wrap || TT.popupOpen(e.key)) return;
       e.preventDefault();
       requestClose();
     };
+    const onTab = tabInside(wrap, box);
     document.addEventListener('keydown', onKeyCap, true);
     document.addEventListener('keydown', onKeyEsc);
+    document.addEventListener('keydown', onTab);
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) requestClose(); });
     xBtn.addEventListener('click', () => requestClose());
     full.addEventListener('click', () => requestClose(() => openEditor(cardNow())));
@@ -5597,6 +5660,7 @@ const TTBoard = window.TTBoard = (() => {
       wrap.remove();
       document.removeEventListener('keydown', onKeyCap, true);
       document.removeEventListener('keydown', onKeyEsc);
+      document.removeEventListener('keydown', onTab);
       document.removeEventListener('tt:tasks', onTasks);
       document.removeEventListener('pointerup', onUp, true);
       document.removeEventListener('pointercancel', onUp, true);
@@ -5604,6 +5668,7 @@ const TTBoard = window.TTBoard = (() => {
       unwatchDesc?.();
       clearTimeout(soonT); clearTimeout(boardT); clearTimeout(refreshT); clearTimeout(flashT);
       if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open');
+      giveBack();
     }
 
     // a change made elsewhere (other people, the portable copy's sync, the board): fetch the items again

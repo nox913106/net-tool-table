@@ -562,8 +562,11 @@ kbd {
 .rt { display: flex; flex-direction: column; gap: 4px; height: auto; cursor: text; }
 .rt:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .rt-bar { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin: -4px -6px 0; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+/* a comment box: its toolbar floats above it while typing, so leaving the box moves nothing (a click near it lands) */
+.rt-compact { position: relative; }
 .rt-compact .rt-bar { display: none; }
-.rt-compact:focus-within .rt-bar { display: flex; }
+.rt-compact:focus-within .rt-bar { display: flex; position: absolute; left: -1px; right: -1px; bottom: 100%; z-index: 2; margin: 0; padding: 2px 4px;
+  background: var(--surface-solid); border: 1px solid var(--accent); border-bottom-color: var(--border); }
 .rt.is-readonly .rt-bar { display: none; }
 .rt.is-disabled { opacity: .6; cursor: default; }
 .rt-btn { width: 28px; height: 26px; display: inline-grid; place-items: center; border-radius: 7px; border: 0; background: none; color: var(--text-2);
