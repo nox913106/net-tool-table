@@ -916,7 +916,7 @@
     frag.append(pageHead({
       crumbs: breadcrumb([{ name: _t('搜尋') }]),
       tileNode: el('span', { class: 'tile', style: { '--tile': '56px' }, html: svg('search') }),
-      title: `「${q}」`, meta: _t("{0} 筆結果", results.length),
+      title: _t('「{0}」', q), meta: _t("{0} 筆結果", results.length),
       tools: results.length ? viewToggle(() => renderSearch(q)) : null,
     }));
     const cardsBox = el('div');
@@ -1025,7 +1025,7 @@
       hitEl?.classList.add('drop-hit');
       const files = TT.isFileDrag(e);
       const f = hit && state.byId.get(hit.id);
-      title.textContent = _t("放開以新增{0}到{1}", files ? _t('程式') : _t('連結'), f ? `「${f.name}」` : _t('最上層'));
+      title.textContent = _t("放開以新增{0}到{1}", files ? _t('程式') : _t('連結'), f ? _t('「{0}」', f.name) : _t('最上層'));
       sub.textContent = f
         ? (files ? _t('支援捷徑（.lnk）、網址捷徑（.url）與執行檔（.exe）') : _t('放開後可以確認名稱、圖示與資料夾'))
         : _t('拖到左側或頁面上的資料夾，就會放進那個資料夾');

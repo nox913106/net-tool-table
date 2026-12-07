@@ -490,7 +490,7 @@ const TTBoard = window.TTBoard = (() => {
     task = find(task.id) || task;                                  // the board's copy: the editor's may be older (subtasks added since)
     const heavy = !!task.subtasks?.total || isProject(task);      // more than the card goes: the word must be typed
     if (!await TT.confirmDanger({ title: _t("刪除「{0}」？", title || task.title), type: heavy ? _t('刪除') : '',
-      lines: [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '',
+      lines: [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除。') : '',
         isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : '', _t('刪除後無法復原。')] })) return false;
     try {
       await remove(task.id); toast(_t('已刪除'));
