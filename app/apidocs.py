@@ -21,13 +21,17 @@ IPMS 的所有 API。頁面上的「Try it out」會直接呼叫這台伺服器�
 
 **權限**：與網頁相同。看不到的卡片回 404，沒有權限回 403，未登入回 401。
 
+**一次存一個欄位**：卡片編輯視窗與任務視窗沒有「儲存」按鈕，每個欄位改了就只送那個欄位（`PUT /api/tasks/{task_id}`、
+`PUT …/comments/{comment_id}/task`、`PUT …/comments/{comment_id}`）。可加 `if_match`（`{欄位: 上次看到的值}`）：
+別人已經改過時回 409 `{"msg", "field", "current"}`、不寫入，由呼叫的一方決定用誰的值。里程碑一定要有到期日（否則 400）。
+
 **日期**：`YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM`（伺服器當地時間）。
 """
 
 # (tag, description) in the order they appear on the page
 TAGS = [
-    ("待辦看板", "卡片的新增、修改、刪除、排序、結案、卡住標記、搜尋與標籤"),
-    ("子任務、留言與工時", "留言串、子任務（不限層數）、計時與工時紀錄"),
+    ("待辦看板", "卡片的新增、修改（一次一個欄位，可做衝突檢查）、刪除、排序、結案、卡住標記、活動紀錄、搜尋與標籤"),
+    ("子任務、留言與工時", "留言串、子任務（不限層數；可移到其他主項或轉成卡片）、計時與工時紀錄"),
     ("專案與甘特圖", "專案分析（健康度、問題、人員負載、共用時段）、排序、甘特圖資料、基準線、順延、專案通知設定"),
     ("附件", "卡片與留言的圖片和文件"),
     ("Excel 報告", "工作進度報告的匯出與匯入"),
@@ -112,7 +116,7 @@ SUMMARY = {
     "POST /api/tasks/{task_id}/subtasks/order": "子任務排序",
     "POST /api/tasks/{task_id}/comments/{comment_id}/move": "把子任務（連同下層）移到同一張卡片的另一個子任務底下，或移到最上層",
     "POST /api/tasks/{task_id}/comments/{comment_id}/to-card": "把子任務（連同下層、工時、附件、留言）轉成一張新卡片，回傳新卡片的 id",
-    "GET /api/tasks/{task_id}/activity": "卡片的活動紀錄（新的在前，before 往前翻）",
+    "GET /api/tasks/{task_id}/activity": "卡片的活動紀錄：誰在什麼時候改了哪個欄位、子任務、留言、工時、附件與負責人（新的在前，before 往前翻；只能新增，單機版同步後相同）",
     "POST /api/tasks/{task_id}/comments/{comment_id}/timer": "開始／停止計時",
     "POST /api/tasks/{task_id}/comments/{comment_id}/time": "手動記錄工時",
     "PUT /api/tasks/{task_id}/comments/{comment_id}/time/{entry_id}": "修改一筆工時",
@@ -248,10 +252,15 @@ calls that change data really change it.
 
 **Permissions**: the same as the web pages. A card you can't see answers 404, no permission 403, not signed in 401.
 
+**One field at a time**: the card editor and the task window have no Save button; each field sends only itself when it changes
+(`PUT /api/tasks/{task_id}`, `PUT …/comments/{comment_id}/task`, `PUT …/comments/{comment_id}`). Add `if_match`
+(`{field: the value you last saw}`): when someone else has changed it since, the answer is 409 `{"msg", "field", "current"}` and
+nothing is written, so the caller decides whose value to keep. A milestone always needs a due date (400 otherwise).
+
 **Dates**: `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM` (server local time).
 """
-TAGS_EN = {"待辦看板": ("Board", "Cards: create, change, delete, order, close, blocked, search and tags"),
-           "子任務、留言與工時": ("Subtasks, comments & time", "Comment threads, subtasks (any number of levels), timers and time logs"),
+TAGS_EN = {"待辦看板": ("Board", "Cards: create, change (one field at a time, with a conflict check), delete, order, close, blocked, activity log, search and tags"),
+           "子任務、留言與工時": ("Subtasks, comments & time", "Comment threads, subtasks (any number of levels; move under another item or turn into a card), timers and time logs"),
            "專案與甘特圖": ("Projects & Gantt", "Project analysis (health, problems, people load, shared windows), ranking, Gantt data, baselines, shifting, project notifications"),
            "附件": ("Attachments", "Images and documents on cards and comments"),
            "Excel 報告": ("Excel report", "Export and import the progress report"),
