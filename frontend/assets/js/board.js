@@ -1954,8 +1954,8 @@ const TTBoard = window.TTBoard = (() => {
 
   // ----------------------------------------------------------------- 移到其他主項…
   // Shared by the card editor's tree row ⋯ and the task window's ⋯. t: { cardId, kids(pid) → the items under pid in
-  // order, codeOf(x), titleOf(x), dates(x) → [start, due] as shown, canTo(pid) → may put things under pid (null: the
-  // top level), done(answer, pid) → after the move }
+  // order, codeOf(x), titleOf(x), dates(x) → [start, due] as shown, status(x) as shown, canTo(pid) → may put things under
+  // pid (null: the top level), done(answer, pid) → after the move }
   /** every item c may go below: the card's tree without c and what is below c, top first, with its depth */
   function moveTargets(c, t) {
     const out = [];
@@ -1968,9 +1968,16 @@ const TTBoard = window.TTBoard = (() => {
     const from = c.task_parent_id || null;
     return t.canTo(from) && ((from !== null && t.canTo(null)) || moveTargets(c, t).some(({ k }) => k.id !== from && t.canTo(k.id)));
   }
+  /** c going below k makes k's own dates follow what is below it (the server's roll-up, rollup_dates, spans the items
+   *  below that are not canceled and have a date): k has dates, nothing below it counts for them yet (no item, or only
+   *  canceled ones or ones without dates) and c counts */
+  function datesFollow(k, c, t) {
+    if (!k || !t.dates(k).some(Boolean)) return false;
+    const counts = x => (t.status(x) || 'new') !== 'canceled' && t.dates(x).some(Boolean);
+    return counts(c) && !t.kids(k.id).some(x => x.id !== c.id && counts(x));
+  }
   /** The picker: a menu under anchor with 最上層 and the card's tree (numbers and names; c's own place ticked).
-   *  Under an item that has its own dates and nothing below it yet, it asks first: those dates then follow what is
-   *  below it (the server's roll-up replaces them). */
+   *  Where the move replaces an item's own dates with what is below it (datesFollow), it asks first. */
   function movePicker(anchor, c, t) {
     const from = c.task_parent_id || null;
     const name = x => t.codeOf(x) || t.titleOf(x);
@@ -1983,7 +1990,7 @@ const TTBoard = window.TTBoard = (() => {
         disabled: k.id === from || !t.canTo(k.id), run: () => pick(k) })),
     ], { label: _t('移到其他主項') });
     async function pick(k) {
-      if (k && !t.kids(k.id).length && t.dates(k).some(Boolean)
+      if (datesFollow(k, c, t)
           && !(await askBox(_t('{0} 的日期會改成由下層推算。仍要移過去？', name(k)), _t('移過去')))) {
         if (anchor.isConnected) anchor.focus({ preventScroll: true });     // not moved: back on ⋯, not lost on the page
         return;
@@ -3735,7 +3742,7 @@ const TTBoard = window.TTBoard = (() => {
       /** 移到其他主項…: the picker's view of this card; after the move the row stays open where it went */
       const mover = {
         cardId: task.id, kids: pid => kidsOf(pid), codeOf: x => subCode(x.id), titleOf: x => subSv.view(x, 'title') || x.task.title,
-        dates: x => [subSv.view(x, 'start_at'), subSv.view(x, 'due_at')], canTo: pid => canOrder(pid),
+        dates: x => [subSv.view(x, 'start_at'), subSv.view(x, 'due_at')], status: x => subSv.view(x, 'status'), canTo: pid => canOrder(pid),
         async done(res, pid) {
           for (const id of (res.path || []).slice(0, -1)) { expanded.add(id); opened.add(id); }
           openId = res.path?.at(-1) ?? openId;
@@ -5071,7 +5078,7 @@ const TTBoard = window.TTBoard = (() => {
     /** 移到其他主項…: the picker's view of this card; the window stays on the item, now under its new parent */
     const mover = {
       cardId: card.id, kids: pid => kids(pid), codeOf: x => codeOf(x), titleOf: x => titleOf(x),
-      dates: x => [V(x, 'start_at'), V(x, 'due_at')], canTo: pid => canAdd(pid),
+      dates: x => [V(x, 'start_at'), V(x, 'due_at')], status: x => V(x, 'status'), canTo: pid => canAdd(pid),
       async done(res, pid) {
         const id = res.path?.at(-1) ?? cur;
         await refreshNow(true);
