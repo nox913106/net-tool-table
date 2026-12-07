@@ -246,7 +246,7 @@ window.TT_HELP_EN = [
       { h: 'Summary line and created info', b: 'Below the dates a live line reads “Start: … · Due: … (end of day) · Reminder: …”; the last line is “… created on … · completed on … · collaborators: …”.' },
       { h: 'Comments and subtasks', b: 'An existing card has “Comments and subtasks (N)” in its lower half: the subtask summary and outline on top, then the threads and subtasks, and the comment box at the bottom. See “Subtasks (in the editor)” and “Comments, replies and @”.' },
       { h: 'Buttons at the bottom', b: `<ul>
-        <li><b>Delete</b> (red): only the creator or an admin who can edit all cards; asks first; subtasks, comments, time and files go too.</li>
+        <li><b>Delete</b> (red): only the creator or an admin who can edit all cards; subtasks, comments, time and files go too. It opens a confirmation where Cancel has the focus (pressing <kbd>Enter</kbd> or <kbd>Esc</kbd> straight away does not delete), the red Delete is on the left and Cancel on the right; for a card with subtasks or a project you also have to type “Delete”. Deleting several cards in selection mode, or a subtask with lower levels, works the same way.</li>
         <li><b>Excel</b>: exports this card (with subtasks, comments, time) as a progress report, in a format you pick.</li>
         <li><b>Task window</b>: closes the editor and opens the task window.</li>
         <li><b>Cancel</b>: close without saving (called “Close” when read-only). <b>Save</b> / <b>Add</b>: submit.</li>

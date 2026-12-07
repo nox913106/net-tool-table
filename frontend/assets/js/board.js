@@ -482,9 +482,11 @@ const TTBoard = window.TTBoard = (() => {
   }
   /** Ask, then delete a card / project (editor, project page). True when it was deleted. */
   async function deleteCard(task) {
-    const more = [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '',
-      isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : ''].filter(Boolean).join('\n');
-    if (!confirm(_t("刪除「{0}」？", task.title) + (more ? '\n\n' + more : '') + '\n\n' + _t('刪除後無法復原。'))) return false;
+    task = find(task.id) || task;                                  // the board's copy: the editor's may be older (subtasks added since)
+    const heavy = !!task.subtasks?.total || isProject(task);      // more than the card goes: the word must be typed
+    if (!await TT.confirmDanger({ title: _t("刪除「{0}」？", task.title), type: heavy ? _t('刪除') : '',
+      lines: [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '',
+        isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : '', _t('刪除後無法復原。')] })) return false;
     try {
       await remove(task.id); toast(_t('已刪除'));
       if (location.hash === `#/project/${task.id}`) location.hash = '#/projects';     // its page is gone
@@ -498,9 +500,8 @@ const TTBoard = window.TTBoard = (() => {
     if (!ok.length) { toast(_t('選取的卡片你都沒有刪除權限'), true); return; }
     const skip = picked.length - ok.length;
     const projects = ok.filter(isProject).length;
-    if (!confirm(_t('刪除選取的 {0} 張卡片？', ok.length) + (projects ? _t('（含 {0} 個專案）', projects) : '')
-      + (skip ? '\n' + _t('另外 {0} 張沒有刪除權限，會略過。', skip) : '')
-      + '\n\n' + _t('底下所有子任務、工時、留言與附件會一併刪除，刪除後無法復原。'))) return;
+    if (!await TT.confirmDanger({ title: _t('刪除選取的 {0} 張卡片？', ok.length) + (projects ? _t('（含 {0} 個專案）', projects) : ''), type: _t('刪除'),
+      lines: [skip ? _t('另外 {0} 張沒有刪除權限，會略過。', skip) : '', _t('底下所有子任務、工時、留言與附件會一併刪除，刪除後無法復原。')] })) return;
     let done = 0;
     for (const t of ok) {
       try { await api(`/api/tasks/${t.id}`, { method: 'DELETE' }); tasks = tasks.filter(x => x.id !== t.id); selection.delete(t.id); done++; }
@@ -2328,7 +2329,9 @@ const TTBoard = window.TTBoard = (() => {
         const x = el('button', { class: 'kb-comment-del', type: 'button', title: isRoot && c.replies?.length ? _t('刪除留言（連同回覆）') : _t('刪除留言'), html: svg('trash') });
         x.addEventListener('click', async () => {
           const what = c.task ? _t("子任務「{0}」（含工時記錄{1}）", c.task.title, c.replies?.length ? _t('與回覆') : '') : c.replies?.length ? _t("這則留言與 {0} 則回覆", c.replies.length) : _t('這則留言');
-          if ((c.task || c.replies?.length) && !confirm(_t("刪除{0}？", what))) return;
+          const n = c.task ? below(c.id) : 0;
+          if ((c.task || c.replies?.length) && !await TT.confirmDanger({ title: _t("刪除{0}？", what), type: n ? _t('刪除') : '',
+            lines: [n ? _t("底下 {0} 個子任務也會一起刪除。", n) : '', _t('刪除後無法復原。')] })) return;
           try { await api(`/api/tasks/${task.id}/comments/${c.id}`, { method: 'DELETE' }); await loadComments(); load(true); } catch (e) { toast(e.message, true); }
         });
         return x;
@@ -3200,7 +3203,9 @@ const TTBoard = window.TTBoard = (() => {
       const del = r.can_delete && !r.task ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('刪除留言'), html: svg('trash') }) : null;
       const rp = onReply ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('回覆'), html: svg('message') }) : null;
       ed?.addEventListener('click', () => { editCmt = editing ? null : r.id; paint(); });
-      del?.addEventListener('click', () => confirm(r.replies?.length ? _t("刪除這則留言與 {0} 則回覆？", r.replies.length) : _t('刪除這則留言？')) && call(`${base}/${r.id}`, { method: 'DELETE' }));
+      del?.addEventListener('click', async () => {
+        if (!r.replies?.length ? confirm(_t('刪除這則留言？')) : await TT.confirmDanger({ title: _t("刪除這則留言與 {0} 則回覆？", r.replies.length), lines: [_t('刪除後無法復原。')] })) call(`${base}/${r.id}`, { method: 'DELETE' });
+      });
       rp?.addEventListener('click', onReply);
       let body;
       if (editing) {
@@ -3402,9 +3407,10 @@ const TTBoard = window.TTBoard = (() => {
       });
       const tm = timing({ status: s.status, due_at: s.due_at });
       const del = c.can_delete ? el('button', { class: 'kb-comment-del', type: 'button', title: _t('刪除這個子任務（含下層子任務、工時與留言）'), html: svg('trash') }) : null;
-      del?.addEventListener('click', () => {
-        const n = kids(c.id).length;
-        if (confirm(_t("刪除「{0}」？", s.title) + (n ? _t("\n底下 {0} 個子任務也會一起刪除。", n) : ''))) { path = path.slice(0, colIndex - 1); call(`${base}/${c.id}`, { method: 'DELETE' }); }
+      del?.addEventListener('click', async () => {
+        const all = id => kids(id).reduce((m, k) => m + 1 + all(k.id), 0), n = all(c.id);   // every level below
+        if (await TT.confirmDanger({ title: _t("刪除「{0}」？", s.title), type: n ? _t('刪除') : '',
+          lines: [n ? _t("底下 {0} 個子任務也會一起刪除。", n) : '', _t('刪除後無法復原。')] })) { path = path.slice(0, colIndex - 1); call(`${base}/${c.id}`, { method: 'DELETE' }); }
       });
       let title;
       if (s.can_edit) {
