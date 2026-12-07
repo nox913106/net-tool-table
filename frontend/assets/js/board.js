@@ -1930,13 +1930,16 @@ const TTBoard = window.TTBoard = (() => {
     return btn;
   }
 
-  /** A yes / no question whose default (Enter, Esc, a click outside) is 取消. Resolves true for yes. */
-  function askBox(msg, yes) {
+  /** A yes / no question whose default (Enter, Esc, a click outside) is 取消. Resolves true for yes.
+   *  msg: one line per paragraph (the first is the question); primary: the yes button is not a red one. */
+  function askBox(msg, yes, { primary = false } = {}) {
     return new Promise(done => {
       const no = el('button', { class: 'btn', type: 'button', text: _t('取消') });
-      const ok = el('button', { class: 'btn btn-danger', type: 'button', text: yes });
-      const box = el('div', { class: 'modal kb-ask' }, el('div', { class: 'modal-card kb-ask-card', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': msg },
-        el('div', { class: 'modal-body' }, el('p', { class: 'kb-ask-msg', text: msg })), el('div', { class: 'modal-foot' }, no, ok)));
+      const ok = el('button', { class: 'btn ' + (primary ? 'btn-primary' : 'btn-danger'), type: 'button', text: yes });
+      const [first, ...more] = String(msg).split('\n');
+      const box = el('div', { class: 'modal kb-ask' }, el('div', { class: 'modal-card kb-ask-card', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': first },
+        el('div', { class: 'modal-body' }, el('p', { class: 'kb-ask-msg', text: first }), ...more.map(x => el('p', { class: 'kb-ask-msg is-note', text: x }))),
+        el('div', { class: 'modal-foot' }, no, ok)));
       const end = v => { box.remove(); document.removeEventListener('keydown', key, true); done(v); };
       const key = e => {
         if (TT.topModal() !== box) return;
@@ -1993,6 +1996,36 @@ const TTBoard = window.TTBoard = (() => {
         await t.done(res, k ? k.id : null);
       } catch (e) { toast(e.message, true); }
     }
+  }
+
+  // ----------------------------------------------------------------- 轉成卡片
+  // Shared by the card editor's tree row ⋯ and the task window's ⋯ (card editors only). t: { cardId, below(id) → every
+  // item under id, titleOf(x), flush() → the saves on their way, done(newId, title) → after the conversion }
+  /** The question: what moves with item c (the items below it, their time, files and comments), and what happens to
+   *  time logged on c itself (kept on a subtask of its name on the new card) or to its own estimate (a card has none). */
+  function toCardQuestion(c, t) {
+    const items = t.below(c.id), all = [c, ...items], title = t.titleOf(c);
+    const filesOf = x => (x.images?.length || 0) + (x.replies || []).reduce((n, r) => n + (r.images?.length || 0), 0);
+    const mins = all.reduce((n, x) => n + (x.task.spent_minutes || 0), 0);
+    const files = all.reduce((n, x) => n + filesOf(x), 0);
+    const notes = all.reduce((n, x) => n + (x.replies?.length || 0), 0);
+    const parts = [items.length ? _t('下層 {0} 項', items.length) : '', mins ? _t('工時 {0}', fmtMin(mins)) : '',
+      files ? _t('附件 {0} 個', files) : '', notes ? _t('留言 {0} 則', notes) : ''].filter(Boolean);
+    const lines = [_t('把「{0}」轉成一張新卡片？', title),
+      parts.length ? _t('一起移到新卡片：{0}。', parts.join(TT_LANG === 'en' ? ', ' : '、')) : _t('它底下沒有子任務、工時、附件或留言。')];
+    if (c.task.entries?.length) lines.push(_t('「{0}」自己記錄的工時（{1}）會留在新卡片上同名的子任務「{0}」，狀態與負責人相同。', title, fmtMin(c.task.spent_minutes || 0)));
+    else if (c.task.estimate_minutes) lines.push(_t('「{0}」自己的預估時間（{1}）不會保留：卡片沒有預估時間。', title, fmtMin(c.task.estimate_minutes)));
+    lines.push(_t('前置任務的關聯會改指向新卡片。這個動作不能復原。'));
+    return lines.join('\n');
+  }
+  async function toCard(c, t) {
+    if (!(await askBox(toCardQuestion(c, t), _t('轉成卡片'), { primary: true }))) return;
+    const title = t.titleOf(c);
+    try {
+      await t.flush?.();
+      const res = await api(`/api/tasks/${t.cardId}/comments/${c.id}/to-card`, { method: 'POST' });
+      await t.done(res.id, title);
+    } catch (e) { toast(e.message, true); }
   }
 
   // ----------------------------------------------------------------- subtask fields
@@ -3237,6 +3270,7 @@ const TTBoard = window.TTBoard = (() => {
       return String(v).replace(/\s+/g, ' ').slice(0, 80);
     }
     const listOf = v => { try { const x = JSON.parse(v || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
+    const LOG_REF = '\u0001';                 // where a 轉成卡片 entry's link to the other card goes
     /** one entry as a sentence: 王小明 把「到期」從 12/10 改成 12/20 */
     function logText(x) {
       const who = x.auto === 1 ? _t('系統 依子任務') : x.auto ? _t('系統') : x.actor ? TT.nameOf(x.actor) : meInfo.people ? _t('（已移除的帳號）') : _t('你');
@@ -3293,7 +3327,24 @@ const TTBoard = window.TTBoard = (() => {
         if (f === '-') return sub ? _t('{0} 移除子任務「{1}」的附件「{2}」', who, sub, o || '') : _t('{0} 移除附件「{1}」', who, o || '');
         return sub ? _t('{0} 在子任務「{1}」加入附件「{2}」', who, sub, n || '') : _t('{0} 加入附件「{1}」', who, n || '');
       }
+      if (x.kind === 'conv') {                 // 轉成卡片: the other card as a link (LOG_REF marks where it goes)
+        const was = x.sub?.path?.length ? TT.wbs.label(x.sub.style, x.sub.path) : '';   // its number on the card it left
+        const item = `${was ? was + ' ' : ''}${x.sub?.title || ''}`.trim();
+        if (f === 'out') return x.card ? _t('{0} 把子任務「{1}」轉成卡片 {2}', who, item, LOG_REF) : _t('{0} 把子任務「{1}」轉成卡片（那張卡片已刪除）', who, item);
+        return x.card ? _t('由 {0} 的子任務「{1}」轉成', LOG_REF, item) : _t('由已刪除卡片的子任務「{0}」轉成', item);
+      }
       return _t('{0} 修改了「{1}」', who, name || x.kind);
+    }
+    /** an entry's text; the other card of a 轉成卡片 entry as #id, a link that opens it when the viewer can see it */
+    function logLine(x) {
+      const text = logText(x);
+      if (x.kind !== 'conv' || !x.card || !text.includes(LOG_REF)) return text.replaceAll(LOG_REF, '');
+      const [a, b] = text.split(LOG_REF);
+      const ref = x.card.title != null
+        ? el('button', { class: 'kb-log-link', type: 'button', text: `#${x.card.id}`, title: _t('開啟卡片：{0}', x.card.title) })
+        : el('span', { class: 'kb-log-ref', text: `#${x.card.id}`, title: _t('你看不到這張卡片') });
+      if (x.card.title != null) ref.addEventListener('click', () => requestClose(() => openTask(x.card.id)));
+      return [a, ref, b];
     }
     /** the newest page, or the next older one (more); a refresh keeps the older pages already shown */
     async function loadLog(older = false) {
@@ -3331,7 +3382,7 @@ const TTBoard = window.TTBoard = (() => {
         logPane.replaceChildren(el('p', { class: 'kb-ed-muted', text: log.err ? _t('活動紀錄載入失敗：{0}', log.err) : _t('載入中…') }), ...(retry ? [retry] : []));
         return;
       }
-      const rows = log.items.map(x => ({ at: x.at, text: logText(x), auto: !!x.auto }));
+      const rows = log.items.map(x => ({ at: x.at, text: logLine(x), auto: !!x.auto }));
       if (!log.more && log.created?.at) {         // the start of the card (and, for an older card, where the log begins)
         const made = String(log.created.at).replace('T', ' ');
         if (log.since && made < String(log.since).replace('T', ' ')) rows.push({ note: _t('紀錄從 v26.5.0 開始') });
@@ -3350,7 +3401,7 @@ const TTBoard = window.TTBoard = (() => {
         }
         list.append(el('div', { class: 'kb-log-row' + (r.auto ? ' is-auto' : '') + (r.made ? ' is-made' : ''), role: 'listitem' },
           el('span', { class: 'kb-log-at', text: d ? hm(d) : '', title: d ? `${isoDay(d)} ${hm(d)}` : '' }),
-          el('span', { class: 'kb-log-text', text: r.text })));
+          typeof r.text === 'string' ? el('span', { class: 'kb-log-text', text: r.text }) : el('span', { class: 'kb-log-text' }, ...r.text)));
       }
       const kids = [list];
       if (log.more) {
@@ -3670,6 +3721,17 @@ const TTBoard = window.TTBoard = (() => {
       const allOpen = () => withKids().every(c => expanded.has(c.id) && !folds(c, c.task_parent_id ? 1 : 0));
       const openInWindow = c => requestClose(() => openNavigator(find(task.id) || task, chainTo(c.id)));
 
+      /** 轉成卡片: afterwards this card's tree follows and the new card opens in the editor */
+      const converter = {
+        cardId: task.id, titleOf: x => subSv.view(x, 'title') || x.task.title, flush: () => subSv.flush(),
+        below: id => { const out = []; const walk = p => kidsOf(p).forEach(k => { out.push(k); walk(k.id); }); walk(id); return out; },
+        async done(id, title) {
+          openId = null;
+          await reloadAll();
+          toast(_t('已轉成卡片 #{0}：{1}', id, title));
+          requestClose(() => openTask(id));
+        },
+      };
       /** 移到其他主項…: the picker's view of this card; after the move the row stays open where it went */
       const mover = {
         cardId: task.id, kids: pid => kidsOf(pid), codeOf: x => subCode(x.id), titleOf: x => subSv.view(x, 'title') || x.task.title,
@@ -3822,6 +3884,7 @@ const TTBoard = window.TTBoard = (() => {
         }
         const more = open ? menuButton(el('button', { class: 'kb-ed-tmore', type: 'button', 'aria-label': _t('更多：{0}', code || s.title), title: _t('更多'), text: '⋯', dataset: { k: `more:${c.id}` } }), () => [
           { text: _t('在任務視窗開啟 →'), run: () => openInWindow(c) },
+          c.can_make_task && !isHist() ? { text: _t('轉成卡片'), run: () => toCard(c, converter) } : null,
           canMoveSub(c, mover) ? { text: _t('移到其他主項…'), run: () => movePicker(more, c, mover) } : null,
           !pid && c.can_make_task && !kidsOf(c.id).length && !isHist()
             ? { text: _t('改回一般留言'), run: () => { if (confirm(_t("把「{0}」改回一般留言？（工時記錄會保留）", s.title))) { openId = null; subPut(c, { is_task: false }).then(() => toast(_t('已改回一般留言（在「留言」分頁）'))); } } } : null,
@@ -4983,6 +5046,7 @@ const TTBoard = window.TTBoard = (() => {
       const s = c.task, ai = !!window.TTAI?.on;
       return [
         { html: svg('link') + TT.esc(_t('複製連結')), run: () => copyLink(`${location.origin}/#/card/${card.id}/s/${c.id}`) },
+        !hist() && c.can_make_task ? { text: _t('轉成卡片'), run: () => toCard(c, converter) } : null,
         !hist() && canMoveSub(c, mover) ? { text: _t('移到其他主項…'), run: () => movePicker(detail.querySelector('[data-k="more"]') || wrap, c, mover) } : null,
         ai ? { html: svg('sparkles') + TT.esc(_t('AI 建議')), run: () => TTAI.suggest({ card_id: card.id, comment_id: c.id, title: s.title }, c.can_edit_body && !hist() ? text => openDesc(c, text) : null) } : null,
         ai && window.TTAIPM && !hist() ? { html: svg('sparkles') + TT.esc(_t('賈維斯')), run: () => TTAIPM.open(card.id, { target: { card: card.id, sub: c.id } }) } : null,
@@ -4991,6 +5055,17 @@ const TTBoard = window.TTBoard = (() => {
         c.can_delete && !hist() ? { html: svg('trash') + TT.esc(_t('刪除')), danger: true, run: () => removeItem(c) } : null,
       ];
     }
+    /** 轉成卡片: this card's items follow, then the window shows the new card (its overview, the same items below) */
+    const converter = {
+      cardId: card.id, below: id => below(id), titleOf: x => titleOf(x), flush: () => Promise.all([sv.flush(), bodySv.flush()]),
+      async done(id, title) {
+        const c = byId(cur);
+        if (c) go(c.task_parent_id || null);
+        await refreshNow(true);
+        toast(_t('已轉成卡片 #{0}：{1}', id, title));
+        requestClose(() => openTaskWindow(id));
+      },
+    };
     /** 移到其他主項…: the picker's view of this card; the window stays on the item, now under its new parent */
     const mover = {
       cardId: card.id, kids: pid => kids(pid), codeOf: x => codeOf(x), titleOf: x => titleOf(x),

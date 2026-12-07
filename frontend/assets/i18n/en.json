@@ -2670,5 +2670,22 @@
  "{0} 的日期會改成由下層推算。仍要移過去？": "{0}'s dates will be worked out from the items below. Move it there anyway?",
  "移過去": "Move",
  "已移到 {0}，現在是 {1}": "Moved to {0}; it is now {1}",
- "已移到 {0}": "Moved to {0}"
+ "已移到 {0}": "Moved to {0}",
+ "轉成卡片": "Turn into a card",
+ "下層 {0} 項": "{0} item(s) below",
+ "附件 {0} 個": "{0} file(s)",
+ "留言 {0} 則": "{0} comment(s)",
+ "把「{0}」轉成一張新卡片？": "Turn \"{0}\" into a new card?",
+ "一起移到新卡片：{0}。": "Moving to the new card with it: {0}.",
+ "它底下沒有子任務、工時、附件或留言。": "It has no subtasks, time, files or comments to move.",
+ "「{0}」自己記錄的工時（{1}）會留在新卡片上同名的子任務「{0}」，狀態與負責人相同。": "The time logged on \"{0}\" itself ({1}) stays on a subtask named \"{0}\" on the new card, with the same status and assignee.",
+ "「{0}」自己的預估時間（{1}）不會保留：卡片沒有預估時間。": "The estimate of \"{0}\" itself ({1}) is not kept: cards have no estimate.",
+ "前置任務的關聯會改指向新卡片。這個動作不能復原。": "Predecessor links will point to the new card. This cannot be undone.",
+ "{0} 把子任務「{1}」轉成卡片 {2}": "{0} turned subtask \"{1}\" into card {2}",
+ "{0} 把子任務「{1}」轉成卡片（那張卡片已刪除）": "{0} turned subtask \"{1}\" into a card (that card has been deleted)",
+ "由 {0} 的子任務「{1}」轉成": "Turned from subtask \"{1}\" of {0}",
+ "由已刪除卡片的子任務「{0}」轉成": "Turned from subtask \"{0}\" of a card that has been deleted",
+ "開啟卡片：{0}": "Open card: {0}",
+ "你看不到這張卡片": "You cannot see this card",
+ "已轉成卡片 #{0}：{1}": "Turned into card #{0}: {1}"
 }

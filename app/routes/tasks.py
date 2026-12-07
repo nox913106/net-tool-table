@@ -2754,8 +2754,8 @@ async def card_activity(task_id: int, request: Request, before: Optional[int] = 
     """The card's 活動紀錄, newest first: {items: [{id, at, actor, auto, kind, field, sub, old, new}], more,
     created: {at, actor}, since}. before: the id of the last item shown (the next page starts after it).
     Statuses and dates stay raw (the page words them); people come as their names. 轉成卡片 (kind conv, field
-    out on the card it left / in on the new card): sub is the item, card the other card ({id, title}; {id} when
-    the viewer cannot see it; null once it is deleted)."""
+    out on the card it left / in on the new card): sub is the item ({title, path, style}: its number on the card it
+    left), card the other card ({id, title}; {id} when the viewer cannot see it; null once it is deleted)."""
     user = current_user(request)
     limit = min(max(limit, 1), 200)
     db = await get_db()
@@ -2792,21 +2792,38 @@ async def card_activity(task_id: int, request: Request, before: Optional[int] = 
         def value(r, k):
             v = r[k]
             return shown.get(v, v) if v and (r["kind"], r["field"]) in ACTIVITY_PEOPLE else v
-        # 轉成卡片: the other card (stored by uid) → {id, title} when the viewer can see it, {id} when not, None once deleted
+        # 轉成卡片: the other card (stored by uid) → {id, title} when the viewer can see it, {id} when not, None once deleted;
+        # the item's number on the card it left: its path there and that card's numbering style
         conv = {r["new"] if r["field"] == "out" else r["old"] for r in rows if r["kind"] == "conv"} - {None}
-        cards = {}
+        cards, styles = {}, {}
         if conv:
             part = list(conv)[:400]
             vis_where, vis_args = _visible_sql(user)
-            cur = await db.execute(f"""SELECT t.uid, t.id, t.title, ({vis_where}) AS seen FROM tasks t
-                                       WHERE t.uid IN ({','.join('?' * len(part))})""", (*vis_args, *part))
-            cards = {r[0]: {"id": r[1], "title": r[2]} if r[3] else {"id": r[1]} for r in await cur.fetchall()}
+            cur = await db.execute(f"""SELECT t.uid, t.id, t.title, ({vis_where}) AS seen,
+                                              COALESCE(NULLIF(t.outline_style, ''), (SELECT NULLIF(p.outline_style, '') FROM tasks p
+                                                                                     WHERE p.id = t.project_id), 'alpha') AS style
+                                       FROM tasks t WHERE t.uid IN ({','.join('?' * len(part))}) OR t.id = ?""", (*vis_args, *part, task_id))
+            for r in await cur.fetchall():
+                if r[1] == task_id:
+                    styles[None] = r[4]               # this card: where an item it gave away was
+                if r[0] in conv:
+                    cards[r[0]] = {"id": r[1], "title": r[2]} if r[3] else {"id": r[1]}
+                    styles[r[0]] = r[4]
 
         def other(r):
             return cards.get(r["new"] if r["field"] == "out" else r["old"]) if r["kind"] == "conv" else None
+
+        def conv_sub(r):
+            try:
+                path = json.loads((r["old"] if r["field"] == "out" else r["new"]) or "[]")
+            except ValueError:
+                path = []
+            path = [int(n) for n in path if isinstance(n, int) and n > 0] if isinstance(path, list) else []
+            return {"id": None, "title": r["label"], "path": path,
+                    "style": styles.get(None if r["field"] == "out" else r["old"], "alpha")}
         items = [{"id": r["id"], "at": r["at"], "auto": r["auto"], "kind": r["kind"], "field": r["field"],
                   "actor": _person(r["actor_id"], r["username"], r["display_name"]) if r["actor_id"] else None,
-                  "sub": {"id": r["sub_id"], "title": r["sub_title"] or r["label"]} if r["row_uid"] or r["kind"] == "conv" else None,
+                  "sub": conv_sub(r) if r["kind"] == "conv" else {"id": r["sub_id"], "title": r["sub_title"] or r["label"]} if r["row_uid"] else None,
                   **({"old": value(r, "old"), "new": value(r, "new")} if r["kind"] != "conv" else {"old": None, "new": None, "card": other(r)})}
                  for r in rows]
         owner = None
@@ -3174,10 +3191,31 @@ async def subtask_to_card(task_id: int, comment_id: int, request: Request):
         await db.close()
 
 
+async def _sub_path(db, task_id: int, c) -> list:
+    """Where subtask c sits in its card ([1, 2] = the 2nd item under the 1st phase: A2), in the order the pages number
+    the items (sort_order, else id); [] when its chain is broken."""
+    path, x = [], c
+    for _ in range(50):
+        k = x["sort_order"] if x["sort_order"] is not None else x["id"]
+        cur = await db.execute("""SELECT COUNT(*) FROM task_comments WHERE task_id = ? AND is_task = 1 AND parent_id IS NULL
+                                  AND task_parent_id IS ? AND (COALESCE(sort_order, id) < ? OR (COALESCE(sort_order, id) = ? AND id < ?))""",
+                               (task_id, x["task_parent_id"], k, k, x["id"]))
+        path.insert(0, (await cur.fetchone())[0] + 1)
+        if not x["task_parent_id"]:
+            return path
+        cur = await db.execute("SELECT id, task_parent_id, sort_order FROM task_comments WHERE id = ? AND task_id = ? AND is_task = 1",
+                               (x["task_parent_id"], task_id))
+        x = await cur.fetchone()
+        if x is None:
+            return []
+    return []
+
+
 async def _to_card(db, src: dict, c, user: dict) -> int:
     """The conversion itself (the caller commits; a failure part-way leaves nothing once the connection closes)."""
     me = user.get("id")
     task_id, cid = src["id"], c["id"]
+    path = json.dumps(await _sub_path(db, task_id, c))   # its number on the card it leaves (A1 …), for both entries
     title = (c["title"] or "").strip() or "子任務"
     body = c["body"] or ""
     desc = None if richtext.to_plain(body, links="name").strip() in ("", title) else body
@@ -3245,8 +3283,8 @@ async def _to_card(db, src: dict, c, user: dict) -> int:
     src_uid, new_uid = [r[0] for r in await cur.fetchall()]
     ins = (f"INSERT INTO task_activity (uid, at, actor_id, task_id, kind, row_uid, label, field, old, new, auto) "
            f"VALUES (lower(hex(randomblob(16))), {ACTIVITY_AT}, ?, ?, 'conv', ?, ?, ?, ?, ?, 0)")
-    await db.execute(ins, (me, task_id, c["uid"], title, "out", None, new_uid))
-    await db.execute(ins, (me, new_id, None, title, "in", src_uid, None))
+    await db.execute(ins, (me, task_id, c["uid"], title, "out", path, new_uid))
+    await db.execute(ins, (me, new_id, None, title, "in", src_uid, path))
     return new_id
 
 

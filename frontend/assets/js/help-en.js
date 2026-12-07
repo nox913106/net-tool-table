@@ -194,6 +194,7 @@ window.TT_HELP_EN = [
         <li>It records every card field (for the description only “edited the description”, not the text), subtasks added, deleted, moved and each of their fields (named by their outline number and title), comments and replies (not their text), time entries, attachments, assignees and collaborators marking their part done. A deleted subtask’s entries stay readable.</li>
         <li>When the card or a parent subtask changes on its own because of its subtasks, the row reads “The system (following the subtasks) …”; the automatic move to Overdue and Jarvis starting work on its start date read “The system …”. When a standalone copy was offline and it and the server both made the same automatic change, it is listed once after syncing.</li>
         <li>50 rows show at a time; “Load earlier” shows more. The last row is when the card was created, and by whom. Cards created before v26.5.0 have no record of earlier changes and show “The log starts at v26.5.0”.</li>
+        <li>When a subtask is turned into a card, both cards get a row: the old card reads “Wang turned subtask "A1 Name" into card #12”, the new one “Turned from subtask "A1 Name" of #2”. Click #12 or #2 to open that card (if you cannot see it, only the number shows).</li>
         <li>While the tab is open, new changes by you or others appear by themselves. Everyone who can see the card can see its activity; entries cannot be changed or deleted and go when the card is deleted. A standalone copy shows the same activity as the server once synced.</li>
       </ul>` },
       { h: 'Assignees', b: `<ul>
@@ -314,7 +315,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'An open row: comments and more', b: `<ul>
         <li>The subtask's own comments (edit and delete your own), and one line to write a new one: <kbd>Enter</kbd> sends, <kbd>Shift</kbd>+<kbd>Enter</kbd> starts a new line, and <kbd>Enter</kbd> while an input method is choosing characters does not send.</li>
-        <li><b>⋯</b>: “Open in task window →”, “Move under another item…” (see “Moving a subtask” below), “Back to a comment” (first level with nothing below; asks first, time logs are kept), “Delete” (with everything below, its time and replies; asks first, cannot be undone).</li>
+        <li><b>⋯</b>: “Open in task window →”, “Turn into a card” (people who can edit the card; see “Turning a subtask into a card” below), “Move under another item…” (see “Moving a subtask” below), “Back to a comment” (first level with nothing below; asks first, time logs are kept), “Delete” (with everything below, its time and replies; asks first, cannot be undone).</li>
         <li>The last line, “Description, files, schedule and reminders are in the task window” with “Open in task window →”, opens the task window with every level down to this item open.</li>
       </ul>` },
       { h: 'Moving a subtask', b: `<ul>
@@ -322,6 +323,15 @@ window.TT_HELP_EN = [
         <li>Everything below it, its time, comments and files go along; it is placed last in its new place and its number follows (A1-2 moved under B becomes B1). The old and the new parent work out their status and dates again.</li>
         <li>Moving under an item that has its own dates and nothing below it yet asks first: “X's dates will be worked out from the items below” — from then on its start and due follow the items below it.</li>
         <li>Only within the same card. People who can edit the card can move to any place; a subtask's assignee only within the branch they look after (both the old and the new parent), and the top level needs edit rights on the card. The activity log records “moved subtask … from X to Y”.</li>
+      </ul>` },
+      { h: 'Turning a subtask into a card', b: `<ul>
+        <li>When a subtask grows too big, open its row and choose <b>⋯ › Turn into a card</b> (in the task window: “More ⋯ › Turn into a card”) to make it, with everything below it, a new card. Only people who can edit the card see this option; closed cases cannot be converted.</li>
+        <li>It asks first and says what goes along: how many items below, time, files and comments. After “Turn into a card”:</li>
+        <li>The new card takes the subtask's title, status, priority, start / due, reminder, milestone, predecessors, actual start, shared window and baseline; its description is the subtask's (left empty when it equals the name); you are its owner and the subtask's assignee is its assignee; it is in the same project as the old card (when the old card is a project, in that project).</li>
+        <li>The items directly below it become the new card's top-level subtasks, the deeper levels keep their structure, and numbering starts again from A, B …; their time, files and comments go along. The subtask's own comments become the new card's comments and its own files the new card's files.</li>
+        <li>Cards have no time of their own: if time was logged on the subtask itself, the new card gets a subtask with the same name, status and assignee holding that time (the confirmation says so). The subtask's own estimate is not kept.</li>
+        <li>Predecessor links that pointed to the subtask now point to the new card. The old card and the items above work out their status and dates again, and both cards update on the board at once. Each card's activity log gets a row that links to the other. This cannot be undone; standalone copies can do it too and match the server after syncing.</li>
+        <li>Afterwards the new card opens (its editor when you started in the card editor, its task window when you started in the task window) with the note “Turned into card #number”.</li>
       </ul>` },
       { h: 'Read-only and closed cases', b: 'Fields you cannot change show as text, not as greyed-out boxes: read-only people see every value and can still comment on subtasks; closed cases can only be viewed and have no comment box.' },
       { h: 'Who can change subtasks', b: `<ul>
@@ -343,7 +353,7 @@ window.TT_HELP_EN = [
         <li>Each row: status colour, number, name, (team mode) assignee; done / total of everything below (canceled not counted) when it has items below, else the due date; red when it or anything below is overdue; › means there are items below.</li>
       </ul>` },
       { h: 'The right side: the chosen item', b: `<ul>
-        <li>Top: number, <b>status</b> (click to choose; asks first if you set Complete while items below are open), days overdue, “More ⋯” (copy link, move under another item… (choose another item of this card or the top level; it moves with everything below it, its number follows and the window stays on it; see “Moving a subtask” under Subtasks), AI suggestion, Jarvis, turn back into a comment (top level with nothing below), delete (with everything below, asks first)).</li>
+        <li>Top: number, <b>status</b> (click to choose; asks first if you set Complete while items below are open), days overdue, “More ⋯” (copy link, turn into a card (it becomes a new card with everything below it; see “Turning a subtask into a card” under Subtasks), move under another item… (choose another item of this card or the top level; it moves with everything below it, its number follows and the window stays on it; see “Moving a subtask” under Subtasks), AI suggestion, Jarvis, turn back into a comment (top level with nothing below), delete (with everything below, asks first)).</li>
         <li><b>Name</b>: click to change it; <kbd>Enter</kbd> or leaving saves, <kbd>Esc</kbd> cancels.</li>
         <li>A row of fields: <b>assignee</b> (team mode), <b>start</b> / <b>due</b> (a date plus an optional time; worked out from below when it has items below), <b>priority</b>, <b>logged / estimate</b>.</li>
         <li><b>Subtasks below</b>: the list and “Add a subtask under …, press Enter”; click a row to go down a level.</li>
