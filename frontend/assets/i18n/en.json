@@ -2662,5 +2662,13 @@
  "已附加：{0}": "Attached: {0}",
  "已移除：{0}": "Removed: {0}",
  "放開：附加到 {0}": "Drop to attach to {0}",
- "開啟任務視窗：整張卡片的子任務、工時與留言": "Open the task window: the card's subtasks, time and comments"
+ "開啟任務視窗：整張卡片的子任務、工時與留言": "Open the task window: the card's subtasks, time and comments",
+ "目前位置": "current place",
+ "把 {0}（連同下層）移到：": "Move {0} (with everything below it) to:",
+ "移到其他主項": "Move under another item",
+ "移到其他主項…": "Move under another item…",
+ "{0} 的日期會改成由下層推算。仍要移過去？": "{0}'s dates will be worked out from the items below. Move it there anyway?",
+ "移過去": "Move",
+ "已移到 {0}，現在是 {1}": "Moved to {0}; it is now {1}",
+ "已移到 {0}": "Moved to {0}"
 }

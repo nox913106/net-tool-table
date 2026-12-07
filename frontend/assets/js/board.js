@@ -1868,7 +1868,7 @@ const TTBoard = window.TTBoard = (() => {
   // ----------------------------------------------------------------- menus
   /** A small menu under a button (status, priority, ⋯). ↑/↓ move, Enter picks; Esc or a click outside closes it
    *  (Esc closes the menu first, not the dialog under it: TT.popupOpen counts an open .kb-menu).
-   *  items: { text | html, run, on (true / false = a ✓ item), c (colour dot), danger, disabled } | { hint } | { sep: true } */
+   *  items: { text | html, run, on (true / false = a ✓ item), c (colour dot), indent (levels), danger, disabled } | { hint } | { sep: true } */
   function kbMenu(anchor, items, { label = '' } = {}) {
     document.querySelectorAll('.kb-menu').forEach(m => m.close?.(false));
     const box = el('div', { class: 'kb-menu', role: 'menu', 'aria-label': label });
@@ -1878,7 +1878,8 @@ const TTBoard = window.TTBoard = (() => {
       if (it.sep) { box.append(el('div', { class: 'kb-menu-sep', role: 'separator' })); continue; }
       const radio = it.on !== undefined;
       const b = el('button', { class: 'kb-menu-item' + (it.danger ? ' is-danger' : ''), type: 'button', role: radio ? 'menuitemradio' : 'menuitem',
-        'aria-checked': radio ? String(!!it.on) : null, disabled: !!it.disabled, tabindex: '-1', style: it.c ? { '--c': it.c } : null },
+        'aria-checked': radio ? String(!!it.on) : null, disabled: !!it.disabled, tabindex: '-1',
+        style: it.c || it.indent ? { ...(it.c ? { '--c': it.c } : {}), ...(it.indent ? { '--i': it.indent } : {}) } : null },
         el('span', { class: 'kb-menu-check', 'aria-hidden': 'true', text: it.on ? '✓' : '' }),
         it.c ? el('span', { class: 'kb-menu-dot', 'aria-hidden': 'true' }) : null,
         el('span', { class: 'kb-menu-text', html: it.html ?? TT.esc(it.text) }));
@@ -1949,6 +1950,46 @@ const TTBoard = window.TTBoard = (() => {
       document.body.append(box);
       no.focus();
     });
+  }
+
+  // ----------------------------------------------------------------- 移到其他主項…
+  // Shared by the card editor's tree row ⋯ and the task window's ⋯. t: { cardId, kids(pid) → the items under pid in
+  // order, codeOf(x), titleOf(x), dates(x) → [start, due] as shown, canTo(pid) → may put things under pid (null: the
+  // top level), done(answer, pid) → after the move }
+  /** every item c may go below: the card's tree without c and what is below c, top first, with its depth */
+  function moveTargets(c, t) {
+    const out = [];
+    const walk = (pid, depth) => t.kids(pid).forEach(k => { if (k.id !== c.id) { out.push({ k, depth }); walk(k.id, depth + 1); } });
+    walk(null, 0);
+    return out;
+  }
+  /** 移到其他主項… is offered: c may leave where it is and there is somewhere else it may go */
+  function canMoveSub(c, t) {
+    const from = c.task_parent_id || null;
+    return t.canTo(from) && ((from !== null && t.canTo(null)) || moveTargets(c, t).some(({ k }) => k.id !== from && t.canTo(k.id)));
+  }
+  /** The picker: a menu under anchor with 最上層 and the card's tree (numbers and names; c's own place ticked).
+   *  Under an item that has its own dates and nothing below it yet, it asks first: those dates then follow what is
+   *  below it (the server's roll-up replaces them). */
+  function movePicker(anchor, c, t) {
+    const from = c.task_parent_id || null;
+    const name = x => t.codeOf(x) || t.titleOf(x);
+    const here = ` <small class="kb-menu-note">${TT.esc(_t('目前位置'))}</small>`;
+    const label = x => { const code = t.codeOf(x); return (code ? `<span class="kb-menu-code">${TT.esc(code)}</span>` : '') + `<span>${TT.esc(t.titleOf(x))}</span>`; };
+    kbMenu(anchor, [
+      { hint: _t('把 {0}（連同下層）移到：', name(c)) },
+      { html: TT.esc(_t('最上層')) + (from === null ? here : ''), on: from === null, disabled: from === null || !t.canTo(null), run: () => pick(null) },
+      ...moveTargets(c, t).map(({ k, depth }) => ({ html: label(k) + (k.id === from ? here : ''), indent: depth + 1, on: k.id === from,
+        disabled: k.id === from || !t.canTo(k.id), run: () => pick(k) })),
+    ], { label: _t('移到其他主項') });
+    async function pick(k) {
+      if (k && !t.kids(k.id).length && t.dates(k).some(Boolean)
+          && !(await askBox(_t('{0} 的日期會改成由下層推算。仍要移過去？', name(k)), _t('移過去')))) return;
+      try {
+        const res = await api(`/api/tasks/${t.cardId}/comments/${c.id}/move`, { method: 'POST', body: { parent: k ? k.id : null } });
+        await t.done(res, k ? k.id : null);
+      } catch (e) { toast(e.message, true); }
+    }
   }
 
   // ----------------------------------------------------------------- subtask fields
@@ -3626,6 +3667,22 @@ const TTBoard = window.TTBoard = (() => {
       const allOpen = () => withKids().every(c => expanded.has(c.id) && !folds(c, c.task_parent_id ? 1 : 0));
       const openInWindow = c => requestClose(() => openNavigator(find(task.id) || task, chainTo(c.id)));
 
+      /** 移到其他主項…: the picker's view of this card; after the move the row stays open where it went */
+      const mover = {
+        cardId: task.id, kids: pid => kidsOf(pid), codeOf: x => subCode(x.id), titleOf: x => subSv.view(x, 'title') || x.task.title,
+        dates: x => [subSv.view(x, 'start_at'), subSv.view(x, 'due_at')], canTo: pid => canOrder(pid),
+        async done(res, pid) {
+          for (const id of (res.path || []).slice(0, -1)) { expanded.add(id); opened.add(id); }
+          openId = res.path?.at(-1) ?? openId;
+          focusNext = `more:${openId}`;
+          await refreshNow();
+          subsBox.querySelector(`.kb-ed-trow[data-id="${openId}"]`)?.scrollIntoView({ block: 'nearest' });
+          const c = byId(openId), code = c ? subCode(c.id) : '';
+          const where = pid == null ? _t('最上層') : (byId(pid) ? subCode(pid) || byId(pid).task.title : '');
+          toast(code ? _t('已移到 {0}，現在是 {1}', where, code) : _t('已移到 {0}', where));
+        },
+      };
+
       async function saveOrder(ids, parent, focusId) {
         try { await api(`/api/tasks/${task.id}/subtasks/order`, { method: 'POST', body: { ids, parent } }); }
         catch (e) { toast(e.message, true); }
@@ -3762,6 +3819,7 @@ const TTBoard = window.TTBoard = (() => {
         }
         const more = open ? menuButton(el('button', { class: 'kb-ed-tmore', type: 'button', 'aria-label': _t('更多：{0}', code || s.title), title: _t('更多'), text: '⋯', dataset: { k: `more:${c.id}` } }), () => [
           { text: _t('在任務視窗開啟 →'), run: () => openInWindow(c) },
+          canMoveSub(c, mover) ? { text: _t('移到其他主項…'), run: () => movePicker(more, c, mover) } : null,
           !pid && c.can_make_task && !kidsOf(c.id).length && !isHist()
             ? { text: _t('改回一般留言'), run: () => { if (confirm(_t("把「{0}」改回一般留言？（工時記錄會保留）", s.title))) { openId = null; subPut(c, { is_task: false }).then(() => toast(_t('已改回一般留言（在「留言」分頁）'))); } } } : null,
           c.can_delete && !isHist() ? { text: _t('刪除'), danger: true, run: () => removeThread(c) } : null,
@@ -4922,6 +4980,7 @@ const TTBoard = window.TTBoard = (() => {
       const s = c.task, ai = !!window.TTAI?.on;
       return [
         { html: svg('link') + TT.esc(_t('複製連結')), run: () => copyLink(`${location.origin}/#/card/${card.id}/s/${c.id}`) },
+        !hist() && canMoveSub(c, mover) ? { text: _t('移到其他主項…'), run: () => movePicker(detail.querySelector('[data-k="more"]') || wrap, c, mover) } : null,
         ai ? { html: svg('sparkles') + TT.esc(_t('AI 建議')), run: () => TTAI.suggest({ card_id: card.id, comment_id: c.id, title: s.title }, c.can_edit_body && !hist() ? text => openDesc(c, text) : null) } : null,
         ai && window.TTAIPM && !hist() ? { html: svg('sparkles') + TT.esc(_t('賈維斯')), run: () => TTAIPM.open(card.id, { target: { card: card.id, sub: c.id } }) } : null,
         !c.task_parent_id && c.can_make_task && !kids(c.id).length && !hist() ? { text: _t('改回一般留言'), run: () => backToComment(c) } : null,
@@ -4929,6 +4988,19 @@ const TTBoard = window.TTBoard = (() => {
         c.can_delete && !hist() ? { html: svg('trash') + TT.esc(_t('刪除')), danger: true, run: () => removeItem(c) } : null,
       ];
     }
+    /** 移到其他主項…: the picker's view of this card; the window stays on the item, now under its new parent */
+    const mover = {
+      cardId: card.id, kids: pid => kids(pid), codeOf: x => codeOf(x), titleOf: x => titleOf(x),
+      dates: x => [V(x, 'start_at'), V(x, 'due_at')], canTo: pid => canAdd(pid),
+      async done(res, pid) {
+        const id = res.path?.at(-1) ?? cur;
+        await refreshNow(true);
+        go(id);
+        const c = byId(id), code = codeOf(c), p = byId(pid);
+        const where = pid == null ? _t('最上層') : p ? nameOf(p) : '';
+        flash(code ? _t('已移到 {0}，現在是 {1}', where, code) : _t('已移到 {0}', where));
+      },
+    };
     async function copyLink(url) {
       try { await navigator.clipboard.writeText(url); flash(_t('已複製連結')); }
       catch { prompt_(_t('複製這個連結：'), url); }
