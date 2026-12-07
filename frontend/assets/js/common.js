@@ -1424,9 +1424,11 @@ const TT = (() => {
         }
       };
       word?.addEventListener('input', () => { go.disabled = !match(); });
-      go.addEventListener('click', () => match() && done(true));
-      cancel.addEventListener('click', () => done(false));
-      wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(false); });
+      // a double click (or double tap) on the button that opened it: its second click lands here and answers nothing
+      const second = e => e.detail > 1;
+      go.addEventListener('click', e => !second(e) && match() && done(true));
+      cancel.addEventListener('click', e => !second(e) && done(false));
+      wrap.addEventListener('mousedown', e => { if (e.target !== wrap) return; if (second(e)) e.preventDefault(); else done(false); });
       document.addEventListener('keydown', onKey, true);
       document.body.append(wrap);
       (word || cancel).focus();
