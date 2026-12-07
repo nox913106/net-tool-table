@@ -17,6 +17,23 @@ const TTBoard = window.TTBoard = (() => {
   /** a key that belongs to the IME (the Enter / Esc that picks or ends a composition): never a save, send or close.
    *  Some browsers send it with isComposing already false, but always as keyCode 229. */
   const ime = e => e.isComposing || e.keyCode === 229;
+  /** A box that saves when it loses the focus repaints only once the mouse / finger press that moved the focus is
+   *  over: the click that left it (a row's ⋯, the window's More …) still lands on what it was aimed at. */
+  let pressing = false;
+  document.addEventListener('pointerdown', () => { pressing = true; }, true);
+  for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { pressing = false; }, true);
+  const afterPress = fn => {
+    if (!pressing) { setTimeout(fn, 0); return; }
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      document.removeEventListener('pointerup', go, true); document.removeEventListener('pointercancel', go, true);
+      setTimeout(fn, 0);                                  // after the click that follows the pointer-up
+    };
+    document.addEventListener('pointerup', go, true); document.addEventListener('pointercancel', go, true);
+    setTimeout(go, 1500);                                 // a press that never ends (left the window): repaint anyway
+  };
 
   const STATUSES = [
     { key: 'recurring', label: 'Recurring', zh: _t('週期工作'), color: '#14b8a6' },
@@ -4061,7 +4078,7 @@ const TTBoard = window.TTBoard = (() => {
           drafts.delete(k); renaming = null;
           if (save && !v) toast(_t('名稱不能空白，已改回原本的名稱'), true);
           else if (save && v !== (subSv.view(c, 'title') || s.title)) subSv.put(c, { title: v });
-          if (left) { setTimeout(() => paintSubs(), 0); return; }
+          if (left) { afterPress(() => paintSubs()); return; }
           focusNext = `title:${c.id}`;
           paintSubs(true);
         };
@@ -5237,9 +5254,9 @@ const TTBoard = window.TTBoard = (() => {
           if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitTitle(); }
           else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drafts.delete(k); titleEditing = null; focusNext = 'h1'; paintAll(true); }
         });
-        inp.addEventListener('blur', () => setTimeout(() => {
+        inp.addEventListener('blur', () => afterPress(() => {
           if (titleEditing === c.id && document.hasFocus() && !inp.contains(document.activeElement) && wrap.isConnected) commitTitle(false);
-        }, 0));
+        }));
         return inp;
       }
       const h = el('h1', { class: 'kb-nav-title' + (can ? ' can-edit' : ''), tabindex: can ? '0' : '-1', dataset: { k: 'h1' }, text });
