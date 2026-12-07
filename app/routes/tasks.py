@@ -540,6 +540,78 @@ def _check_milestone(milestone, due):
 MILESTONE_NO_DUE = "里程碑需要到期日，這一列不設為里程碑"     # the Excel import: the row is imported without it
 
 
+# ------------------------------------------------------------------ values as stored
+# A linked copy sends rows the way its database holds them; the server checks them with the same rules as the
+# request models above (app/routes/sync.py), in their stored form: flags 0/1, labels as JSON, an empty value as NULL.
+def _flag(v):
+    if v is None or isinstance(v, bool) or v in (0, 1):
+        return None if v is None else int(bool(v))
+    raise ValueError("格式錯誤")
+
+
+def _whole(v):
+    if v is not None and (isinstance(v, bool) or not isinstance(v, int)):
+        raise ValueError("格式錯誤")
+    return v
+
+
+def _stamp(v):
+    """A time the database wrote (CURRENT_TIMESTAMP, a sync clock): a day first."""
+    if v is not None and not (isinstance(v, str) and len(v) <= 40 and DATE_RE.match(v[:10])):
+        raise ValueError("格式錯誤")
+    return v
+
+
+def _stored_tags(v):
+    if v is None:
+        return None
+    if not isinstance(v, str):
+        raise ValueError("格式錯誤")
+    return tags_json(_tags(tags_list(v)))
+
+
+def _stored_kind(v):
+    return TaskIn.v_kind(v)
+
+
+def _sub_status(v):
+    return SubtaskIn.v_status(v)
+
+
+def _estimate(v):
+    return SubtaskIn.v_est(_whole(v))
+
+
+CARD_VALUES = {"title": _title, "status": _status, "priority": _prio, "start_at": _date, "due_at": _date, "remind": _remind,
+               "repeat": _repeat, "repeat_every": lambda v: _every(_whole(v)),
+               "overdue_from": lambda v: None if v is None else _status(v), "overdue_ack": _date, "sort_order": _whole,
+               "created_at": _stamp, "updated_at": _stamp, "completed_at": _stamp, "closed_at": _stamp, "blocked_at": _stamp,
+               "blocked_reason": lambda v: None if v is None else (BlockedIn.v_reason(v) or None), "tags": _stored_tags,
+               "milestone": _flag, "base_start": _date, "base_due": _date, "started_at": _date, "win": lambda v: _win(v) or None,
+               "kind": _stored_kind, "rank": _whole, "outline_style": lambda v: v if v in OUTLINE_STYLES else None}
+ITEM_VALUES = {"title": lambda v: SubtaskIn.v_title(v), "status": _sub_status, "priority": lambda v: SubtaskIn.v_prio(v),
+               "start_at": _date, "due_at": _date, "remind": _remind, "estimate_minutes": _estimate, "milestone": _flag,
+               "is_task": _flag, "base_start": _date, "base_due": _date, "started_at": _date, "win": lambda v: _win(v) or None,
+               "sort_order": _whole, "created_at": _stamp, "completed_at": _stamp, "edited_at": _stamp}
+
+
+def stored_values(values: dict, item: bool) -> List[str]:
+    """Card (or subtask / comment) values as stored → as the routes store them, in place; ValueError with the route's
+    message for one they refuse. Returns the fields whose value changed (cut or tidied as a route would)."""
+    fixed = []
+    for f, check in (ITEM_VALUES if item else CARD_VALUES).items():
+        if f not in values:
+            continue
+        try:
+            v = check(values[f])
+        except (TypeError, AttributeError):
+            raise ValueError("格式錯誤")
+        if v != values[f]:
+            values[f] = v
+            fixed.append(f)
+    return fixed
+
+
 # ------------------------------------------------------------------ if_match
 # A client that saves one field at a time can send if_match {field: the value it last saw}. When a stored
 # value differs (someone changed it since), nothing is written: 409 {"msg", "field", "current": {field:
@@ -1664,6 +1736,16 @@ def can_rank(user: dict) -> bool:
     return board_access(user)["edit"] in ("all", "dept")
 
 
+async def check_project(db, task_id: Optional[int], pid: int, user: dict):
+    """The project a card may belong to: a card of the project kind the user can see, not the card itself (HTTPException).
+    Shared with a copy's sync push (app/routes/sync.py)."""
+    if pid == task_id:
+        raise HTTPException(status_code=400, detail="卡片不能歸屬自己")
+    p = await _get_visible(db, pid, user)
+    if (p.get("kind") or "ops") != "project":
+        raise HTTPException(status_code=400, detail="只能歸屬到「專案」類型的卡片")
+
+
 async def _project_fields(db, task_id: int, cur: dict, changes: dict, user: dict):
     """Validate kind / project_id in changes (in place). A project belongs to no other project;
     an ops card may belong to one project the user can see."""
@@ -1671,11 +1753,7 @@ async def _project_fields(db, task_id: int, cur: dict, changes: dict, user: dict
     if "project_id" in changes:
         pid = changes["project_id"] or None
         if pid:
-            if pid == task_id:
-                raise HTTPException(status_code=400, detail="卡片不能歸屬自己")
-            p = await _get_visible(db, pid, user)
-            if (p.get("kind") or "ops") != "project":
-                raise HTTPException(status_code=400, detail="只能歸屬到「專案」類型的卡片")
+            await check_project(db, task_id, pid, user)
         changes["project_id"] = pid
     if kind == "project":
         if changes.get("project_id") or (cur.get("project_id") and "project_id" not in changes):
@@ -1860,7 +1938,12 @@ async def deps_in(db, deps, me: tuple, user: dict) -> Optional[str]:
         if uid not in seen:
             seen.add(uid)
             out.append({"u": uid, "lag": d.lag})
-    # no loops: walk the predecessors of the new predecessors
+    await deps_loop(db, my_uid, [x["u"] for x in out])
+    return json.dumps(out) if out else None
+
+
+async def deps_loop(db, my_uid: str, uids: List[str]):
+    """No loops: walk the predecessors of the new predecessors of my_uid (HTTPException when one leads back to it)."""
     graph = {}
     for table in ("tasks", "task_comments"):
         cur = await db.execute(f"SELECT uid, deps FROM {table} WHERE deps IS NOT NULL")
@@ -1869,7 +1952,7 @@ async def deps_in(db, deps, me: tuple, user: dict) -> Optional[str]:
                 graph[r[0]] = [x["u"] for x in json.loads(r[1]) if isinstance(x, dict)]
             except (ValueError, TypeError):
                 pass
-    graph[my_uid] = [x["u"] for x in out]
+    graph[my_uid] = list(uids)
     stack, visited = list(graph[my_uid]), set()
     while stack:
         u = stack.pop()
@@ -1878,6 +1961,51 @@ async def deps_in(db, deps, me: tuple, user: dict) -> Optional[str]:
         if u not in visited:
             visited.add(u)
             stack.extend(graph.get(u, []))
+
+
+def _dep_list(raw) -> list:
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        return []
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+async def deps_stored(db, raw, my_uid: str, before, user: dict) -> Optional[str]:
+    """Predecessors as a linked copy stores them (JSON [{u, lag}], app/routes/sync.py) → as deps_in stores them (at most
+    20, no repeats, lag within a year), with deps_in's refusals for the ones added (not itself, a card or subtask the user
+    can see, no loop); the ones it had before stay (set by someone else, or a subtask's that became a card)."""
+    if raw is None:
+        return None
+    try:
+        lst = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        lst = None
+    if not isinstance(lst, list):
+        raise HTTPException(status_code=400, detail="前置任務格式不正確")
+    had = {x.get("u") for x in _dep_list(before)}
+    out, seen = [], set()
+    for d in lst[:20]:
+        lag = d.get("lag", 0) if isinstance(d, dict) else None
+        if not isinstance(d, dict) or not isinstance(d.get("u"), str) or not d["u"] or not isinstance(lag or 0, int) or isinstance(lag, bool):
+            raise HTTPException(status_code=400, detail="前置任務格式不正確")
+        uid = d["u"]
+        if uid == my_uid:
+            raise HTTPException(status_code=400, detail="不能把自己設為前置任務")
+        if uid not in had:
+            cur = await db.execute("SELECT id FROM tasks WHERE uid = ?", (uid,))
+            r = await cur.fetchone()
+            if not r:
+                cur = await db.execute("SELECT task_id FROM task_comments WHERE uid = ? AND is_task = 1", (uid,))
+                r = await cur.fetchone()
+            if not r:
+                raise HTTPException(status_code=400, detail="找不到這個前置任務")
+            await _get_visible(db, r[0], user)
+        if uid not in seen:
+            seen.add(uid)
+            out.append({"u": uid, "lag": DepIn.v_lag(lag)})
+    if seen - had:
+        await deps_loop(db, my_uid, [x["u"] for x in out])
     return json.dumps(out) if out else None
 
 
@@ -2826,11 +2954,7 @@ async def card_activity(task_id: int, request: Request, before: Optional[int] = 
             return cards.get(r["new"] if r["field"] == "out" else r["old"]) if r["kind"] == "conv" else None
 
         def conv_sub(r):
-            try:
-                path = json.loads((r["old"] if r["field"] == "out" else r["new"]) or "[]")
-            except ValueError:
-                path = []
-            path = [int(n) for n in path if isinstance(n, int) and n > 0] if isinstance(path, list) else []
+            path = conv_place(r["old"] if r["field"] == "out" else r["new"])["path"]
             return {"id": None, "title": r["label"], "path": path,
                     "style": styles.get(None if r["field"] == "out" else r["old"], "alpha")}
         items = [{"id": r["id"], "at": r["at"], "auto": r["auto"], "kind": r["kind"], "field": r["field"],
@@ -3296,14 +3420,36 @@ async def _to_card(db, src: dict, c, user: dict) -> int:
     await rollup_status(db, new_id)
     await _sync_subtask_members(db, new_id)
     await db.execute("UPDATE tasks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
-    # 活動紀錄 on both (the other card by uid: ids differ between the server and its copies)
+    # 活動紀錄 on both (the other card by uid: ids differ between the server and its copies). The entry on the card it
+    # left also records where the item was (the item above it, its assignee): a linked copy that added rows under the
+    # item meanwhile sends them to the new card, and the server takes them from whoever could add them there (sync push)
     cur = await db.execute("SELECT uid FROM tasks WHERE id IN (?, ?) ORDER BY id = ?", (task_id, new_id, new_id))
     src_uid, new_uid = [r[0] for r in await cur.fetchall()]
+    cur = await db.execute("""SELECT (SELECT uid FROM task_comments WHERE id = ?), (SELECT username FROM users WHERE id = ?)""",
+                           (c["task_parent_id"], c["assignee_id"]))
+    above, who = await cur.fetchone()
+    place = json.dumps({"path": json.loads(path), "parent": above, "assignee": who}, ensure_ascii=False)
     ins = (f"INSERT INTO task_activity (uid, at, actor_id, task_id, kind, row_uid, label, field, old, new, auto) "
            f"VALUES (lower(hex(randomblob(16))), {ACTIVITY_AT}, ?, ?, 'conv', ?, ?, ?, ?, ?, 0)")
-    await db.execute(ins, (me, task_id, c["uid"], title, "out", path, new_uid))
+    await db.execute(ins, (me, task_id, c["uid"], title, "out", place, new_uid))
     await db.execute(ins, (me, new_id, None, title, "in", src_uid, path))
     return new_id
+
+
+def conv_place(raw) -> dict:
+    """The 轉成卡片 entry on the card an item left (kind conv, field out): old holds where it was — {path, parent (the
+    item above it, uid), assignee (username)}; a bare path from before."""
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        v = None
+    if isinstance(v, list):
+        v = {"path": v}
+    v = v if isinstance(v, dict) else {}
+    path = v.get("path") if isinstance(v.get("path"), list) else []
+    return {"path": [n for n in path if isinstance(n, int) and not isinstance(n, bool) and n > 0][:50],
+            "parent": v.get("parent") if isinstance(v.get("parent"), str) else None,
+            "assignee": v.get("assignee") if isinstance(v.get("assignee"), str) else None}
 
 
 # ------------------------------------------------- summary cards (roll-up)

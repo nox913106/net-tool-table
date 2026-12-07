@@ -565,6 +565,7 @@ async def _pull(cfg):
             rep = await sync.merge(db, res, server=False, log=True)
             await _after_merge(db, rep)
             removed = await _reconcile(db, set(res.get("visible") or []))
+            removed += await drop_stubs(db, set(res.get("visible") or []))
             if isinstance(res.get("nodes_visible"), list) and await _public_reconcile(db, set(res["nodes_visible"])):
                 rep.nodes = True
             cur = await db.execute("SELECT uid FROM tasks WHERE uid IS NOT NULL")
@@ -713,12 +714,16 @@ async def _reconcile(db, visible: set) -> list:
     they still hold edits made here, which go up first."""
     cur = await db.execute("SELECT id, uid FROM tasks WHERE uid IS NOT NULL")
     gone = [(i, u) for i, u in await cur.fetchall() if u not in visible]
+    return await _drop_cards(db, gone) if gone else []
+
+
+async def _drop_cards(db, cards) -> list:
+    """Remove these cards ((id, uid)) from this copy only (not sent as deletions), except the ones that still hold
+    edits made here: those go up first. → the stored files to remove."""
     files = []
-    if not gone:
-        return files
     await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
     try:
-        for card, uid in gone:
+        for card, uid in cards:
             cur = await db.execute("""SELECT 1 FROM sync_clock WHERE dirty = 1 AND (
                                           (tbl = 'tasks' AND uid = ?)
                                        OR (tbl = 'task_comments' AND uid IN (SELECT uid FROM task_comments WHERE task_id = ?))
@@ -736,6 +741,29 @@ async def _reconcile(db, visible: set) -> list:
             await db.execute(f"DELETE FROM sync_clock WHERE tbl = ? AND uid NOT IN (SELECT uid FROM {table} WHERE uid IS NOT NULL)", (table,))
     finally:
         await db.execute("DELETE FROM sync_ctx")
+    return files
+
+
+async def drop_stubs(db, visible: Optional[set] = None) -> list:
+    """Cards held here only to send what was added under an item the server turned into a card this account cannot
+    see (sync._left_under): once that is sent they leave, as the server edition shows nothing of them. A card the
+    server now lets this account see stays (its own rows come with the next pull). → the stored files to remove."""
+    cur = await db.execute("SELECT k FROM sync_state WHERE k LIKE ?", (sync.STUB + "%",))
+    keys = [r[0] for r in await cur.fetchall()]
+    if not keys:
+        return []
+    cards = []
+    for k in keys:
+        uid = k[len(sync.STUB):]
+        cur = await db.execute("SELECT id FROM tasks WHERE uid = ?", (uid,))
+        r = await cur.fetchone()
+        if r and not (visible and uid in visible):
+            cards.append((r[0], uid))
+    files = await _drop_cards(db, cards)
+    for k in keys:
+        cur = await db.execute("SELECT 1 FROM tasks WHERE uid = ?", (k[len(sync.STUB):],))
+        if not await cur.fetchone() or (visible and k[len(sync.STUB):] in visible):
+            await sync.set_state(db, k, None)
     return files
 
 
@@ -871,6 +899,7 @@ async def _push(cfg):
                                quiet=frozenset(res.get("quiet") or []))
         keep = {(t, u) for t, u in res.get("deferred") or []}
         await sync.clear_sent(db, payload, keep)
+        rep.files_removed += await drop_stubs(db)
         if note_ids:                                     # sent: the server has them now (others' copies are not kept here)
             marks = ','.join('?' * len(note_ids))
             await db.execute(f"DELETE FROM notifications WHERE id IN ({marks}) AND user_id != ?", (*note_ids, LOCAL_USER["id"]))
