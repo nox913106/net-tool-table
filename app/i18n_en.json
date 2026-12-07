@@ -77,7 +77,6 @@
  "不是有效的 IPMS 備份檔：{0}": "Not a valid IPMS backup: {0}",
  "不能修改這則留言的附件": "The attachments of this comment can't be changed",
  "不能取消自己的系統管理者權限或停用自己": "You can't remove your own system administrator rights or disable yourself",
- "不能把留言移到別張卡片": "A comment can't be moved to another card",
  "不能把自己或自己的下級設為上級": "You can't make yourself or someone below you your manager",
  "不能把自己設為前置任務": "An item can't be its own predecessor",
  "不能搜尋目錄：{0}（請授與應用程式權限 User.Read.All 並由系統管理員同意）": "The directory can't be searched: {0} (grant the application permission User.Read.All with admin consent)",
@@ -660,5 +659,12 @@
  "附件": "Attachment",
  "不能移到自己或自己的下層": "A subtask cannot be moved under itself or one of its own subtasks",
  "只能移到同一張卡片的子任務底下": "A subtask can only be moved under a subtask of the same card",
- "只有能編輯卡片的人，或原本和新的上層子任務的負責人，可以移動子任務": "Only people who can edit the card, or who look after both the old and the new parent subtask, can move a subtask"
+ "只有能編輯卡片的人，或原本和新的上層子任務的負責人，可以移動子任務": "Only people who can edit the card, or who look after both the old and the new parent subtask, can move a subtask",
+ "只有能編輯卡片的人可以把子任務轉成卡片": "Only people who can edit the card can turn a subtask into a card",
+ "只有能編輯兩張卡片的人可以把留言移到別張卡片": "Only people who can edit both cards can move a comment to another card",
+ "只有能編輯兩張卡片的人可以把工時移到別張卡片": "Only people who can edit both cards can move logged time to another card",
+ "工時只能記在同一張卡片的子任務上": "Time can only be logged on a subtask of the same card",
+ "只有能編輯兩張卡片的人可以把附件移到別張卡片": "Only people who can edit both cards can move an attachment to another card",
+ "附件只能放在同一張卡片的留言或子任務上": "An attachment can only belong to a comment or subtask of the same card",
+ "{0} 把子任務「{1}」轉成卡片，指派給你": "{0} turned the subtask “{1}” into a card and assigned it to you"
 }

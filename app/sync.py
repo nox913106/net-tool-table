@@ -639,10 +639,12 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
                          (*changes.values(), local["_rid"]))
         rep.applied += 1
         if table == "tasks" or spec["card"]:
-            rep.cards.add(local["_rid"] if table == "tasks" else (changes.get(spec["card"]) or local[spec["card"]]))
+            # a row moved to another card (轉成卡片): both cards follow
+            both = {local["_rid"]} if table == "tasks" else {changes.get(spec["card"]) or local[spec["card"]], local[spec["card"]]}
+            rep.cards |= both
             if _rolls_up(table, {"is_task": changes.get("is_task") or local["is_task"]} if table == "task_comments"
                          else {"role": changes.get("role") or local["role"]} if table == "task_members" else None, changes):
-                rep.rollup.add(changes.get(spec["card"]) or local[spec["card"]])
+                rep.rollup |= both
             if table == "tasks" and "status" in changes:
                 rep.own_status.add(local["_rid"])
         if table == "nodes":

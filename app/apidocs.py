@@ -111,6 +111,7 @@ SUMMARY = {
     "POST /api/tasks/{task_id}/subtasks": "新增子任務（可指定上層子任務）",
     "POST /api/tasks/{task_id}/subtasks/order": "子任務排序",
     "POST /api/tasks/{task_id}/comments/{comment_id}/move": "把子任務（連同下層）移到同一張卡片的另一個子任務底下，或移到最上層",
+    "POST /api/tasks/{task_id}/comments/{comment_id}/to-card": "把子任務（連同下層、工時、附件、留言）轉成一張新卡片，回傳新卡片的 id",
     "GET /api/tasks/{task_id}/activity": "卡片的活動紀錄（新的在前，before 往前翻）",
     "POST /api/tasks/{task_id}/comments/{comment_id}/timer": "開始／停止計時",
     "POST /api/tasks/{task_id}/comments/{comment_id}/time": "手動記錄工時",

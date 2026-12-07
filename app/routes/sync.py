@@ -324,6 +324,14 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
     me = user["id"]
     acc = board_access(user)
     seen = {}
+    made = set()                                      # uids of the cards this push makes (its tasks come first)
+
+    async def editable(card) -> bool:
+        return await _can_edit(db, card, user)        # (never a history case)
+
+    async def subtask_on(cid, card) -> bool:
+        cur = await db.execute("SELECT 1 FROM task_comments WHERE id = ? AND task_id = ? AND is_task = 1 AND parent_id IS NULL", (cid, card))
+        return bool(await cur.fetchone())
 
     async def visible(card) -> bool:
         if card not in seen:
@@ -350,6 +358,13 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
             changes["at"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
         return None
 
+    async def _uid_in(card, uids) -> bool:
+        if not uids:
+            return False
+        cur = await db.execute("SELECT uid FROM tasks WHERE id = ?", (card,))
+        r = await cur.fetchone()
+        return bool(r) and r[0] in uids
+
     async def guard(table, uid, local, changes, op) -> Optional[str]:
         for f, cap in RICH_FIELDS.get(table, ()):     # Markdown from a copy: the board's own length and link rules
             if isinstance(changes.get(f), str):
@@ -362,6 +377,7 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
             if op == "insert":
                 if changes.get("owner_id") != me and acc["edit"] != "all":
                     changes["owner_id"] = me
+                made.add(uid)
                 return None
             if not await visible(local["_rid"]):
                 return "你已經看不到這張卡片"
@@ -407,13 +423,14 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
             if op == "delete":
                 return None if (local["user_id"] == me or rights["editor"]) else "只能刪除自己的留言"
             keys = set(changes)
-            if "task_id" in keys:
-                return "不能把留言移到別張卡片"
+            to = changes.get("task_id", card)
+            if to != card and not (to is not None and await editable(card) and await editable(to)):
+                return "只有能編輯兩張卡片的人可以把留言移到別張卡片"    # 轉成卡片: one who edits both, neither a history case
             if "task_parent_id" in keys:              # moved under another parent: the same rules as the move route
-                why = await move_problem(db, card, local["id"], changes["task_parent_id"])
+                why = await move_problem(db, to, local["id"], changes["task_parent_id"])
                 if why:
                     return why
-                if not await may_move(db, card, local["task_parent_id"], changes["task_parent_id"], user):
+                if to == card and not await may_move(db, card, local["task_parent_id"], changes["task_parent_id"], user):
                     return MOVE_RIGHTS_MSG
             if "assignee_id" in keys and not rights["assign"]:
                 return "沒有指派子任務的權限"
@@ -432,6 +449,8 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
             if role == "assignee":
                 if not await _can_edit(db, card, user):
                     return "沒有指派負責人的權限"
+                if op == "insert" and await _uid_in(card, made):
+                    return None                       # a card made in this push: its maker assigns anyone (as when making one)
                 if op == "insert":
                     cur = await db.execute("SELECT id, username, display_name FROM users WHERE id = ?", (target,))
                     p = await cur.fetchone()
@@ -454,11 +473,28 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
             if op == "insert":
                 changes["user_id"] = me
                 return None
+            if op == "update" and changes.keys() & {"task_id", "comment_id"}:     # 轉成卡片: moved with its subtask
+                to = changes.get("task_id", card)
+                if not (await editable(card) and (to == card or (to is not None and await editable(to)))):
+                    return "只有能編輯兩張卡片的人可以把工時移到別張卡片"
+                if not await subtask_on(changes.get("comment_id", local["comment_id"]), to):
+                    return "工時只能記在同一張卡片的子任務上"
+                if not changes.keys() - {"task_id", "comment_id"}:
+                    return None
             return None if local["user_id"] == me else "只能修改自己的工時"
         if table == "task_images":
             if op == "insert":
                 changes["user_id"] = me
                 return None
+            if op == "update" and changes.keys() & {"task_id", "comment_id"}:     # 轉成卡片: with its item, or a card file
+                to = changes.get("task_id", card)
+                if to != card and not (to is not None and await editable(card) and await editable(to)):
+                    return "只有能編輯兩張卡片的人可以把附件移到別張卡片"
+                target = changes.get("comment_id", local["comment_id"])
+                if target is not None:
+                    cur = await db.execute("SELECT 1 FROM task_comments WHERE id = ? AND task_id = ?", (target, to))
+                    if not await cur.fetchone():
+                        return "附件只能放在同一張卡片的留言或子任務上"
             return None if local["user_id"] == me or await _can_edit(db, card, user) else "只能刪除或修改自己上傳的附件"
         return "不支援的資料"
 

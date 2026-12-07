@@ -1896,8 +1896,8 @@ async def deps_out(db, raws) -> dict:
         for r in await cur.fetchall():
             where[r[0]] = {"key": f"t:{r[1]}", "title": r[2], "card": r[1]}
         cur = await db.execute(f"SELECT uid, id, title, task_id FROM task_comments WHERE is_task = 1 AND uid IN ({marks})", chunk)
-        for r in await cur.fetchall():
-            where[r[0]] = {"key": f"s:{r[1]}", "title": r[2], "card": r[3]}
+        for r in await cur.fetchall():          # a card made from a subtask keeps its uid: the card is the one meant
+            where.setdefault(r[0], {"key": f"s:{r[1]}", "title": r[2], "card": r[3]})
     return {raw: [{**where[x["u"]], "lag": int(x.get("lag") or 0)} for x in lst if x["u"] in where]
             for raw, lst in parsed.items()}
 
@@ -2753,7 +2753,9 @@ ACTIVITY_PEOPLE = {("m", "assignee"), ("m", "done"), ("s", "assignee")}      # o
 async def card_activity(task_id: int, request: Request, before: Optional[int] = None, limit: int = 50):
     """The card's 活動紀錄, newest first: {items: [{id, at, actor, auto, kind, field, sub, old, new}], more,
     created: {at, actor}, since}. before: the id of the last item shown (the next page starts after it).
-    Statuses and dates stay raw (the page words them); people come as their names."""
+    Statuses and dates stay raw (the page words them); people come as their names. 轉成卡片 (kind conv, field
+    out on the card it left / in on the new card): sub is the item, card the other card ({id, title}; {id} when
+    the viewer cannot see it; null once it is deleted)."""
     user = current_user(request)
     limit = min(max(limit, 1), 200)
     db = await get_db()
@@ -2790,10 +2792,23 @@ async def card_activity(task_id: int, request: Request, before: Optional[int] = 
         def value(r, k):
             v = r[k]
             return shown.get(v, v) if v and (r["kind"], r["field"]) in ACTIVITY_PEOPLE else v
+        # 轉成卡片: the other card (stored by uid) → {id, title} when the viewer can see it, {id} when not, None once deleted
+        conv = {r["new"] if r["field"] == "out" else r["old"] for r in rows if r["kind"] == "conv"} - {None}
+        cards = {}
+        if conv:
+            part = list(conv)[:400]
+            vis_where, vis_args = _visible_sql(user)
+            cur = await db.execute(f"""SELECT t.uid, t.id, t.title, ({vis_where}) AS seen FROM tasks t
+                                       WHERE t.uid IN ({','.join('?' * len(part))})""", (*vis_args, *part))
+            cards = {r[0]: {"id": r[1], "title": r[2]} if r[3] else {"id": r[1]} for r in await cur.fetchall()}
+
+        def other(r):
+            return cards.get(r["new"] if r["field"] == "out" else r["old"]) if r["kind"] == "conv" else None
         items = [{"id": r["id"], "at": r["at"], "auto": r["auto"], "kind": r["kind"], "field": r["field"],
                   "actor": _person(r["actor_id"], r["username"], r["display_name"]) if r["actor_id"] else None,
-                  "sub": {"id": r["sub_id"], "title": r["sub_title"] or r["label"]} if r["row_uid"] else None,
-                  "old": value(r, "old"), "new": value(r, "new")} for r in rows]
+                  "sub": {"id": r["sub_id"], "title": r["sub_title"] or r["label"]} if r["row_uid"] or r["kind"] == "conv" else None,
+                  **({"old": value(r, "old"), "new": value(r, "new")} if r["kind"] != "conv" else {"old": None, "new": None, "card": other(r)})}
+                 for r in rows]
         owner = None
         if t.get("owner_id"):
             cur = await db.execute("SELECT id, username, display_name FROM users WHERE id = ?", (t["owner_id"],))
@@ -3124,6 +3139,115 @@ async def _path_to(db, comment_id: int) -> List[int]:
         r = await cur.fetchone()
         cid = r[0] if r else None
     return out
+
+
+# ------------------------------------------------- 轉成卡片 (a subtask becomes a card of its own)
+TO_CARD_RIGHTS_MSG = "只有能編輯卡片的人可以把子任務轉成卡片"
+ACTIVITY_AT = "strftime('%Y-%m-%d %H:%M:%f', 'now', COALESCE((SELECT v FROM sync_state WHERE k = 'offset'), '+0 seconds'))"
+
+
+@router.post("/{task_id}/comments/{comment_id}/to-card")
+async def subtask_to_card(task_id: int, comment_id: int, request: Request):
+    """Turn a subtask, with everything below it, into a new card (card editors only; one transaction). → {id}
+
+    The new card takes the item's title, text (blank when it only repeats the title), status, priority, dates,
+    reminder, milestone, predecessors, actual start, window and baseline; its owner is the person converting, its
+    assignee the item's (nobody: as a card one makes); it belongs to the same project (a project's subtask: to that
+    project). The items below become its subtasks (the first level at the top), with their comments, time and files;
+    the item's own comments become card comments and its files card files. Time logged on the item itself stays on a
+    subtask of the new card with its name (same status, assignee and estimate). Predecessor links that pointed at the
+    item point at the new card: the card takes over the item's uid (links are stored by uid, so this also holds for
+    cards one cannot see and on every linked copy). Both cards roll up and get one 活動紀錄 entry naming the other."""
+    user = current_user(request)
+    db = await get_db()
+    try:
+        src = await _get_visible(db, task_id, user)
+        c = await _comment(db, task_id, comment_id)
+        if not c["is_task"] or c["parent_id"] is not None:
+            raise HTTPException(status_code=400, detail="這則留言不是子任務")
+        if not await _can_edit(db, task_id, user):
+            raise HTTPException(status_code=403, detail=TO_CARD_RIGHTS_MSG)
+        new_id = await _to_card(db, src, c, user)
+        await db.commit()
+        return {"id": new_id}
+    finally:
+        await db.close()
+
+
+async def _to_card(db, src: dict, c, user: dict) -> int:
+    """The conversion itself (the caller commits; a failure part-way leaves nothing once the connection closes)."""
+    me = user.get("id")
+    task_id, cid = src["id"], c["id"]
+    title = (c["title"] or "").strip() or "子任務"
+    body = c["body"] or ""
+    desc = None if richtext.to_plain(body, links="name").strip() in ("", title) else body
+    status = c["status"] if c["status"] in STATUSES else "new"
+    project = src["id"] if (src.get("kind") or "ops") == "project" else src.get("project_id")
+    cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM tasks WHERE status = ?", (status,))
+    order = (await cur.fetchone())[0]
+    cur = await db.execute(
+        """INSERT INTO tasks (uid, title, description, status, priority, start_at, due_at, remind, sort_order, owner_id, completed_at,
+                              milestone, deps, base_start, base_due, started_at, win, kind, project_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'complete' THEN CURRENT_TIMESTAMP END, ?, ?, ?, ?, ?, ?, 'ops', ?)""",
+        (c["uid"], title, desc, status, c["priority"] if c["priority"] in PRIORITIES else "normal",
+         None if c["milestone"] else c["start_at"], c["due_at"], c["remind"], order, me, status,
+         1 if c["milestone"] else 0, c["deps"], c["base_start"], c["base_due"], c["started_at"], c["win"], project))
+    new_id = cur.lastrowid
+    if c["assignee_id"]:                           # the item's assignee looks after the card
+        await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'assignee')", (new_id, c["assignee_id"]))
+        if me is not None:
+            await notify(db, {c["assignee_id"]}, new_id, user, "assigned", f"{_who(user)} 把子任務「{title}」轉成卡片，指派給你")
+    elif me is not None and user.get("source") in ("ldap", "entra"):
+        # nobody on it: as a card one makes (a user's own card is assigned to them)
+        await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'assignee')", (new_id, me))
+
+    cur = await db.execute("""WITH RECURSIVE tree(id) AS (SELECT id FROM task_comments WHERE task_parent_id = ?
+                                UNION SELECT k.id FROM task_comments k JOIN tree ON k.task_parent_id = tree.id)
+                              SELECT id FROM tree""", (cid,))
+    below = [r[0] for r in await cur.fetchall() if r[0] != cid]
+    cur = await db.execute("SELECT COUNT(*) FROM task_time WHERE comment_id = ?", (cid,))
+    own_time = (await cur.fetchone())[0]
+    async with activity(db, AUTO_OFF):            # one entry on each card for all of this (below), not one per row
+        for i in range(0, len(below), 400):
+            part = below[i:i + 400]
+            marks = ",".join("?" * len(part))
+            # the items below and their comments; the first level goes to the top of the new card
+            await db.execute(f"""UPDATE task_comments SET task_id = ?, task_parent_id = CASE WHEN task_parent_id = ? THEN NULL
+                                 ELSE task_parent_id END WHERE id IN ({marks})""", (new_id, cid, *part))
+            await db.execute(f"UPDATE task_comments SET task_id = ? WHERE parent_id IN ({marks})", (new_id, *part))
+        await db.execute("UPDATE task_comments SET task_id = ?, parent_id = NULL WHERE parent_id = ?", (new_id, cid))   # → card comments
+        moved = "SELECT id FROM task_comments WHERE task_id = ?"
+        await db.execute(f"UPDATE task_time SET task_id = ? WHERE task_id = ? AND comment_id IN ({moved})", (new_id, task_id, new_id))
+        await db.execute(f"UPDATE task_images SET task_id = ? WHERE task_id = ? AND comment_id IN ({moved})", (new_id, task_id, new_id))
+        await db.execute("UPDATE task_images SET task_id = ?, comment_id = NULL WHERE comment_id = ?", (new_id, cid))     # → card files
+        if own_time:                                # its own time: on a subtask of the same name (decision: keep, not refuse)
+            cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM task_comments WHERE task_id = ? AND is_task = 1 "
+                                   "AND task_parent_id IS NULL", (new_id,))
+            at = (await cur.fetchone())[0]
+            cur = await db.execute("""INSERT INTO task_comments (task_id, user_id, body, is_task, title, status, assignee_id, estimate_minutes,
+                                                                 priority, started_at, completed_at, sort_order)
+                                      VALUES (?, ?, '', 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   (new_id, me, title, c["status"] or "new", c["assignee_id"], c["estimate_minutes"], c["priority"],
+                                    c["started_at"], c["completed_at"], at))
+            await db.execute("UPDATE task_time SET task_id = ?, comment_id = ? WHERE comment_id = ?", (new_id, cur.lastrowid, cid))
+        await db.execute("DELETE FROM task_comments WHERE id = ?", (cid,))
+    # the card it left: the chain above it and the card follow what is left; the new card follows its subtasks
+    if c["task_parent_id"]:
+        await rollup_subtask(db, c["task_parent_id"])
+    await rollup_dates(db, task_id, c["task_parent_id"])
+    await rollup_status(db, task_id)
+    await _sync_subtask_members(db, task_id)
+    await rollup_status(db, new_id)
+    await _sync_subtask_members(db, new_id)
+    await db.execute("UPDATE tasks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
+    # 活動紀錄 on both (the other card by uid: ids differ between the server and its copies)
+    cur = await db.execute("SELECT uid FROM tasks WHERE id IN (?, ?) ORDER BY id = ?", (task_id, new_id, new_id))
+    src_uid, new_uid = [r[0] for r in await cur.fetchall()]
+    ins = (f"INSERT INTO task_activity (uid, at, actor_id, task_id, kind, row_uid, label, field, old, new, auto) "
+           f"VALUES (lower(hex(randomblob(16))), {ACTIVITY_AT}, ?, ?, 'conv', ?, ?, ?, ?, ?, 0)")
+    await db.execute(ins, (me, task_id, c["uid"], title, "out", None, new_uid))
+    await db.execute(ins, (me, new_id, None, title, "in", src_uid, None))
+    return new_id
 
 
 # ------------------------------------------------- summary cards (roll-up)
