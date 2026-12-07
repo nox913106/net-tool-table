@@ -482,9 +482,11 @@ const TTBoard = window.TTBoard = (() => {
   }
   /** Ask, then delete a card / project (editor, project page). True when it was deleted. */
   async function deleteCard(task) {
-    const more = [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '',
-      isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : ''].filter(Boolean).join('\n');
-    if (!confirm(_t("刪除「{0}」？", task.title) + (more ? '\n\n' + more : '') + '\n\n' + _t('刪除後無法復原。'))) return false;
+    task = find(task.id) || task;                                  // the board's copy: the editor's may be older (subtasks added since)
+    const heavy = !!task.subtasks?.total || isProject(task);      // more than the card goes: the word must be typed
+    if (!await TT.confirmDanger({ title: _t("刪除「{0}」？", task.title), type: heavy ? _t('刪除') : '',
+      lines: [task.subtasks?.total ? _t('底下所有子任務（含各層下層）、工時、留言與附件會一併刪除') : '',
+        isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : '', _t('刪除後無法復原。')] })) return false;
     try {
       await remove(task.id); toast(_t('已刪除'));
       if (location.hash === `#/project/${task.id}`) location.hash = '#/projects';     // its page is gone
@@ -498,9 +500,8 @@ const TTBoard = window.TTBoard = (() => {
     if (!ok.length) { toast(_t('選取的卡片你都沒有刪除權限'), true); return; }
     const skip = picked.length - ok.length;
     const projects = ok.filter(isProject).length;
-    if (!confirm(_t('刪除選取的 {0} 張卡片？', ok.length) + (projects ? _t('（含 {0} 個專案）', projects) : '')
-      + (skip ? '\n' + _t('另外 {0} 張沒有刪除權限，會略過。', skip) : '')
-      + '\n\n' + _t('底下所有子任務、工時、留言與附件會一併刪除，刪除後無法復原。'))) return;
+    if (!await TT.confirmDanger({ title: _t('刪除選取的 {0} 張卡片？', ok.length) + (projects ? _t('（含 {0} 個專案）', projects) : ''), type: _t('刪除'),
+      lines: [skip ? _t('另外 {0} 張沒有刪除權限，會略過。', skip) : '', _t('底下所有子任務、工時、留言與附件會一併刪除，刪除後無法復原。')] })) return;
     let done = 0;
     for (const t of ok) {
       try { await api(`/api/tasks/${t.id}`, { method: 'DELETE' }); tasks = tasks.filter(x => x.id !== t.id); selection.delete(t.id); done++; }
@@ -1915,6 +1916,14 @@ const TTBoard = window.TTBoard = (() => {
     (live().find(b => b.getAttribute('aria-checked') === 'true') || live()[0])?.focus();
     return box;
   }
+  /** After a question was declined: the focus back on the button it came from, or on the one painted in its place
+   *  meanwhile (the same data-k inside root). */
+  function refocus(from, root) {
+    if (!from || from === document.body) return;
+    const k = from.dataset?.k;
+    const n = from.isConnected ? from : k && root ? root.querySelector(`[data-k="${CSS.escape(k)}"]`) : null;
+    n?.focus({ preventScroll: true });
+  }
   /** A button that opens kbMenu(items()) and closes it again on a second click. */
   function menuButton(btn, items, label) {
     btn.setAttribute('aria-haspopup', 'menu');
@@ -2002,17 +2011,37 @@ const TTBoard = window.TTBoard = (() => {
     }
   }
 
+  /** What goes with item c (t.below(id) → every item under id): those items, and the time, comments and files on c and them. */
+  function goesWith(c, t) {
+    const items = t.below(c.id), all = [c, ...items];
+    const filesOf = x => (x.images?.length || 0) + (x.replies || []).reduce((n, r) => n + (r.images?.length || 0), 0);
+    return { items, mins: all.reduce((n, x) => n + (x.task?.spent_minutes || 0), 0), files: all.reduce((n, x) => n + filesOf(x), 0),
+      notes: all.reduce((n, x) => n + (x.replies?.length || 0), 0) };
+  }
+
+  // ----------------------------------------------------------------- 刪除 a subtask
+  // Shared by the card editor's tree row ⋯ and the task window's ⋯. t: { below(id) → every item under id, titleOf(x) }
+  /** Ask first (TT.confirmDanger): what goes with item c; with items below it (any level) the word must be typed. */
+  function askDeleteSub(c, t) {
+    const { items, mins, files, notes } = goesWith(c, t);
+    const parts = [mins ? _t('記錄的工時 {0}', fmtMin(mins)) : '', notes ? _t('留言 {0} 則', notes) : '', files ? _t('附件 {0} 個', files) : ''].filter(Boolean);
+    return TT.confirmDanger({ title: _t('刪除「{0}」？', t.titleOf(c)), type: items.length ? _t('刪除') : '',
+      lines: [items.length ? _t('底下 {0} 個子任務也會一起刪除。', items.length) : '',
+        parts.length ? _t('一起刪除：{0}。', parts.join(TT_LANG === 'en' ? ', ' : '、')) : '', _t('刪除後無法復原。')] });
+  }
+  /** Where to go once item c is deleted: the next item at its level, else the one before, else the one above (null: the card). */
+  function afterDelete(c, kids) {
+    const pid = c.task_parent_id || null, sib = kids(pid), i = sib.findIndex(x => x.id === c.id);
+    return (sib[i + 1] || sib[i - 1])?.id ?? pid;
+  }
+
   // ----------------------------------------------------------------- 轉成卡片
   // Shared by the card editor's tree row ⋯ and the task window's ⋯ (card editors only). t: { cardId, below(id) → every
   // item under id, titleOf(x), flush() → the saves on their way, done(newId, title) → after the conversion }
   /** The question: what moves with item c (the items below it, their time, files and comments), and what happens to
    *  time logged on c itself (kept on a subtask of its name on the new card) or to its own estimate (a card has none). */
   function toCardQuestion(c, t) {
-    const items = t.below(c.id), all = [c, ...items], title = t.titleOf(c);
-    const filesOf = x => (x.images?.length || 0) + (x.replies || []).reduce((n, r) => n + (r.images?.length || 0), 0);
-    const mins = all.reduce((n, x) => n + (x.task.spent_minutes || 0), 0);
-    const files = all.reduce((n, x) => n + filesOf(x), 0);
-    const notes = all.reduce((n, x) => n + (x.replies?.length || 0), 0);
+    const { items, mins, files, notes } = goesWith(c, t), title = t.titleOf(c);
     const parts = [items.length ? _t('下層 {0} 項', items.length) : '', mins ? _t('記錄的工時 {0}', fmtMin(mins)) : '',
       files ? _t('附件 {0} 個', files) : '', notes ? _t('留言 {0} 則', notes) : ''].filter(Boolean);
     const lines = [_t('把「{0}」轉成一張新卡片？', title),
@@ -3442,7 +3471,10 @@ const TTBoard = window.TTBoard = (() => {
         foot.replaceChildren(cancel, el('span', { class: 'spacer' }), statusEl, ok);
       } else {
         const del = t.can_delete !== false && !isHist() ? el('button', { class: 'btn kb-ed-del', type: 'button', html: svg('trash') + TT.esc(_t('刪除')) }) : null;
-        del?.addEventListener('click', async () => { if (await deleteCard(task)) close(); });
+        del?.addEventListener('click', async () => {
+          if (await deleteCard(task)) close();
+          else if (!del.isConnected && !document.querySelector('.tt-danger')) foot.querySelector('.kb-ed-del')?.focus({ preventScroll: true });   // repainted meanwhile
+        });
         const xls = el('button', { class: 'btn kb-ed-fbtn', type: 'button', title: _t('把這張卡片（含子任務、留言、工時）匯出成 Excel'), html: svg('download') + TT.esc(_t('匯出 Excel')) });
         xls.addEventListener('click', () => exportReport([task.id]));
         const daily = window.TTDaily && TTDaily.applies(task) ? el('button', { class: 'btn kb-ed-fbtn', type: 'button', title: _t('用公司日報範本產出 Excel（這張卡片或整個專案）'), html: svg('file') + TT.esc(_t('日報')) }) : null;
@@ -3613,15 +3645,25 @@ const TTBoard = window.TTBoard = (() => {
       };
 
       const renderBody = text => TT.richText(text, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { cls: 'kb-comment-body' });
-      /** 刪除 with today's question (a subtask: with its time log and replies) */
+      /** 刪除: a subtask asks with what goes with it (the word typed when items below it go too), a comment with
+       *  replies asks too. Declined: the focus back on ⋯ / 🗑. Deleted: the next item at its level has the focus. */
       async function removeThread(c, isRoot = true) {
-        const what = c.task ? _t("子任務「{0}」（含工時記錄{1}）", c.task.title, c.replies?.length ? _t('與回覆') : '') : c.replies?.length ? _t("這則留言與 {0} 則回覆", c.replies.length) : _t('這則留言');
-        if ((c.task || (isRoot && c.replies?.length)) && !confirm(_t("刪除{0}？", what))) return;
+        const from = document.activeElement;
+        const ok = c.task ? await askDeleteSub(c, { below: id => belowItems(id), titleOf: x => subSv.view(x, 'title') || x.task.title })
+          : isRoot && c.replies?.length ? await TT.confirmDanger({ title: _t('刪除這則留言與 {0} 則回覆？', c.replies.length), lines: [_t('刪除後無法復原。')] })
+          : true;
+        if (!ok) { refocus(from, subsBox.closest('.modal')); return; }
+        const next = c.task ? afterDelete(c, kidsOf) : null;
         try {
           await api(`/api/tasks/${task.id}/comments/${c.id}`, { method: 'DELETE' });
           if (openId === c.id) openId = null;
+          if (c.task) focusNext = next != null ? `title:${next}` : 'addtop';
           await reloadAll();
-        } catch (e) { toast(e.message, true); }
+          if (c.task) {
+            if (!subsBox.contains(document.activeElement)) (subsBox.querySelector('.kb-ed-ttitle') || subsBox.querySelector('button'))?.focus({ preventScroll: true });
+            if (subsBox.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+          }
+        } catch (e) { toast(e.message, true); refocus(from, subsBox.closest('.modal')); }
       }
       const delBtn = (c, isRoot) => {
         if (!c.can_delete) return null;
@@ -3708,6 +3750,7 @@ const TTBoard = window.TTBoard = (() => {
       const subCode = id => TT.wbs.label(TT.wbs.styleOf(t), paths.get(id)) || '';
       const nameOf = c => subCode(c.id) || c.task.title;
       const below = id => { let n = 0; const walk = p => kidsOf(p).forEach(k => { n++; walk(k.id); }); walk(id); return n; };
+      const belowItems = id => kidsOf(id).flatMap(k => [k, ...belowItems(k.id)]);
       /** The subtasks from the top level down to id (the task window opens on that path). */
       const chainTo = id => { const chain = []; for (let x = byId(id), k = 0; x && k < 50; x = byId(x.task_parent_id), k++) chain.unshift(x.id); return chain; };
       const isLate = c => timing({ status: c.task.status, due_at: c.task.due_at }).due === 'overdue';
@@ -4873,7 +4916,9 @@ const TTBoard = window.TTBoard = (() => {
       const rp = onReply && !hist() ? el('button', { class: 'kb-link-btn', type: 'button', dataset: { k: `rp:${r.id}` }, html: svg('message') + `<span>${TT.esc(_t('回覆'))}</span>` }) : null;
       ed?.addEventListener('click', () => { editCmt = r.id; focusNext = `edit:${r.id}`; paintAll(true); });
       del?.addEventListener('click', async () => {
-        if (!confirm(r.replies?.length ? _t('刪除這則留言與 {0} 則回覆？', r.replies.length) : _t('刪除這則留言？'))) return;
+        const from = document.activeElement;
+        if (!(r.replies?.length ? await TT.confirmDanger({ title: _t('刪除這則留言與 {0} 則回覆？', r.replies.length), lines: [_t('刪除後無法復原。')] })
+          : confirm(_t('刪除這則留言？')))) { refocus(from, wrap); return; }
         try { await api(`${base}/${r.id}`, { method: 'DELETE' }); flash(_t('已刪除留言')); await refreshNow(true); } catch (e) { toast(e.message, true); }
       });
       rp?.addEventListener('click', onReply);
@@ -5103,15 +5148,19 @@ const TTBoard = window.TTBoard = (() => {
         await refreshNow(true);
       } catch (e) { toast(e.message, true); }
     }
+    /** 刪除 (asks first; the word typed when items below go too). Declined: back on ⋯. Deleted: the window shows the
+     *  next item at its level, else the one before, else the one above (the card's overview at the top). */
     async function removeItem(c) {
-      const n = below(c.id).length;
-      if (!confirm(_t('刪除「{0}」？', titleOf(c)) + (n ? _t('\n底下 {0} 個子任務也會一起刪除。', n) : ''))) return;
+      const from = document.activeElement;
+      if (!(await askDeleteSub(c, { below: id => below(id), titleOf: x => titleOf(x) }))) { refocus(from, detail); return; }
+      const next = afterDelete(c, kids), title = titleOf(c);
       try {
         await api(`${base}/${c.id}`, { method: 'DELETE' });
-        go(c.task_parent_id || null);
-        flash(_t('已刪除：{0}', titleOf(c)));
+        flash(_t('已刪除：{0}', title));
         await refreshNow(true);
-      } catch (e) { toast(e.message, true); }
+        if (!wrap.isConnected) return;
+        go(byId(next) ? next : byId(c.task_parent_id) ? c.task_parent_id : null, { key: true });
+      } catch (e) { toast(e.message, true); refocus(from, detail); }
     }
 
     // ---- the title: click to edit; Enter or leaving saves, Esc puts it back

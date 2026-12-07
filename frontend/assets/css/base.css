@@ -417,6 +417,16 @@ kbd {
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 6px; }
 .modal-head h3 { font-size: 17px; font-weight: 700; }
 .modal-body { padding: 12px 20px 20px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+/* the delete confirmation (TT.confirmDanger): over every other dialog; never wider than the screen, whatever the title;
+   the red button is filled */
+.modal.tt-danger { z-index: 120; grid-template-columns: minmax(0, 1fr); }
+.tt-danger-card { width: min(440px, 100%); min-width: 0; }
+.tt-danger-card .modal-head h3 { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--danger); max-height: 30vh; overflow: auto; }
+.tt-danger-card .modal-head h3 svg { width: 18px; height: 18px; flex: none; margin-top: .15em; }
+.tt-danger-card .tt-danger-title { min-width: 0; overflow-wrap: anywhere; text-transform: none; }
+.tt-danger-card .modal-body p { margin: 0; line-height: 1.6; }
+.tt-danger-card .tt-danger-go, .tt-danger-card .tt-danger-go:hover { background: var(--danger); border-color: var(--danger); color: var(--on-accent, #fff); box-shadow: none; }
+.tt-danger-card .tt-danger-go:disabled { opacity: .45; cursor: not-allowed; }
 /* buttons that do not fit go to a second row (right-aligned) instead of running out of the dialog on the left */
 .modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface); }
 

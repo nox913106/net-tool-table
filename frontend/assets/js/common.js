@@ -1382,8 +1382,61 @@ const TT = (() => {
     return String(n);
   }
 
+  /**
+   * Before a delete that cannot be undone: an in-app dialog instead of confirm(). 取消 has the focus, so Enter or Esc
+   * never deletes, and the red button is the only way through. With `type`, that button stays off until the word is
+   * typed (used when more than the item itself goes: subtasks, a project, several cards); then Enter in that box,
+   * with the word complete, is the same as the red button. Resolves true or false; false at once when one is open.
+   */
+  function confirmDanger({ title, lines = [], ok = _t('刪除'), type = '' } = {}) {
+    return new Promise(resolve => {
+      if (document.querySelector('.modal.tt-danger')) return resolve(false);     // a second click on 刪除: not a second dialog
+      const back = document.activeElement;
+      const uid = 'tt-danger-' + Math.random().toString(36).slice(2, 8);
+      const word = type ? el('input', { class: 'input', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': uid + '-b' }) : null;
+      const go = el('button', { class: 'btn tt-danger-go', type: 'button', html: svg('trash') + esc(ok), disabled: !!type });
+      const cancel = el('button', { class: 'btn', type: 'button', text: _t('取消') });
+      const card = el('div', { class: 'modal-card tt-danger-card', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': uid + '-h', 'aria-describedby': uid + '-b' },
+        el('div', { class: 'modal-head' }, el('h3', { id: uid + '-h', html: svg('trash') + `<span class="tt-danger-title">${esc(title)}</span>` })),
+        el('div', { class: 'modal-body', id: uid + '-b' }, ...lines.filter(Boolean).map(t => el('p', { text: t })),
+          word ? el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('請輸入「{0}」確認', type) }), word) : null),
+        el('div', { class: 'modal-foot' }, go, el('span', { class: 'spacer' }), cancel));   // 取消 sits where 儲存 usually is
+      const wrap = el('div', { class: 'modal tt-danger' }, card);
+      const match = () => !word || word.value.trim().toLowerCase() === type.toLowerCase();
+      const done = v => {
+        wrap.remove(); document.removeEventListener('keydown', onKey, true);
+        if (back && back.isConnected) back.focus({ preventScroll: true });
+        resolve(v);
+      };
+      // capture: the dialog below never sees these keys (its Esc would close it, its Ctrl+Enter would save)
+      const onKey = e => {
+        if (topModal() !== wrap) return;
+        e.stopPropagation();                                      // no shortcut of the page or dialog below (/, Ctrl+K …)
+        if (e.isComposing || e.keyCode === 229) return;           // the Enter / Esc that ends an IME composition
+        if (e.key === 'Escape') { e.preventDefault(); done(false); }
+        else if (e.key === 'Enter') {
+          if (e.target === word) { e.preventDefault(); if (match()) done(true); }
+          else if (e.ctrlKey || e.metaKey) e.preventDefault();
+        } else if (e.key === 'Tab') {                            // focus stays inside
+          const all = [...card.querySelectorAll('input, button:not([disabled])')];
+          const i = all.indexOf(document.activeElement);
+          if (e.shiftKey ? i <= 0 : i === all.length - 1) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+        }
+      };
+      word?.addEventListener('input', () => { go.disabled = !match(); });
+      // a double click (or double tap) on the button that opened it: its second click lands here and answers nothing
+      const second = e => e.detail > 1;
+      go.addEventListener('click', e => !second(e) && match() && done(true));
+      cancel.addEventListener('click', e => !second(e) && done(false));
+      wrap.addEventListener('mousedown', e => { if (e.target !== wrap) return; if (second(e)) e.preventDefault(); else done(false); });
+      document.addEventListener('keydown', onKey, true);
+      document.body.append(wrap);
+      (word || cancel).focus();
+    });
+  }
+
   return {
-    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, richInput, richText, popupOpen, topModal, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,
