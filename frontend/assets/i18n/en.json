@@ -2687,5 +2687,6 @@
  "由已刪除卡片的子任務「{0}」轉成": "Turned from subtask \"{0}\" of a card that has been deleted",
  "開啟卡片：{0}": "Open card: {0}",
  "你看不到這張卡片": "You cannot see this card",
- "已轉成卡片 #{0}：{1}": "Turned into card #{0}: {1}"
+ "已轉成卡片 #{0}：{1}": "Turned into card #{0}: {1}",
+ "記錄的工時 {0}": "{0} of logged time"
 }

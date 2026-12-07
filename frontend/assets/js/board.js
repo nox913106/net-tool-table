@@ -2009,7 +2009,7 @@ const TTBoard = window.TTBoard = (() => {
     const mins = all.reduce((n, x) => n + (x.task.spent_minutes || 0), 0);
     const files = all.reduce((n, x) => n + filesOf(x), 0);
     const notes = all.reduce((n, x) => n + (x.replies?.length || 0), 0);
-    const parts = [items.length ? _t('下層 {0} 項', items.length) : '', mins ? _t('工時 {0}', fmtMin(mins)) : '',
+    const parts = [items.length ? _t('下層 {0} 項', items.length) : '', mins ? _t('記錄的工時 {0}', fmtMin(mins)) : '',
       files ? _t('附件 {0} 個', files) : '', notes ? _t('留言 {0} 則', notes) : ''].filter(Boolean);
     const lines = [_t('把「{0}」轉成一張新卡片？', title),
       parts.length ? _t('一起移到新卡片：{0}。', parts.join(TT_LANG === 'en' ? ', ' : '、')) : _t('它底下沒有子任務、工時、附件或留言。')];
