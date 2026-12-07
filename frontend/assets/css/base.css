@@ -417,7 +417,9 @@ kbd {
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 6px; }
 .modal-head h3 { font-size: 17px; font-weight: 700; }
 .modal-body { padding: 12px 20px 20px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
-.modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+/* buttons that do not fit go to a second row (right-aligned) instead of running out of the dialog on the left */
+.modal-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface); }
+.modal-foot-end { display: flex; gap: 8px; margin-left: auto; }   /* 取消 + 儲存 stay together on the right when the row wraps */
 
 /* =============================================================================
    Toast

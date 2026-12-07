@@ -881,7 +881,7 @@ body.kb-is-dragging .kb-col.kb-col-empty.drop-over::after { content: "⬇"; disp
 
 /* "close it?" prompt */
 .kb-close { place-items: center; padding-top: 16px; z-index: 110; }
-.kb-close-card { width: min(460px, 100%); border-color: color-mix(in srgb, #14b8a6 45%, var(--border-strong)); box-shadow: 0 0 0 4px color-mix(in srgb, #14b8a6 14%, transparent), var(--shadow-lg); }
+.kb-close-card { width: min(480px, 100%);   /* its three footer buttons (Chinese) fit on one row */ border-color: color-mix(in srgb, #14b8a6 45%, var(--border-strong)); box-shadow: 0 0 0 4px color-mix(in srgb, #14b8a6 14%, transparent), var(--shadow-lg); }
 .kb-close-card .modal-head h3 { display: flex; align-items: center; gap: 8px; }
 .kb-close-card .modal-head h3 svg { width: 18px; height: 18px; color: #14b8a6; }
 .kb-close-title { display: flex; align-items: flex-start; gap: 8px; font-size: 18px; line-height: 1.35; }

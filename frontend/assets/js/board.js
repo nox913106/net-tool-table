@@ -1892,7 +1892,7 @@ const TTBoard = window.TTBoard = (() => {
           el('div', { class: 'field' }, tipLabel(svg('calendar') + _t('排程（甘特圖）'), 'sched'), sched.el),
           hint,
           el('p', { class: 'hint', text: _t("已記錄工時 {0}{1}（計時與明細在卡片的子任務區）", fmtMin(spent), s.estimate_minutes ? _t(" / 預估 {0}", fmtMin(s.estimate_minutes)) : '') })),
-        el('div', { class: 'modal-foot' }, aiSuggestBtn({ card_id: card.id, comment_id: c.id, title: s.title }, c.can_edit_body ? desc : null), aipmBtn(card.id, c.id), el('span', { class: 'spacer' }), cancel, edit || c.can_edit_body || s.can_update ? ok : null)));
+        el('div', { class: 'modal-foot' }, aiSuggestBtn({ card_id: card.id, comment_id: c.id, title: s.title }, c.can_edit_body ? desc : null), aipmBtn(card.id, c.id), el('span', { class: 'spacer' }), el('span', { class: 'modal-foot-end' }, cancel, edit || c.can_edit_body || s.can_update ? ok : null))));
 
     const close = async () => {
       wrap.remove(); window.removeEventListener('keydown', onKey, true);
@@ -2831,7 +2831,7 @@ const TTBoard = window.TTBoard = (() => {
           repeatHint,
           meta,
           comments),
-        el('div', { class: 'modal-foot' }, del, xlsBtn, dailyBtn, navBtn, task ? aiSuggestBtn({ card_id: task.id, title: task.title }, readOnly ? null : desc) : null, task && !task.history ? aipmBtn(task.id) : null, el('span', { class: 'spacer' }), cancel, ok)));
+        el('div', { class: 'modal-foot' }, del, xlsBtn, dailyBtn, navBtn, task ? aiSuggestBtn({ card_id: task.id, title: task.title }, readOnly ? null : desc) : null, task && !task.history ? aipmBtn(task.id) : null, el('span', { class: 'spacer' }), el('span', { class: 'modal-foot-end' }, cancel, ok))));
 
     const close = () => { stopTicker(); wrap.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('modal-open'); };
     const onKey = e => {
