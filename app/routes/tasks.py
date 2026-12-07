@@ -3032,6 +3032,100 @@ async def order_subtasks(task_id: int, body: OrderIn, request: Request):
         await db.close()
 
 
+class MoveIn(BaseModel):
+    parent: Optional[int] = None            # the subtask it goes below; empty = directly on the card (最上層)
+    index: Optional[int] = None             # its place among the new siblings (0 = first); empty = the end
+
+
+MOVE_SELF_MSG = "不能移到自己或自己的下層"
+MOVE_RIGHTS_MSG = "只有能編輯卡片的人，或原本和新的上層子任務的負責人，可以移動子任務"
+
+
+async def move_problem(db, task_id: int, cid: int, parent) -> Optional[str]:
+    """Why subtask cid of card task_id may not go below parent (None: it may). Shared with a copy's sync push."""
+    if parent is None:
+        return None
+    cur = await db.execute("SELECT task_id, is_task, parent_id FROM task_comments WHERE id = ?", (parent,))
+    p = await cur.fetchone()
+    if not p or p["task_id"] != task_id or not p["is_task"] or p["parent_id"] is not None:
+        return "只能移到同一張卡片的子任務底下"
+    x, n = parent, 0
+    while x and n < CHAIN_GUARD:                       # the new parent, and every one above it, is not cid
+        if x == cid:
+            return MOVE_SELF_MSG
+        cur = await db.execute("SELECT task_parent_id FROM task_comments WHERE id = ?", (x,))
+        r = await cur.fetchone()
+        x, n = (r[0] if r else None), n + 1
+    return None
+
+
+async def may_move(db, task_id: int, old_parent, new_parent, user: dict) -> bool:
+    """Card editors anywhere; otherwise whoever looks after both the old and the new parent (the top level: editors)."""
+    if await _can_edit(db, task_id, user):
+        return True
+    me = user.get("id")
+    return (me is not None and old_parent is not None and new_parent is not None
+            and me in await _owners_above(db, old_parent) and me in await _owners_above(db, new_parent))
+
+
+@router.post("/{task_id}/comments/{comment_id}/move")
+async def move_subtask(task_id: int, comment_id: int, body: MoveIn, request: Request):
+    """Move a subtask (with everything below it) under another subtask of the same card, or to the top level.
+    The codes follow (A1-2 under B becomes B1); the old and the new parent roll up their status and dates."""
+    user = current_user(request)
+    db = await get_db()
+    try:
+        await _get_visible(db, task_id, user)
+        c = await _comment(db, task_id, comment_id)
+        if not c["is_task"] or c["parent_id"] is not None:
+            raise HTTPException(status_code=400, detail="這則留言不是子任務")
+        old, new = c["task_parent_id"], body.parent or None
+        why = await move_problem(db, task_id, comment_id, new)
+        if why:
+            raise HTTPException(status_code=400, detail=why)
+        if not await may_move(db, task_id, old, new, user):
+            raise HTTPException(status_code=403, detail=MOVE_RIGHTS_MSG)
+        if new == old and body.index is None:
+            return {"success": True, "path": await _path_to(db, comment_id)}
+        cur = await db.execute("""SELECT id, sort_order FROM task_comments WHERE task_id = ? AND is_task = 1 AND parent_id IS NULL
+                                  AND task_parent_id IS ? AND id != ? ORDER BY COALESCE(sort_order, id), id""",
+                               (task_id, new, comment_id))
+        rows = await cur.fetchall()
+        at = len(rows) if body.index is None else max(0, min(int(body.index), len(rows)))
+        ids = [r["id"] for r in rows]
+        ids.insert(at, comment_id)
+        order = {r["id"]: r["sort_order"] for r in rows}
+        order[comment_id] = at if new != old else c["sort_order"]
+        if new != old:                                   # one activity row (the trigger logs the parent change)
+            await db.execute("UPDATE task_comments SET task_parent_id = ?, sort_order = ? WHERE id = ?", (new, at, comment_id))
+        for n, i in enumerate(ids):                      # only rows whose place changes (fewer rows for a copy to sync)
+            if order.get(i) != n:
+                await db.execute("UPDATE task_comments SET sort_order = ? WHERE id = ?", (n, i))
+        if new != old:
+            for p in (old, new):
+                if p:
+                    await rollup_subtask(db, p)
+                await rollup_dates(db, task_id, p)
+            await rollup_status(db, task_id)
+            await _sync_subtask_members(db, task_id)
+        await db.execute("UPDATE tasks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
+        await db.commit()
+        return {"success": True, "path": await _path_to(db, comment_id)}
+    finally:
+        await db.close()
+
+
+async def _path_to(db, comment_id: int) -> List[int]:
+    """The subtasks from the top level down to comment_id (the task window opens on this path)."""
+    out, cid = [], comment_id
+    while cid and len(out) < CHAIN_GUARD:
+        out.insert(0, cid)
+        cur = await db.execute("SELECT task_parent_id FROM task_comments WHERE id = ?", (cid,))
+        r = await cur.fetchone()
+        cid = r[0] if r else None
+    return out
+
+
 # ------------------------------------------------- summary cards (roll-up)
 # A card with subtasks is a summary task: its status follows its subtasks whenever a subtask or a
 # collaborator changes; it can still be set by hand (it stays until the next such change)

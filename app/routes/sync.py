@@ -318,7 +318,8 @@ RICH_FIELDS = {"tasks": (("description", 5000),), "task_comments": (("body", 400
 def _guard(db, user: dict, rewritten: Optional[set] = None):
     """The same rules as the board's own endpoints, applied to rows arriving from a standalone copy.
     rewritten collects (table, uid, field) of text this changed, so the copy can be sent what was kept."""
-    from .tasks import HISTORY_MSG, _can_edit, _check_assignees, _comment_rights, _fit, _visible_sql, can_delete, is_history
+    from .tasks import (HISTORY_MSG, MOVE_RIGHTS_MSG, _can_edit, _check_assignees, _comment_rights, _fit, _visible_sql, can_delete,
+                        is_history, may_move, move_problem)
     from fastapi import HTTPException as HE
     me = user["id"]
     acc = board_access(user)
@@ -408,6 +409,12 @@ def _guard(db, user: dict, rewritten: Optional[set] = None):
             keys = set(changes)
             if "task_id" in keys:
                 return "不能把留言移到別張卡片"
+            if "task_parent_id" in keys:              # moved under another parent: the same rules as the move route
+                why = await move_problem(db, card, local["id"], changes["task_parent_id"])
+                if why:
+                    return why
+                if not await may_move(db, card, local["task_parent_id"], changes["task_parent_id"], user):
+                    return MOVE_RIGHTS_MSG
             if "assignee_id" in keys and not rights["assign"]:
                 return "沒有指派子任務的權限"
             if keys & {"body", "edited_at"} and not rights["edit_body"]:

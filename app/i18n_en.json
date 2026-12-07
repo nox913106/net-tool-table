@@ -657,5 +657,8 @@
  "活動紀錄只能新增，不能修改或刪除": "The activity log can only be added to, not changed or deleted",
  "活動紀錄只能記錄自己做的修改": "The activity log can only record your own changes",
  "活動紀錄": "Activity log",
- "附件": "Attachment"
+ "附件": "Attachment",
+ "不能移到自己或自己的下層": "A subtask cannot be moved under itself or one of its own subtasks",
+ "只能移到同一張卡片的子任務底下": "A subtask can only be moved under a subtask of the same card",
+ "只有能編輯卡片的人，或原本和新的上層子任務的負責人，可以移動子任務": "Only people who can edit the card, or who look after both the old and the new parent subtask, can move a subtask"
 }

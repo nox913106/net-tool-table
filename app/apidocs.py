@@ -110,6 +110,8 @@ SUMMARY = {
     "PUT /api/tasks/{task_id}/comments/{comment_id}/task": "設為子任務／修改子任務欄位（只送要改的欄位；可加 if_match）",
     "POST /api/tasks/{task_id}/subtasks": "新增子任務（可指定上層子任務）",
     "POST /api/tasks/{task_id}/subtasks/order": "子任務排序",
+    "POST /api/tasks/{task_id}/comments/{comment_id}/move": "把子任務（連同下層）移到同一張卡片的另一個子任務底下，或移到最上層",
+    "GET /api/tasks/{task_id}/activity": "卡片的活動紀錄（新的在前，before 往前翻）",
     "POST /api/tasks/{task_id}/comments/{comment_id}/timer": "開始／停止計時",
     "POST /api/tasks/{task_id}/comments/{comment_id}/time": "手動記錄工時",
     "PUT /api/tasks/{task_id}/comments/{comment_id}/time/{entry_id}": "修改一筆工時",

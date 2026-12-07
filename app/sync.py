@@ -467,10 +467,22 @@ async def merge(db, payload: dict, *, server: bool, guard: Optional[Guard] = Non
         for table in ORDER:
             for r in by_table.get(table, []):
                 await _merge_row(db, table, r, ids, rep, pending_refs, server, guard, r["uid"] in force, log, blob_for)
-        for table, rowid, field, ref_table, ref_uid in pending_refs:     # rows that arrived after the row pointing at them
+        for table, rowid, field, ref_table, ref_uid, uid in pending_refs:     # rows that arrived after the row pointing at them
             target = await ids.id_of(ref_table, ref_uid)
-            if target is not None:
-                await db.execute(f"UPDATE {table} SET {field} = ? WHERE rowid = ?", (target, rowid))
+            if target is None:
+                continue
+            if uid and any(t == table and u == uid for t, u, _ in rep.rejected):
+                continue                                 # the rest of that row was refused: so is this
+            if uid and guard and uid not in force:       # a changed reference of a row we had (a subtask moved under a new
+                cur = await db.execute(f"SELECT rowid AS _rid, * FROM {table} WHERE rowid = ?", (rowid,))   # one): checked too
+                local = await cur.fetchone()
+                if local is None or local[field] == target:
+                    continue
+                why = await guard(table, uid, dict(local), {field: target}, "update")
+                if why:
+                    rep.rejected.append((table, uid, why))
+                    continue
+            await db.execute(f"UPDATE {table} SET {field} = ? WHERE rowid = ?", (target, rowid))
         for tomb in payload.get("tombs") or []:
             if isinstance(tomb, dict) and tomb.get("t") in TABLES and isinstance(tomb.get("uid"), str):
                 await _merge_tomb(db, tomb, ids, rep, server, guard, tomb["uid"] in force, log)
@@ -551,7 +563,7 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
         rowid = cur.lastrowid
         ids.remember(table, uid, rowid)
         for f, ref_table, ref_uid in later:
-            pending_refs.append((table, rowid, f, ref_table, ref_uid))
+            pending_refs.append((table, rowid, f, ref_table, ref_uid, None))
         if tomb:
             await db.execute("DELETE FROM sync_tomb WHERE tbl = ? AND uid = ?", (table, uid))
         await _write_clocks(db, table, uid, [(f, *c) for f, c in rc.items()], await next_seq(db))
@@ -597,7 +609,7 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
             continue
         v, missing = await to_local(f, vals[f])
         if missing:
-            pending_refs.append((table, local["_rid"], f, spec["refs"][f], missing))
+            pending_refs.append((table, local["_rid"], f, spec["refs"][f], missing, uid))
             v = local[f]
         differs = v != local[f]
         # both sides changed this field since the last sync: the later edit applies, both are kept
