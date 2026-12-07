@@ -250,7 +250,7 @@
       el('header', {},
         el('div', { class: 'dash-who' }, TT.avatar({ name, username: name }, 40),
           el('div', {}, el('h2', { text: name }), d ? el('button', { class: 'dash-linkish', type: 'button', text: d.label, onclick: () => { close(); lockDept(d.department); } }) : null)),
-        el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x'), onclick: close })),
+        el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉面板'), html: svg('x'), onclick: close })),
       el('div', { class: 'dash-drawer-sec' }, el('h3', { text: data.unit === 'item' ? _t('工作項目') : _t('卡片') }),
         ...data.statuses.filter(s => counts[s]).map(s => el('div', { class: 'dash-drawer-row', style: { '--st': LABEL[s][1] } },
           el('span', { text: LABEL[s][0] }), el('span', { class: 'dash-bar', style: { '--w': `${counts[s] / max * 100}%` } }, el('i', { style: { flex: 1, background: LABEL[s][1] } })),

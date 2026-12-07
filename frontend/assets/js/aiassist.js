@@ -132,7 +132,7 @@
   async function suggest({ card_id, comment_id = null, title = '' }, onUse) {
     const body = el('div', {}, el('p', { class: 'hint', text: _t('AI 正在整理建議內容、任務執行流程與紀錄所需截圖…') }));
     const wrap = el('div', { class: 'modal' });
-    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
+    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉視窗'), html: svg('x') });
     const card = el('div', { class: 'modal-card modal-wide ai-modal', role: 'dialog', 'aria-modal': 'true' },
       el('div', { class: 'modal-head' }, el('h3', { html: svg('sparkles') + esc(_t('AI 建議：{0}', title)) }), closeBtn), el('div', { class: 'modal-body' }, body));
     wrap.append(card);
@@ -207,7 +207,7 @@
 
   function itemList(title, xs) {
     const ST = { recurring: _t('週期工作'), overdue: _t('過期未結案'), new: _t('新建'), ongoing: _t('進行中'), pending: _t('待確認'), onhold: _t('暫緩'), complete: _t('完成'), canceled: _t('取消') };
-    return el('details', { class: 'ai-list', open: xs.length && xs.length <= 12 }, el('summary', { text: `${title}（${xs.length}）` }),
+    return el('details', { class: 'ai-list', open: xs.length && xs.length <= 12 }, el('summary', { text: _t('{0}（{1}）', title, xs.length) }),
       xs.length ? el('ul', {}, ...xs.slice(0, 200).map(x => el('li', {}, el('code', { text: x.code }), ' ', el('span', { text: x.title }),
         el('small', { class: 'hint', text: ` · ${ST[x.status] || x.status}${x.who ? ' · ' + x.who : ''}${x.due ? ' · ' + _t('到期 {0}', x.due.slice(5)) : ''}${x.done_at && x.status === 'complete' ? ' · ' + _t('完成 {0}', x.done_at.slice(5)) : ''}${x.blocked ? ' · ⛔ ' + x.blocked : ''}` }))))
         : el('p', { class: 'hint', text: _t('無') }));

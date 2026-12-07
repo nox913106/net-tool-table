@@ -44,7 +44,7 @@
   }
 
   function head(st) {
-    const x = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
+    const x = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉視窗'), html: svg('x') });
     x.addEventListener('click', close);
     const meta = st ? el('div', { class: 'aipm-sub' },
       el('span', { text: st.root.kind === 'project' ? _t('專案') : _t('卡片') }),

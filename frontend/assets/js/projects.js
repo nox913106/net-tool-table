@@ -154,7 +154,7 @@
       body.replaceChildren(...groups.map(([label, color, f]) => {
         const g = list.filter(f);
         if (!g.length) return null;
-        return el('section', { class: 'pj-grp' }, el('h3', { style: { color }, text: `${label}（${g.length}）` }),
+        return el('section', { class: 'pj-grp' }, el('h3', { style: { color }, text: _t('{0}（{1}）', label, g.length) }),
           ...g.map(x => {
             const late = x.due && day(x.due) < T;
             const row = el('button', { type: 'button', class: 'pj-mw', style: { '--c': x.kind === 'proj' ? 'var(--proj, #7c3aed)' : 'var(--text-3)' } },

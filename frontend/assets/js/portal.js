@@ -620,7 +620,7 @@
         el('strong', { text: _t('你的帳號目前是「訪客」，尚未開通') }),
         el('p', { text: _t('可以瀏覽入口的連結；待辦看板、專案、個人區等功能需要系統管理員把帳號開通為「使用者」或以上。請聯絡：') }),
         who.length ? el('ul', { class: 'guest-contacts' }, ...who.map(c => el('li', {},
-          el('b', { text: c.name }), c.department ? el('span', { class: 'muted', text: `（${c.department}）` }) : null,
+          el('b', { text: c.name }), c.department ? el('span', { class: 'muted', text: _t('（{0}）', c.department) }) : null,
           c.email ? el('span', { class: 'guest-mail', text: c.email }) : null)))
           : el('p', { class: 'muted', text: _t('（尚未指定系統管理員，請洽資訊部門）') }),
         el('p', { class: 'muted', text: _t("請提供你的帳號：{0}", state.me.user.username) })));
@@ -1136,7 +1136,7 @@
     const label = (text, ctl, hint) => el('label', { class: 'field' }, el('span', { class: 'field-label', text }), ctl, hint ? el('span', { class: 'hint', text: hint }) : null);
     const ok = el('button', { class: 'btn btn-primary', type: 'button', html: svg('plus') + _t('新增') });
     const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
-    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
+    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉視窗'), html: svg('x') });
     const fields = app
       ? [label(_t('名稱'), name),
          label(_t('程式路徑'), target, info.found === false

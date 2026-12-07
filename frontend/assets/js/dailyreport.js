@@ -22,7 +22,7 @@
     const body = el('div', { class: 'dr-body' }, el('p', { class: 'hint', text: _t('讀取中…') }));
     const fname = el('input', { class: 'input', 'aria-label': _t('檔名'), placeholder: _t('檔名（不含 .xlsx）') });
     const go = el('button', { class: 'btn btn-primary', type: 'button', disabled: true, html: svg('download') + _t('產出 Excel') });
-    const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉') });
+    const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉視窗') });
     const wrap = el('div', { class: 'modal' },
       el('div', { class: 'modal-card dr-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('日報') },
         el('div', { class: 'modal-head' }, el('h3', { html: svg('file') + _t('日報 Daily Progress Report') })),

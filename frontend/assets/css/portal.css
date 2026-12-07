@@ -754,6 +754,7 @@ body.kb-is-dragging .kb-col.kb-col-empty.drop-over::after { content: "⬇"; disp
 .kb-ed-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 16px 24px; border-bottom: 1px solid var(--border); }
 .kb-ed-label, .kb-ed-h { margin: 0; font-family: var(--hud); font-size: 12px; font-weight: 600; letter-spacing: .12em; color: var(--text-3); }
 .kb-ed-titlebox { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+:lang(en) .kb-ed-titlebox { flex-basis: 160px; }                 /* longer English chips: ⋯ and × still fit on the title's row */
 .kb-ed-title { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .kb-ed-title.can-edit { cursor: text; outline: 1px dashed transparent; outline-offset: 3px; }
 .kb-ed-title.can-edit:hover { outline-color: var(--border-strong); }
@@ -825,6 +826,8 @@ button.kb-ed-pv:hover { background: var(--surface-hover); }
 .kb-ed-prop.is-open > .kb-ed-pe { flex-basis: 100%; }                  /* an open row uses the whole width under its label */
 .kb-ed-prop > .kb-ed-err-slot { flex: 1 0 100%; }
 .kb-ed-prop:not(.is-open) > .kb-ed-err-slot { padding-left: 88px; }
+:lang(en) .kb-ed-pl { width: 96px; }                               /* “Reminder !”, “Assignees !” */
+:lang(en) .kb-ed-prop:not(.is-open) > .kb-ed-err-slot { padding-left: 108px; }
 .kb-ed-people, .kb-ed-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .kb-ed-person { display: inline-flex; align-items: center; gap: 6px; }
 .kb-ed-dt { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }

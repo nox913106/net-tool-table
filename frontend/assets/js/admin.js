@@ -281,7 +281,7 @@
   function modal({ title, body, actions = [], wide = false, onClose }) {
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
     const onKey = e => { if (e.key === 'Escape') close(); };
-    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉'), html: svg('x') });
+    const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉視窗'), html: svg('x') });
     closeBtn.addEventListener('click', close);
     const card = el('div', { class: 'modal-card' + (wide ? ' modal-wide' : ''), role: 'dialog', 'aria-modal': 'true' },
       el('div', { class: 'modal-head' }, el('h3', { text: title }), closeBtn),
@@ -495,7 +495,7 @@
       try {
         const r = await api('/api/icons', { method: 'POST', form });
         names.push(r.filename);
-      } catch (e) { toast(`${f.name}：${e.message}`, true); }
+      } catch (e) { toast(_t('{0}：{1}', f.name, e.message), true); }
     }
     if (names.length) { toast(_t("已上傳 {0} 個圖示", names.length)); await loadIcons(); }
     return names;
@@ -777,7 +777,7 @@
       }));
       paintPeople();
       const pick = el('select', { class: 'select' }, el('option', { value: '', text: _t('＋ 加入人員…') }),
-        ...o.users.map(u => el('option', { value: u.username, text: `${u.display_name || u.username}（${u.username}）${u.department ? ' · ' + u.department : ''}` })));
+        ...o.users.map(u => el('option', { value: u.username, text: _t('{0}（{1}）', u.display_name || u.username, u.username) + (u.department ? ' · ' + u.department : '') })));
       pick.addEventListener('change', () => {
         if (pick.value && !v.users.includes(pick.value)) { v.users = [...v.users, pick.value]; markDirty(); paintPeople(); summary(); }
         pick.value = '';
@@ -2288,7 +2288,7 @@
       const rows = [];
       r.rows.forEach(x => {
         const d = x.at.slice(0, 10);
-        if (d !== day) { day = d; rows.push(el('tr', { class: 'grp' }, el('td', { colspan: '6', text: `${d}（${W[new Date(d + 'T00:00').getDay()]}）` }))); }
+        if (d !== day) { day = d; rows.push(el('tr', { class: 'grp' }, el('td', { colspan: '6', text: _t('{0}（{1}）', d, W[new Date(d + 'T00:00').getDay()]) }))); }
         rows.push(el('tr', { class: x.ok ? '' : 'lv-row-fail' }, el('td', { class: 'nowrap', text: x.at.slice(11, 19) }), el('td', { class: 'nowrap', text: x.label }),
           el('td', { text: x.actor || '—' }), el('td', { text: x.target || '' }), el('td', { text: x.detail || '' }), el('td', { class: 'mono-sm', text: x.ip || '' })));
       });
@@ -2299,7 +2299,7 @@
       resCard.replaceChildren(...[
         cardHead(r.filters.date_from === r.filters.date_to ? _t('{0}：共 {1} 筆', r.filters.date_from, r.total) : _t('{0} ～ {1}：共 {2} 筆', r.filters.date_from, r.filters.date_to, r.total)),
         r.per_day.length > 1 ? el('p', { class: 'hint adm-quick' }, _t('每天筆數：'), ...r.per_day.flatMap(([d, n], i) => {
-          const a = el('a', { href: '#audit', text: `${d.slice(5)}（${n}）` }); a.addEventListener('click', e => { e.preventDefault(); from.value = to.value = d; f.page = 1; run(); });
+          const a = el('a', { href: '#audit', text: _t('{0}（{1}）', d.slice(5), n) }); a.addEventListener('click', e => { e.preventDefault(); from.value = to.value = d; f.page = 1; run(); });
           return i ? ['、', a] : [a]; })) : null,
         el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table audit' },
           el('thead', {}, el('tr', {}, ...[_t('時間'), _t('動作'), _t('操作者'), _t('對象'), _t('內容'), _t('來源 IP')].map(h => el('th', { text: h })))),
@@ -2547,7 +2547,7 @@
     const pSeg = segmented([['fallback', _t('備援')], ['parallel', _t('並行比較')]], pmode, v => { pmode = v; });
     const picks = el('div', { class: 'scope-box' }, ...D.providers.map(p => {
       const b = el('button', { type: 'button', class: 'scope-chip', 'aria-pressed': String(!p.blocked), dataset: { id: p.id }, disabled: !!p.blocked, title: p.blocked || '' },
-        `${p.name}（${LOC[p.location]}）`);
+        _t('{0}（{1}）', p.name, LOC[p.location]));
       b.addEventListener('click', () => b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')));
       return b;
     }));

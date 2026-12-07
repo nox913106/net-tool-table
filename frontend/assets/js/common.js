@@ -427,7 +427,7 @@ const TT = (() => {
     let h = 0;
     for (const ch of person?.username || name) h = (h * 31 + ch.charCodeAt(0)) % 360;
     const text = /[\u3400-\u9fff]/.test(name) ? name.slice(-2) : name.split(/[\s._-]+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-    return el('span', { class: 'avatar', title: name + (person?.department ? `（${person.department}）` : ''), text,
+    return el('span', { class: 'avatar', title: person?.department ? _t('{0}（{1}）', name, person.department) : name, text,
       style: { '--av': `hsl(${h} 62% 52%)`, width: size + 'px', height: size + 'px', fontSize: Math.round(size * 0.42) + 'px' } });
   }
 
@@ -448,7 +448,7 @@ const TT = (() => {
     const info = await me();
     if (!info.auth || !host) return info;
     const u = info.user;
-    const btn = el('button', { class: 'user-btn', type: 'button', 'aria-haspopup': 'menu', title: `${nameOf(u)}（${roleText(u)}）` },
+    const btn = el('button', { class: 'user-btn', type: 'button', 'aria-haspopup': 'menu', title: _t('{0}（{1}）', nameOf(u), roleText(u)) },
       avatar(u, 30), el('span', { class: 'user-btn-name', text: nameOf(u) }));
     host.replaceChildren(btn);
     host.hidden = false;

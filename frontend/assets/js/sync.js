@@ -170,7 +170,7 @@
     panel = wrap;
     let logRows = null, form = null, loading = false;
 
-    const closeBtn = () => { const b = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉') }); b.addEventListener('click', close); return b; };
+    const closeBtn = () => { const b = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉視窗') }); b.addEventListener('click', close); return b; };
 
     function connectForm() {
       const server = el('input', { class: 'input', type: 'url', placeholder: 'https://tools.corp.local', value: st.server || '', autocomplete: 'url' });
@@ -297,7 +297,7 @@
             : r.kind === 'refused' ? _t("伺服器拒絕：{0}{1}", r.note || '', r.field ? _t("（{0}：{1} → 維持 {2}）", r.field, r.mine, r.theirs) : '')
             : r.note || r.kind;
           det.append(el('div', { class: 'sync-past-row' }, el('span', { class: 'hint', text: r.at.slice(5, 16) }),
-            el('span', { text: `${r.card || r.what}：${what}` })));
+            el('span', { text: _t('{0}：{1}', r.card || r.what, what) })));
         });
         box.append(det);
       }
