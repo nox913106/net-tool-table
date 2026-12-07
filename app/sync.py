@@ -24,6 +24,7 @@ from a field the other side never touched).
 """
 import asyncio
 import contextlib
+import hashlib
 import json
 import secrets
 from typing import Awaitable, Callable, Dict, List, Optional
@@ -414,6 +415,7 @@ class Report:
         self.files_removed: List[str] = []
         self.reasons: Dict[str, str] = {}        # uid → why the server refused it (forced rows)
         self.nodes = False                       # portal links changed
+        self.converted: set = set()              # a copy: uids of items the server turned into cards (its 轉成卡片 entries here)
 
 
 async def _log(db, kind, table, uid, field=None, mine=None, theirs=None, note=None, card=None, winner=None):
@@ -504,6 +506,10 @@ async def merge(db, payload: dict, *, server: bool, guard: Optional[Guard] = Non
     pending_refs: List[tuple] = []
     if guard is not None and hasattr(guard, "bind"):
         guard.bind(rep, payload)
+    if not server:                                       # (merged last, but the deletions below need to know)
+        rep.converted = {r["v"]["row_uid"] for r in payload.get("rows") or [] if isinstance(r, dict) and r.get("t") == "task_activity"
+                         and isinstance(r.get("v"), dict) and r["v"].get("kind") == "conv" and r["v"].get("field") == "out"
+                         and isinstance(r["v"].get("row_uid"), str)}
     await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
     try:
         by_table: Dict[str, List[dict]] = {}
@@ -540,8 +546,8 @@ async def merge(db, payload: dict, *, server: bool, guard: Optional[Guard] = Non
                 continue
             if uid and any(t == table and u == uid for t, u, _ in rep.rejected):
                 continue                                 # the rest of that row was refused: so is this
-            if uid and guard and uid not in force:       # a changed reference of a row we had (a subtask moved under a new
-                cur = await db.execute(f"SELECT rowid AS _rid, * FROM {table} WHERE rowid = ?", (rowid,))   # one): checked too
+            if uid and guard and uid not in force:       # a changed reference (a subtask moved under a new one, or a row
+                cur = await db.execute(f"SELECT rowid AS _rid, * FROM {table} WHERE rowid = ?", (rowid,))   # put in above): checked too
                 local = await cur.fetchone()
                 if local is None or local[field] == target:
                     continue
@@ -631,30 +637,88 @@ async def _follow(db, rep: "Report"):
         cards = {to for _, _, _, to, _ in moved}
 
 
-async def _left_under(db, local, rep: "Report", guard=None):
+async def _converted(db, rep: "Report", uid: str) -> bool:
+    """A copy: whether the server turned this item into a card (its 轉成卡片 entry, in this payload or pulled before)."""
+    if uid in rep.converted:
+        return True
+    cur = await db.execute("SELECT 1 FROM task_activity WHERE kind = 'conv' AND field = 'out' AND row_uid = ? LIMIT 1", (uid,))
+    return bool(await cur.fetchone())
+
+
+async def _unsent_below(db, cid) -> bool:
+    """Whether anything below this item (items, comments, time, files) holds edits made here not sent yet."""
+    cur = await db.execute("""WITH RECURSIVE tree(id) AS (SELECT ?1 UNION SELECT k.id FROM task_comments k JOIN tree
+                                                         ON k.task_parent_id = tree.id OR k.parent_id = tree.id)
+                              SELECT 1 FROM sync_clock s WHERE s.dirty = 1 AND (
+                                 (s.tbl = 'task_comments' AND s.uid IN (SELECT uid FROM task_comments WHERE id IN tree AND id != ?1))
+                              OR (s.tbl = 'task_time' AND s.uid IN (SELECT uid FROM task_time WHERE comment_id IN tree))
+                              OR (s.tbl = 'task_images' AND s.uid IN (SELECT uid FROM task_images WHERE comment_id IN tree))) LIMIT 1""",
+                           (cid,))
+    return bool(await cur.fetchone())
+
+
+STUB = "stub:"          # sync_state key prefix: a card held here only to send what went to a card this copy cannot see
+
+
+def own_time_uid(item_uid: str) -> str:
+    """轉成卡片: the uid of the subtask that keeps the item's own time on the new card, the same wherever it is made (the
+    conversion, or a copy adding time logged on the item meanwhile), so that time ends on one subtask."""
+    return hashlib.sha256(f"{item_uid}:time".encode()).hexdigest()[:32]
+
+
+async def _left_under(db, local, rep: "Report", guard=None, server: bool = True):
     """A subtask deleted on the other side because it became a card there (the card took over its uid): what was added
     here under it meanwhile goes to that card, as the conversion does — the items below to its top level, its comments
-    become card comments, its files card files, its own time a subtask of its name (the card's one when it has it)."""
+    become card comments, its files card files, its own time a subtask of its name (the card's one when it has it).
+    A copy that cannot see that card (the server sends it none) holds what was added in a card of that uid made here
+    only (never sent itself: no clocks), so it goes up to that card all the same; once sent, the card leaves this copy
+    (syncclient.drop_stubs), as the server edition shows that person nothing of it."""
     if not local["is_task"]:
         return
     cur = await db.execute("SELECT id FROM tasks WHERE uid = ?", (local["uid"],))
     card = await cur.fetchone()
+    stub = False
     if not card:
-        return
+        if server or not await _converted(db, rep, local["uid"]) or not await _unsent_below(db, local["_rid"]):
+            return
+        cur = await db.execute("INSERT INTO tasks (uid, title, status, owner_id) VALUES (?, ?, 'new', ?)",
+                               (local["uid"], (local["title"] or "").strip() or "子任務", local["user_id"]))
+        card, stub = (cur.lastrowid,), True
+        await set_state(db, STUB + local["uid"], "1")
     card, cid = card[0], local["_rid"]
     if guard and await getattr(guard, "may", guard)("task_comments", local["uid"], dict(local), {"task_id": card}, "update"):
         return                                            # (the server: only one who may move it to that card)
-    async with _stamped(db):
-        n = 0
-        for sql in ("UPDATE task_comments SET task_id = ?, task_parent_id = NULL WHERE task_parent_id = ?",
-                    "UPDATE task_comments SET task_id = ?, parent_id = NULL WHERE parent_id = ?",
-                    "UPDATE task_images SET task_id = ?, comment_id = NULL WHERE comment_id = ?"):
-            cur = await db.execute(sql, (card, cid))
+    # A copy: rows holding nothing unsent here are the server's own, which its conversion moved (one it deleted since goes
+    # with its deletion in this pull): they move here without being sent again, so they never come back newer than that
+    # deletion. On a card held only to send what was added (stub) none is sent again, the ones further down too (_follow
+    # would send them): what the server has may have been moved or deleted there since. Rows never sent go up with their
+    # new place all the same (they carry every value); on the server every move is sent, the copy has none of it.
+    moves = (("task_comments", "task_id = ?, task_parent_id = NULL WHERE task_parent_id = ?"),
+             ("task_comments", "task_id = ?, parent_id = NULL WHERE parent_id = ?"),
+             ("task_images", "task_id = ?, comment_id = NULL WHERE comment_id = ?"))
+    clean = " AND NOT EXISTS (SELECT 1 FROM sync_clock s WHERE s.tbl = '{t}' AND s.uid = {t}.uid AND s.dirty = 1)"
+    n = 0
+    if stub:
+        for table, col in (("task_comments", "id"), ("task_time", "comment_id"), ("task_images", "comment_id")):
+            await db.execute(f"""WITH RECURSIVE tree(id) AS (SELECT id FROM task_comments WHERE task_parent_id = ?1 OR parent_id = ?1
+                                     UNION SELECT k.id FROM task_comments k JOIN tree ON k.task_parent_id = tree.id OR k.parent_id = tree.id)
+                                 UPDATE {table} SET task_id = ?2 WHERE {col} IN tree""", (cid, card))
+    if not server:
+        for table, sql in moves:
+            cur = await db.execute(f"UPDATE {table} SET {sql}" + ("" if stub else clean.format(t=table)), (card, cid))
             n += cur.rowcount
-        cur = await db.execute("SELECT COUNT(*) FROM task_time WHERE comment_id = ?", (cid,))
+    async with (contextlib.nullcontext() if stub else _stamped(db)):
+        for table, sql in moves:
+            cur = await db.execute(f"UPDATE {table} SET {sql}", (card, cid))
+            n += cur.rowcount
+        # its own time: on the copy only what was logged here and not sent (the server's own goes with the item's deletion
+        # here: the server keeps it on the card's subtask of that name, or deleted it)
+        mine = "" if server else " AND EXISTS (SELECT 1 FROM sync_clock s WHERE s.tbl = 'task_time' AND s.uid = task_time.uid AND s.dirty = 1)"
+        cur = await db.execute(f"SELECT COUNT(*) FROM task_time WHERE comment_id = ?{mine}", (cid,))
         if (await cur.fetchone())[0]:
-            cur = await db.execute("""SELECT id FROM task_comments WHERE task_id = ? AND is_task = 1 AND task_parent_id IS NULL
-                                      AND title IS ? ORDER BY id LIMIT 1""", (card, local["title"]))
+            own = own_time_uid(local["uid"])
+            cur = await db.execute("""SELECT id FROM task_comments WHERE task_id = ?1 AND is_task = 1 AND task_parent_id IS NULL
+                                      AND (uid = ?2 OR title IS ?3) ORDER BY uid IS ?2 DESC, id LIMIT 1""", (card, own, local["title"]))
             keep = await cur.fetchone()
             if keep:
                 keep = keep[0]
@@ -662,14 +726,21 @@ async def _left_under(db, local, rep: "Report", guard=None):
                 cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM task_comments WHERE task_id = ? AND is_task = 1 "
                                        "AND task_parent_id IS NULL", (card,))
                 at = (await cur.fetchone())[0]
-                cur = await db.execute("""INSERT INTO task_comments (task_id, user_id, body, is_task, title, status, assignee_id,
-                                                                     estimate_minutes, priority, started_at, completed_at, sort_order)
-                                          VALUES (?, ?, '', 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                                       (card, local["user_id"], local["title"], local["status"] or "new", local["assignee_id"],
-                                        local["estimate_minutes"], local["priority"], local["started_at"], local["completed_at"], at))
+                cur = await db.execute("SELECT 1 FROM task_comments WHERE uid = ?", (own,))
+                own = None if await cur.fetchone() else own
+                async with (_stamped(db) if stub else contextlib.nullcontext()):     # (sent: the server may have none)
+                    cur = await db.execute("""INSERT INTO task_comments (uid, task_id, user_id, body, is_task, title, status, assignee_id,
+                                                                         estimate_minutes, priority, started_at, completed_at, sort_order)
+                                              VALUES (?, ?, ?, '', 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                           (own, card, local["user_id"], local["title"], local["status"] or "new", local["assignee_id"],
+                                            local["estimate_minutes"], local["priority"], local["started_at"], local["completed_at"], at))
                 keep = cur.lastrowid
-            await db.execute("UPDATE task_time SET task_id = ?, comment_id = ? WHERE comment_id = ?", (card, keep, cid))
+                if stub and own:          # older than any edit: where the server's conversion made it, the server's stays
+                    await db.execute("UPDATE sync_clock SET ts = '' WHERE tbl = 'task_comments' AND uid = ?", (own,))
+            await db.execute(f"UPDATE task_time SET task_id = ?, comment_id = ? WHERE comment_id = ?{mine}", (card, keep, cid))
             n += 1
+        if n and local["started_at"] and not stub:        # the card takes the item's actual start, as the conversion does
+            await db.execute("UPDATE tasks SET started_at = ? WHERE id = ? AND started_at IS NULL", (local["started_at"], card))
     if n:
         rep.cards |= {card, local["task_id"]}
         rep.rollup |= {card, local["task_id"]}
@@ -743,8 +814,8 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
                                (uid, *cols.values()))
         rowid = cur.lastrowid
         ids.remember(table, uid, rowid)
-        for f, ref_table, ref_uid in later:
-            pending_refs.append((table, rowid, f, ref_table, ref_uid, None))
+        for f, ref_table, ref_uid in later:              # (checked when set, as a change: e.g. two rows of a push under
+            pending_refs.append((table, rowid, f, ref_table, ref_uid, uid))   # each other went in without each other)
         if tomb:
             await db.execute("DELETE FROM sync_tomb WHERE tbl = ? AND uid = ?", (table, uid))
         await _write_clocks(db, table, uid, [(f, *c) for f, c in rc.items()], await next_seq(db))
@@ -894,7 +965,7 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
         newest = max(((x[0], x[1]) for x in mine.values()), default=("", ""))
         if table == "task_comments" and newest > ts and local["is_task"]:      # 轉成卡片 there: it lives on as the card that
             cur = await db.execute("SELECT 1 FROM tasks WHERE uid = ?", (uid,))  # took its uid (not kept here as a second copy)
-            if await cur.fetchone():
+            if await cur.fetchone() or (not server and await _converted(db, rep, uid)):
                 newest = ts
         if not force and newest > ts:
             rep.kept.add((table, uid))                     # edited after it was deleted: the row stays
@@ -917,7 +988,7 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
             elif table == "tasks" or any(x[2] for x in mine.values()):
                 await _log(db, "deleted", table, uid, note="另一端刪除了這筆資料", card=title)
         if table == "task_comments":
-            await _left_under(db, local, rep, None if force else guard)   # 轉成卡片 there: what was added here under it goes to its card
+            await _left_under(db, local, rep, None if force else guard, server)   # 轉成卡片 there: what was added here under it goes to its card
         files = []
         if table in ("tasks", "task_comments", "task_images"):
             col = {"tasks": "task_id", "task_comments": "comment_id", "task_images": "rowid"}[table]

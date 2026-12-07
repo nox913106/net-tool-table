@@ -73,7 +73,9 @@ def _capture_sql() -> list:
 # covered without touching them. Skipped while a sync is applying the other side's rows (sync_ctx): each change
 # is logged once, on the side where it was made, and travels from there as its own row.
 #   kind   t card field · s subtask (field, '+' added, '-' deleted, is_task) · c comment ('+', 'reply', '-')
-#          m people on the card (assignee / done) · time (minutes: '+', '-', 'minutes') · file ('+', '-') · conv
+#          m people on the card (assignee / done) · time (minutes: '+', '-', 'minutes') · file ('+', '-')
+#          conv 轉成卡片: 'out' on the card the item left (row_uid its uid; old {path, parent: the item above it, uid,
+#          assignee: username}, a bare path before; new the card's uid) · 'in' on the new card (old the card it left)
 #   auto   0 by a person · 1 a roll-up following the subtasks (系統 依子任務) · 2 the system (overdue sweep, no actor)
 #   old / new  as stored (statuses, dates raw), except: people → username, project / parent → its title,
 #          description / body → NULL (only "changed"), repeat → "rule|every", baseline → "start|due", blocked → reason
