@@ -334,7 +334,9 @@ const TT = (() => {
 
   let localStatusCache = null;
   function localStatus() {
-    if (!localStatusCache) localStatusCache = api('/api/local/status').catch(() => ({ enabled: false, allowed: false }));
+    // with sign-in, /api/local is for administrators only: nobody else asks (a 403 there is only a console error)
+    if (!localStatusCache) localStatusCache = me().then(m => (m.auth && !m.is_admin ? { enabled: false, allowed: false } : api('/api/local/status')))
+      .catch(() => ({ enabled: false, allowed: false }));
     return localStatusCache;
   }
 
@@ -592,12 +594,13 @@ const TT = (() => {
       // the page's own shortcuts on the textarea (Ctrl+Enter sends, Esc cancels …)
       const k = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
         repeat: e.repeat, isComposing: e.isComposing, cancelable: true });
+      Object.defineProperty(k, 'keyCode', { value: e.keyCode });         // 229: a key of the IME (the page's handlers check it)
       let stopped = false;
       k.stopPropagation = () => { stopped = true; };
       ta.dispatchEvent(k);
       if (stopped) e.stopPropagation();
       if (k.defaultPrevented) { e.preventDefault(); return; }
-      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); document.execCommand('insertLineBreak'); sync(); }
+      if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); document.execCommand('insertLineBreak'); sync(); }
     });
     ed.addEventListener('paste', e => {
       if ([...(e.clipboardData?.items || [])].some(i => i.kind === 'file')) return;   // files: the page's paste handler
@@ -916,7 +919,7 @@ const TT = (() => {
     pop.addEventListener('rt-close', () => close(null));
     pop.addEventListener('keydown', e => {
       e.stopPropagation();                                  // the dialog's keys are its own (not the card's Esc / Ctrl+Enter)
-      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); apply(); }
+      if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); apply(); }
       else if (e.key === 'Escape') { e.preventDefault(); close(null); }
     });
     document.body.append(pop);
@@ -967,6 +970,7 @@ const TT = (() => {
           keydown: (view, e) => {                           // the page's own shortcuts on the textarea first (Ctrl+Enter sends, Esc cancels …)
             const k = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey,
               repeat: e.repeat, isComposing: e.isComposing, cancelable: true });
+            Object.defineProperty(k, 'keyCode', { value: e.keyCode });       // 229: a key of the IME (the page's handlers check it)
             let stopped = false;
             k.stopPropagation = () => { stopped = true; };
             ta.dispatchEvent(k);
@@ -1175,7 +1179,7 @@ const TT = (() => {
       }, 160);
     });
     target.addEventListener('keydown', e => {
-      if (box.hidden) return;
+      if (box.hidden || e.isComposing || e.keyCode === 229) return;          // the IME's keys (choosing a character) stay the IME's
       if (e.key === 'ArrowDown') { e.preventDefault(); e.stopImmediatePropagation(); index = (index + 1) % items.length; paint(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopImmediatePropagation(); index = (index - 1 + items.length) % items.length; paint(); }
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) hide();          // Ctrl+Enter sends: the list just closes
