@@ -671,5 +671,6 @@
  "伺服器已經記錄了這項系統修改": "The server already recorded this system change",
  "只有能編輯卡片的人可以設定基準日期": "Only people who can edit the card can set the baseline dates",
  "回覆只能放在同一張卡片的留言底下": "A reply can only go under a comment on the same card",
- "這筆活動紀錄記的修改沒有被伺服器接受": "The server did not accept the change this activity entry records"
+ "這筆活動紀錄記的修改沒有被伺服器接受": "The server did not accept the change this activity entry records",
+ "週期卡片還沒有完成，不能先建立下一次": "The recurring card is not complete yet, so its next occurrence cannot be made"
 }

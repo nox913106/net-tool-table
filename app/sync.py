@@ -734,6 +734,8 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
                 rep.rollup |= both
             if table == "tasks" and "status" in changes:
                 rep.own_status.add(local["_rid"])
+            if table == "tasks" and not server and local["next_id"] and changes.get("next_id", local["next_id"]) != local["next_id"]:
+                await _drop_unsent_next(db, local["next_id"], rep)
         if table == "nodes":
             rep.nodes = True
     if take:
@@ -748,7 +750,26 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
                        "兩邊都改了這個欄位，目前套用時間較晚的修改", title, winner)
 
 
-QUIET_FIELDS = ("updated_at", "edited_at", "sort_order", "completed_at", "overdue_from", "overdue_ack")
+QUIET_FIELDS = ("updated_at", "edited_at", "sort_order", "completed_at", "closed_at", "next_id", "overdue_from", "overdue_ack")
+
+
+async def _drop_unsent_next(db, card_id, rep: "Report"):
+    """A recurring card gets its next occurrence once (spawn_next): one this copy made that never reached the server
+    and nobody worked on goes when the server's, made meanwhile, takes its place."""
+    cur = await db.execute("SELECT uid FROM tasks WHERE id = ? AND status = 'recurring'", (card_id,))
+    r = await cur.fetchone()
+    if not r:
+        return
+    cur = await db.execute("""SELECT 1 FROM sync_clock WHERE tbl = 'tasks' AND uid = ? AND base_ts != ''
+                              UNION ALL SELECT 1 FROM task_activity WHERE task_id = ?
+                              UNION ALL SELECT 1 FROM task_time WHERE task_id = ? LIMIT 1""", (r[0], card_id, card_id))
+    if await cur.fetchone():
+        return                                          # the server has it, or it was worked on here: it stays
+    cur = await db.execute("SELECT stored FROM task_images WHERE task_id = ?", (card_id,))
+    rep.files_removed += [x[0] for x in await cur.fetchall() if x[0]]
+    await db.execute("DELETE FROM tasks WHERE id = ?", (card_id,))
+    for table in ORDER:                                 # its rows were never sent: nothing to tell the server
+        await db.execute(f"DELETE FROM sync_clock WHERE tbl = ? AND uid NOT IN (SELECT uid FROM {table} WHERE uid IS NOT NULL)", (table,))
 
 
 def _rolls_up(table: str, row, changed=()) -> bool:

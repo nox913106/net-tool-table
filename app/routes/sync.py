@@ -347,6 +347,10 @@ class _Guard:
         self.reassigned: list = []       # (item, previous assignee): that person's timer on it stops
         self.refused: dict = {}          # (table, uid) → (op, card, row before, changes) of the rows refused here
         self.quiet: set = set()          # refused without a reason shown to the person (records of changes not taken)
+        self.taken: dict = {}            # (table, uid) → the fields taken from this push
+        self.rolled: set = set()         # ('s', item uid | 't', card uid, field) the copy's roll-ups changed (活動紀錄 auto 1)
+        self.card_start: dict = {}       # card id → the actual start a non-editor's copy sent (_recompute keeps it if due)
+        self.next_was: dict = {}         # card uid → its next_id before this push set it to a next occurrence made here
         self._pool = None
 
     def bind(self, rep, payload: dict):
@@ -364,6 +368,8 @@ class _Guard:
             if key and isinstance(v.get("at"), str) and v.get("auto") in (0, 1, 2):
                 if key not in self.hints or v["at"] >= self.hints[key][0]:
                     self.hints[key] = (v["at"], v["auto"])
+                if v["auto"] == 1:
+                    self.rolled.add(key)
 
     def hint(self, kind: str, uid, field: str):
         h = self.hints.get((kind, uid, field))
@@ -409,6 +415,7 @@ class _Guard:
                 self.rewritten.difference_update({x for x in self.rewritten if x[0] == table and x[1] == uid})
             return why
         self.refused.pop(key, None)
+        self.taken.setdefault(key, set()).update(changes)
         if table == "task_comments":
             self._took(uid, local, changes, op)
         return None
@@ -504,8 +511,13 @@ class _Guard:
         anyone = set()                                   # what anyone who sees the card sends through the board's routes
         if "updated_at" in changes:
             anyone.add("updated_at")                     # every change on a card (a comment, a subtask) touches it
-        if "started_at" in changes and local["started_at"] is None and changes["started_at"] is not None:
-            anyone.add("started_at")                     # set once, by the database itself, when work first starts
+        if "started_at" in changes and not editor:
+            # set once, by the database itself, when work on one of its items first starts: from someone who may not
+            # edit the card only as what their items did, which the server checks itself (_recompute keeps the
+            # date when one of the card's items has started here; a start the server refused leaves none)
+            if local["started_at"] is None and changes["started_at"] is not None:
+                self.card_start[rid] = changes["started_at"]
+            self.strip("tasks", uid, changes, ("started_at",))
         swept = "status" in changes and self._swept(local, changes)
         if swept:
             anyone |= {"status", "overdue_from", "sort_order"} & set(changes)    # the overdue sweep: whoever's board asks
@@ -516,6 +528,8 @@ class _Guard:
                 h = self.hint("t", local["uid"], "status")
                 if h == 1 or (h is None and not editor):  # its roll-up (a status set by hand: auto 0)
                     self.strip("tasks", uid, changes, CARD_STATUS)
+            elif subs and not swept and "status" not in changes and not editor:
+                self.strip("tasks", uid, changes, CARD_STATUS)   # its roll-up went there and back (its place in the column)
             if subs and (local["kind"] or "ops") == "project" and set(changes) & set(CARD_SPAN):
                 hs = [self.hint("t", local["uid"], f) for f in CARD_SPAN if f in changes]
                 if 0 not in hs and (1 in hs or not editor):
@@ -524,8 +538,15 @@ class _Guard:
             anyone.add("rank")                           # the projects' order (order_projects): administrators and managers
         if "next_id" in changes and changes["next_id"] is not None:
             nxt = await self._card_uid(changes["next_id"])
-            if nxt in self.made:                         # the next occurrence its roll-up to 完成 made (spawn_next), made here too
-                anyone.add("next_id")
+            had = local["next_id"] is not None and await self._one("SELECT 1 FROM tasks WHERE id = ?", (local["next_id"],))
+            if nxt in self.spawned and self.spawn_of.get(nxt) == local["uid"]:
+                # the next occurrence its roll-up to 完成 made (spawn_next), made here too, once (_after takes it
+                # back unless the card is 完成 here once the push is in): one made here meanwhile stays
+                if had:
+                    self.strip("tasks", uid, changes, ("next_id",))
+                else:
+                    anyone.add("next_id")
+                    self.next_was[local["uid"]] = local["next_id"]
         if set(changes) - anyone and not editor:
             return "這張卡片你只能檢視（唯讀）"
         return None
@@ -623,9 +644,13 @@ class _Guard:
                     h = self.hint("s", local["uid"], "status")
                     if h == 1 or (h is None and not task):
                         self.strip("task_comments", uid, changes, SUB_STATUS)
+                elif "status" not in changes and not task:
+                    self.strip("task_comments", uid, changes, ("completed_at",))    # its roll-up went there and back
+        if local["is_task"] and "started_at" in changes and not task:
+            # set once, by the database itself, when work first starts: from someone who may not change the item only
+            # as one of its roll-ups, which the server works out itself (_recompute; a start it refused leaves none)
+            self.strip("task_comments", uid, changes, ("started_at",))
         keys = set(changes)
-        if "started_at" in keys and local["started_at"] is None and not task:
-            keys.discard("started_at")             # set once, by the database itself, when work first starts
         to = changes.get("task_id", card)
         if to != card and not (to is not None and await _can_edit(db, card, self.user) and await _can_edit(db, to, self.user)):
             return "只有能編輯兩張卡片的人可以把留言移到別張卡片"    # 轉成卡片: one who edits both, neither a history case
@@ -846,7 +871,28 @@ class _Guard:
             if pool.get(k):
                 pool[k] -= 1
                 return True
+        if kind in ("s", "t") and field not in ("+", "-") and changes.get("auto") in (0, 1):
+            # a value this push did not change here (it went there and back on the copy, or the server holds a newer
+            # one): what the copy's roll-ups did to it is what the server's own work out (_recompute), and what a
+            # person did to it stays only if they may still do it here
+            key = ("task_comments", row) if kind == "s" else ("tasks", card_uid)
+            if not set(ACTIVITY_COLS.get(field, (field,))) & self.taken.get(key, set()):
+                if (kind, row if kind == "s" else card_uid, field) in self.rolled:
+                    return True
+                if not await self._may_change(card, kind, row, field):
+                    return True
         return False
+
+    async def _may_change(self, card, kind, row, field) -> bool:
+        """Whether this account may change this field of the card (kind t) or of its item row (kind s) here."""
+        from .tasks import _can_edit, _comment_rights
+        if kind == "t":
+            return await _can_edit(self.db, card, self.user)
+        c = await self._one("SELECT * FROM task_comments WHERE uid = ?", (row,))
+        if c is None:
+            return True                                 # (gone here: nothing to check it against)
+        r = await _comment_rights(self.db, c["task_id"], c, self.user)
+        return {"assignee": r["assign"], "is_task": r["editor"], "body": r["edit_body"]}.get(field, r["edit_task"] or r["editor"])
 
     async def _refused_pool(self) -> dict:
         """(card, kind, item uid, field) → how many refused comments, time entries and files of this push the
@@ -894,6 +940,9 @@ def _guard(db, user: dict, rewritten: Optional[set] = None) -> _Guard:
 
 NOTE_KINDS = {"assigned", "mention", "comment", "subtask", "blocked", "overdue", "reminder"}
 ACTIVITY_KINDS = {"t", "s", "c", "m", "time", "file", "conv"}
+# 活動紀錄 fields (app/database.py) that stand for other columns
+ACTIVITY_COLS = {"assignee": ("assignee_id",), "baseline": ("base_start", "base_due"), "blocked": ("blocked_at", "blocked_reason"),
+                 "repeat": ("repeat", "repeat_every")}
 AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,3})?$")
 
 
@@ -1027,6 +1076,12 @@ async def _recompute(db, guard: "_Guard", rep: sync.Report):
                 card_span.add(rid)
 
     async with activity(db, AUTO_ROLLUP):
+        # a card's actual start a non-editor's copy sent (_Guard._task): kept when one of its items has started
+        # here or time was logged on it (what the database sets it for), before the roll-ups below set it to today
+        for card, at in guard.card_start.items():
+            await db.execute("""UPDATE tasks SET started_at = ? WHERE id = ? AND started_at IS NULL
+                                AND (EXISTS (SELECT 1 FROM task_comments WHERE task_id = tasks.id AND is_task = 1 AND started_at IS NOT NULL)
+                                     OR EXISTS (SELECT 1 FROM task_time WHERE task_id = tasks.id))""", (at, card))
         # subtasks with subtasks follow their status (rollup_subtask), from the deepest up; a status the push set by
         # hand stays, as the route keeps it
         items = set()
@@ -1081,6 +1136,29 @@ async def _recompute(db, guard: "_Guard", rep: sync.Report):
     return card_status
 
 
+async def _unspawn(db, guard: "_Guard", rep: sync.Report):
+    """A next occurrence a copy made (a recurring card's roll-up to 完成: spawn_next, keeping the card's owner) stays
+    only when that card is 完成 here once the push is in, and points at it, as spawn_next makes one; otherwise it is
+    taken back: the copy removes it (and gets the card's next_id back)."""
+    for nu in guard.spawned:
+        cur = await db.execute("SELECT id FROM tasks WHERE uid = ?", (nu,))
+        n = await cur.fetchone()
+        if not n:
+            continue
+        prev_uid = guard.spawn_of.get(nu)
+        cur = await db.execute("SELECT id, status, next_id FROM tasks WHERE uid = ?", (prev_uid,))
+        p = await cur.fetchone()
+        if p and p["status"] == "complete" and p["next_id"] == n["id"]:
+            continue
+        cur = await db.execute("SELECT stored FROM task_images WHERE task_id = ?", (n["id"],))
+        rep.files_removed += [x[0] for x in await cur.fetchall() if x[0]]
+        await db.execute("DELETE FROM tasks WHERE id = ?", (n["id"],))
+        if p and p["next_id"] == n["id"]:
+            await db.execute("UPDATE tasks SET next_id = ? WHERE id = ?", (guard.next_was.get(prev_uid), p["id"]))
+        rep.rejected.append(("tasks", nu, "週期卡片還沒有完成，不能先建立下一次"))
+        guard.quiet.add(nu)                             # derived (the copy's roll-up): the card's own state is what shows
+
+
 async def _after(db, rep: sync.Report, user: dict, notes: bool = True, guard: Optional[_Guard] = None):
     """What the board's endpoints do besides writing: subtask viewers, the roll-ups (_recompute), summary status,
     notifications (a copy that sends its own notifications — notes=False — is not guessed for)."""
@@ -1098,6 +1176,8 @@ async def _after(db, rep: sync.Report, user: dict, notes: bool = True, guard: Op
         # a status the copy's own roll-up worked out is worked out here instead
         if (card in rep.rollup and card not in rep.own_status) or card in derived:
             await rollup_status(db, card)
+    if guard:
+        await _unspawn(db, guard, rep)
     if not notes:
         return
     for table, uid, rowid in rep.inserted:
