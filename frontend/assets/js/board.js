@@ -1984,7 +1984,10 @@ const TTBoard = window.TTBoard = (() => {
     ], { label: _t('移到其他主項') });
     async function pick(k) {
       if (k && !t.kids(k.id).length && t.dates(k).some(Boolean)
-          && !(await askBox(_t('{0} 的日期會改成由下層推算。仍要移過去？', name(k)), _t('移過去')))) return;
+          && !(await askBox(_t('{0} 的日期會改成由下層推算。仍要移過去？', name(k)), _t('移過去')))) {
+        if (anchor.isConnected) anchor.focus({ preventScroll: true });     // not moved: back on ⋯, not lost on the page
+        return;
+      }
       try {
         const res = await api(`/api/tasks/${t.cardId}/comments/${c.id}/move`, { method: 'POST', body: { parent: k ? k.id : null } });
         await t.done(res, k ? k.id : null);
@@ -4995,7 +4998,8 @@ const TTBoard = window.TTBoard = (() => {
       async done(res, pid) {
         const id = res.path?.at(-1) ?? cur;
         await refreshNow(true);
-        go(id);
+        if (id !== cur) go(id);                 // the same item: its open forms (+ 記錄, a comment being edited) stay open
+        else if (!wrap.contains(document.activeElement)) focusCur(false);
         const c = byId(id), code = codeOf(c), p = byId(pid);
         const where = pid == null ? _t('最上層') : p ? nameOf(p) : '';
         flash(code ? _t('已移到 {0}，現在是 {1}', where, code) : _t('已移到 {0}', where));
