@@ -4407,7 +4407,14 @@ const TTBoard = window.TTBoard = (() => {
       sv.put(c, body, view, () => flash(savedMsg(c, body)));
       // a reminder that can now fire (set with a due date, or a due date set under a reminder): ask once for desktop notices
       if (('remind' in body || body.due_at) && V(c, 'remind') != null && V(c, 'due_at')) askPermission(true);
-      paintAll();
+      // a box saved as it is left (Tab from the date to its time, from the estimate on): a repaint while the focus is
+      // on its way would lose it, so it waits until the focus has landed. Landed in another box (not by a mouse button
+      // still down, e.g. a select opening), nothing is typed there yet: the panes catch up now and the focus stays.
+      const was = document.activeElement;
+      setTimeout(() => {
+        const a = document.activeElement;
+        paintAll(!pressed && a !== was && wrap.contains(a) && !!a.matches?.('input, select'));
+      }, 0);
     }
     const kit = {
       saver: { ...sv, put: (c, body, view = body) => put(c, body, view) }, people, drafts,
@@ -5237,7 +5244,13 @@ const TTBoard = window.TTBoard = (() => {
     }
     async function removeFile(c, im) {
       if (!confirm(_t('移除「{0}」？', im.name || _t('這個附件')))) return;
-      try { await api(`/api/tasks/${card.id}/images/${im.id}`, { method: 'DELETE' }); flash(_t('已移除：{0}', im.name || _t('這個附件'))); await refreshNow(true); }
+      try {
+        await api(`/api/tasks/${card.id}/images/${im.id}`, { method: 'DELETE' });
+        // gone from the item now: a repaint before the items come back (the card's refetch) does not ask for it again
+        for (const x of [c, byId(c.id)]) if (x?.images) x.images = x.images.filter(y => y.id !== im.id);
+        flash(_t('已移除：{0}', im.name || _t('這個附件')));
+        await refreshNow(true);
+      }
       catch (e) { toast(e.message, true); }
     }
 

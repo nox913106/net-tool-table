@@ -2834,7 +2834,9 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
                 raise HTTPException(status_code=400, detail="這個子任務底下還有子任務，請先刪除或移走它們")
             if c["task_parent_id"]:
                 raise HTTPException(status_code=400, detail="下層子任務不能改回一般留言，可以直接刪除")
-            await db.execute("UPDATE task_comments SET is_task = 0 WHERE id = ?", (comment_id,))
+            # a subtask added by its name alone has no text: as a comment it shows its name (a comment is never empty)
+            await db.execute("UPDATE task_comments SET is_task = 0, body = CASE WHEN TRIM(COALESCE(body, '')) = '' "
+                             "THEN COALESCE(title, '') ELSE body END WHERE id = ?", (comment_id,))
             await db.execute("UPDATE task_time SET ended_at = CURRENT_TIMESTAMP, minutes = MAX(1, CAST(ROUND((julianday('now') - julianday(started_at)) * 1440) AS INTEGER)) WHERE comment_id = ? AND ended_at IS NULL AND started_at IS NOT NULL", (comment_id,))
             await _sync_subtask_members(db, task_id)
             await rollup_status(db, task_id)
