@@ -77,7 +77,7 @@ NOTE_MARK = "【賈維斯】"
 LOG_ASK = re.compile(r"change\s?log|release\s?notes?|版本紀錄|版本記錄|更新紀錄|更新記錄|改版紀錄|改版記錄", re.I)
 LOG_HINT = re.compile(r"版本|版號|發版|改版|上版|release|version", re.I)
 VERSION = re.compile(r"(?<![\w.])v(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\.?\d)", re.I)
-LOG_CHARS, LOG_ROW, LOG_LATEST = 12000, 1200, 15
+LOG_CHARS, LOG_ROW, LOG_LATEST = 12000, 2000, 15
 
 
 def sys_request():
