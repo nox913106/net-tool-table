@@ -565,22 +565,22 @@ class _Guard:
         if not f or depth > 8 or not await self.visible(f["card"]):
             return None
         owners = set()
-        if anchor is not None:
-            x, top, n = anchor, None, 0
-            while x and n <= CHAIN_GUARD:
-                r = await self._one("""SELECT task_id, task_parent_id, assignee_id, user_id, created_at, is_task, parent_id
-                                       FROM task_comments WHERE id = ?""", (x,))
-                if not r or r["task_id"] != card or not r["is_task"] or r["parent_id"] is not None:
-                    return None
-                if r["assignee_id"] is not None:
-                    owners.add(r["assignee_id"])
-                top, x, n = r, r["task_parent_id"], n + 1
-            if x or top is None:
+        x, n = anchor, 0
+        while x is not None and n <= CHAIN_GUARD:
+            r = await self._one("""SELECT task_id, task_parent_id, assignee_id, user_id, created_at, is_task, parent_id
+                                   FROM task_comments WHERE id = ?""", (x,))
+            if not r or r["task_id"] != card or not r["is_task"] or r["parent_id"] is not None:
                 return None
-            # on the card when it was made (the conversion moved it there), or added from that place by this account
-            if top["user_id"] != self.me and not await self._one(
-                    "SELECT 1 WHERE julianday(?) <= julianday(?) + 2.0 / 86400", (top["created_at"], f["at"])):
+            # each item up the chain was on the card when it was made (the conversion moved it there) or was added from
+            # that place by this account: never below an item someone else put on the card later
+            if r["user_id"] != self.me and not await self._one(
+                    "SELECT 1 WHERE julianday(?) <= julianday(?) + 2.0 / 86400", (r["created_at"], f["at"])):
                 return None
+            if r["assignee_id"] is not None:
+                owners.add(r["assignee_id"])
+            x, n = r["task_parent_id"], n + 1
+        if x is not None:
+            return None
         if f["assignee"] is not None:
             owners.add(f["assignee"])
         editor = await _can_edit(self.db, f["card"], self.user)
@@ -604,11 +604,12 @@ class _Guard:
     async def _conv_entry(self, card, changes) -> Optional[str]:
         """A copy's 轉成卡片 entries: only for a conversion made in this push (the new card made here, the item gone from
         the card it left), and where the item sat is what the server knew of it — _former trusts these entries."""
-        from .tasks import conv_place
-        if changes.get("field") == "out":
+        from .tasks import _can_edit, conv_place
+        if changes.get("field") == "out":                 # (subtask_to_card: an editor of the card the item leaves)
             new_uid = changes.get("row_uid")
             g = self.gone.get(new_uid)
-            if new_uid not in self.made or new_uid in self.spawned or (g and g["card"] != card):
+            if (new_uid not in self.made or new_uid in self.spawned or (g and g["card"] != card)
+                    or not await _can_edit(self.db, card, self.user)):
                 return "這筆活動紀錄記的修改沒有被伺服器接受"
             place = conv_place(changes.get("old"))
             if g:
@@ -626,7 +627,9 @@ class _Guard:
         if changes.get("field") == "in":
             mine = await self._card_uid(card)
             g = self.gone.get(mine)
-            if mine not in self.made or mine in self.spawned or (g and changes.get("old") != await self._card_uid(g["card"])):
+            src = await self._one("SELECT id FROM tasks WHERE uid = ?", (changes["old"],)) if changes.get("old") else None
+            if (mine not in self.made or mine in self.spawned or not src or (g and src["id"] != g["card"])
+                    or not await _can_edit(self.db, src["id"], self.user)):
                 return "這筆活動紀錄記的修改沒有被伺服器接受"
             return None
         return "不支援的資料"

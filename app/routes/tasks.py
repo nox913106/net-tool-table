@@ -3401,13 +3401,17 @@ async def _to_card(db, src: dict, c, user: dict) -> int:
         await db.execute(f"UPDATE task_images SET task_id = ? WHERE task_id = ? AND comment_id IN ({moved})", (new_id, task_id, new_id))
         await db.execute("UPDATE task_images SET task_id = ?, comment_id = NULL WHERE comment_id = ?", (new_id, cid))     # → card files
         if own_time:                                # its own time: on a subtask of the same name (decision: keep, not refuse)
+            from ..sync import own_time_uid            # (one uid for it wherever it is made: sync._left_under)
             cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM task_comments WHERE task_id = ? AND is_task = 1 "
                                    "AND task_parent_id IS NULL", (new_id,))
             at = (await cur.fetchone())[0]
-            cur = await db.execute("""INSERT INTO task_comments (task_id, user_id, body, is_task, title, status, assignee_id, estimate_minutes,
+            own = own_time_uid(c["uid"]) if c["uid"] else None
+            cur = await db.execute("SELECT 1 FROM task_comments WHERE uid = ?", (own,))
+            own = None if await cur.fetchone() else own
+            cur = await db.execute("""INSERT INTO task_comments (uid, task_id, user_id, body, is_task, title, status, assignee_id, estimate_minutes,
                                                                  priority, started_at, completed_at, sort_order)
-                                      VALUES (?, ?, '', 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                                   (new_id, me, title, c["status"] or "new", c["assignee_id"], c["estimate_minutes"], c["priority"],
+                                      VALUES (?, ?, ?, '', 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   (own, new_id, me, title, c["status"] or "new", c["assignee_id"], c["estimate_minutes"], c["priority"],
                                     c["started_at"], c["completed_at"], at))
             await db.execute("UPDATE task_time SET task_id = ?, comment_id = ? WHERE comment_id = ?", (new_id, cur.lastrowid, cid))
         await db.execute("DELETE FROM task_comments WHERE id = ?", (cid,))
