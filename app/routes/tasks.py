@@ -586,6 +586,14 @@ def _match_form(k: str, v):
     return v
 
 
+async def _hold(db):
+    """Before an if_match check: the database's write lock, held until the request commits (or fails), so no other save
+    lands between the check and this one's own write (two saves of one field at the same moment: one gets 409).
+    The caller reads the stored values again after it. (A request that already wrote holds the lock already.)"""
+    if not db.in_transaction:
+        await db.execute("BEGIN IMMEDIATE")
+
+
 async def _check_if_match(db, want: Optional[dict], now: dict):
     """want: the request's if_match; now: {field: the stored value as GET returns it} for the fields it can check."""
     for k, v in (want or {}).items():
@@ -2107,6 +2115,8 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
         cur_task = await _get_visible(db, task_id, user)
         await _require_edit(db, task_id, user)
         if t.if_match:
+            await _hold(db)
+            cur_task = await _get_visible(db, task_id, user)      # as stored now that no one else can write
             card = (await _enrich(db, [dict(cur_task)], user))[0]
             await _check_if_match(db, t.if_match, {k: card.get(k) for k in CARD_MATCH})
         changes = {k: getattr(t, k) for k in t.model_fields_set if k not in ("assignees", "if_match")}
@@ -2696,6 +2706,8 @@ async def edit_comment(task_id: int, comment_id: int, body: CommentEdit, request
         if not (await _comment_rights(db, task_id, c, user))["edit_body"]:
             raise HTTPException(status_code=403, detail="只能修改自己的留言")
         if body.if_match:
+            await _hold(db)
+            c = await _comment(db, task_id, comment_id)           # as stored now that no one else can write
             await _check_if_match(db, body.if_match, {"body": c["body"]})
         cur = await db.execute("SELECT COUNT(*) AS n FROM task_images WHERE comment_id = ?", (comment_id,))
         if not body.body and not c["is_task"] and not (await cur.fetchone())["n"]:
@@ -2858,6 +2870,12 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
         if not editor and ("is_task" in sent or not rights["edit_task"] or ("assignee" in sent and not rights["assign"])):
             raise HTTPException(status_code=403, detail="只有能編輯這張卡片的人可以設定或指派子任務；子任務負責人可以修改其他內容（上層子任務的負責人也可以指派下層）")
         if body.if_match:
+            await _hold(db)
+            c = await _comment(db, task_id, comment_id)           # as stored now that no one else can write
+            rights = await _comment_rights(db, task_id, c, user)
+            editor = rights["editor"]
+            if not editor and ("is_task" in sent or not rights["edit_task"] or ("assignee" in sent and not rights["assign"])):
+                raise HTTPException(status_code=403, detail="只有能編輯這張卡片的人可以設定或指派子任務；子任務負責人可以修改其他內容（上層子任務的負責人也可以指派下層）")
             await _check_if_match(db, body.if_match, await _subtask_now(db, c))
         is_task = bool(c["is_task"]) if body.is_task is None else body.is_task
         if not is_task:

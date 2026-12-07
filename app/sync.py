@@ -540,8 +540,8 @@ async def merge(db, payload: dict, *, server: bool, guard: Optional[Guard] = Non
                 continue
             if uid and any(t == table and u == uid for t, u, _ in rep.rejected):
                 continue                                 # the rest of that row was refused: so is this
-            if uid and guard and uid not in force:       # a changed reference of a row we had (a subtask moved under a new
-                cur = await db.execute(f"SELECT rowid AS _rid, * FROM {table} WHERE rowid = ?", (rowid,))   # one): checked too
+            if uid and guard and uid not in force:       # a changed reference (a subtask moved under a new one, or a row
+                cur = await db.execute(f"SELECT rowid AS _rid, * FROM {table} WHERE rowid = ?", (rowid,))   # put in above): checked too
                 local = await cur.fetchone()
                 if local is None or local[field] == target:
                     continue
@@ -670,6 +670,8 @@ async def _left_under(db, local, rep: "Report", guard=None):
                 keep = cur.lastrowid
             await db.execute("UPDATE task_time SET task_id = ?, comment_id = ? WHERE comment_id = ?", (card, keep, cid))
             n += 1
+        if n and local["started_at"]:                     # the card takes the item's actual start, as the conversion does
+            await db.execute("UPDATE tasks SET started_at = ? WHERE id = ? AND started_at IS NULL", (local["started_at"], card))
     if n:
         rep.cards |= {card, local["task_id"]}
         rep.rollup |= {card, local["task_id"]}
@@ -743,8 +745,8 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
                                (uid, *cols.values()))
         rowid = cur.lastrowid
         ids.remember(table, uid, rowid)
-        for f, ref_table, ref_uid in later:
-            pending_refs.append((table, rowid, f, ref_table, ref_uid, None))
+        for f, ref_table, ref_uid in later:              # (checked when set, as a change: e.g. two rows of a push under
+            pending_refs.append((table, rowid, f, ref_table, ref_uid, uid))   # each other went in without each other)
         if tomb:
             await db.execute("DELETE FROM sync_tomb WHERE tbl = ? AND uid = ?", (table, uid))
         await _write_clocks(db, table, uid, [(f, *c) for f, c in rc.items()], await next_seq(db))

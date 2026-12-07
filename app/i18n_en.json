@@ -242,6 +242,7 @@
  "工時必須是數字": "Hours must be a number",
  "工時要在 0～200 小時之間": "Hours must be 0–200",
  "工時要在 1 分鐘到 24 小時之間": "Time must be between 1 minute and 24 hours",
+ "工時資料不正確": "This time entry is not valid",
  "工時說明": "Time note",
  "已取消": "Canceled",
  "已在瀏覽器拒絕這台電腦的連結": "The link of this computer was denied in the browser",
