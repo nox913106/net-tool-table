@@ -23,6 +23,7 @@ sync_clock remembers the version last seen from the other side, which tells a re
 from a field the other side never touched).
 """
 import asyncio
+import contextlib
 import json
 import secrets
 from typing import Awaitable, Callable, Dict, List, Optional
@@ -491,7 +492,100 @@ async def merge(db, payload: dict, *, server: bool, guard: Optional[Guard] = Non
                 await db.execute(f"DELETE FROM sync_clock WHERE tbl = ? AND uid NOT IN (SELECT uid FROM {table} WHERE uid IS NOT NULL)", (table,))
     finally:
         await db.execute("DELETE FROM sync_ctx")
+    await _follow(db, rep)
     return rep
+
+
+@contextlib.asynccontextmanager
+async def _stamped(db):
+    """Writes the other side must get too (a repair after its change): stamped by the capture triggers like a change
+    made here (sync_ctx lifted meanwhile); not listed in 活動紀錄 (the change they follow is listed where it was made)."""
+    from .database import AUTO_OFF, activity
+    cur = await db.execute("SELECT COUNT(*) FROM sync_ctx")
+    had = (await cur.fetchone())[0]
+    await db.execute("DELETE FROM sync_ctx")
+    try:
+        async with activity(db, AUTO_OFF):
+            yield
+    finally:
+        if had:
+            await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
+
+
+async def _follow(db, rep: "Report"):
+    """A reply, a subtask, time and files belong to the card of the item they are under. 轉成卡片 on one side while the
+    other added rows under the items that moved: those rows were not part of the move and would stay on the card the
+    items left; they follow their item here (and the other side gets the same)."""
+    cards = {c for c in rep.cards if c}
+    for _ in range(64):                                   # one level of items per round
+        if not cards:
+            return
+        many = len(cards) > 400                           # a first pull: look at every row instead
+        marks = ",".join("?" * len(cards))
+        on = (lambda a, b: "1") if many else (lambda a, b: f"({a}.task_id IN ({marks}) OR {b}.task_id IN ({marks}))")
+        args = () if many else (*cards, *cards)
+        moved = []
+        for sql in (f"""SELECT 'task_comments', k.rowid, k.task_id, p.task_id, k.is_task FROM task_comments k
+                        JOIN task_comments p ON p.id = COALESCE(k.parent_id, k.task_parent_id) WHERE p.task_id != k.task_id AND {on('k', 'p')}""",
+                    f"""SELECT 'task_time', x.rowid, x.task_id, c.task_id, 0 FROM task_time x JOIN task_comments c ON c.id = x.comment_id
+                        WHERE c.task_id != x.task_id AND {on('x', 'c')}""",
+                    f"""SELECT 'task_images', x.rowid, x.task_id, c.task_id, 0 FROM task_images x JOIN task_comments c ON c.id = x.comment_id
+                        WHERE c.task_id != x.task_id AND {on('x', 'c')}"""):
+            cur = await db.execute(sql, args)
+            moved += await cur.fetchall()
+        if not moved:
+            return
+        async with _stamped(db):
+            for table, rowid, was, to, is_task in moved:
+                await db.execute(f"UPDATE {table} SET task_id = ? WHERE rowid = ?", (to, rowid))
+                rep.cards |= {was, to}
+                if is_task:
+                    rep.rollup |= {was, to}
+        cards = {to for _, _, _, to, _ in moved}
+
+
+async def _left_under(db, local, rep: "Report", guard=None):
+    """A subtask deleted on the other side because it became a card there (the card took over its uid): what was added
+    here under it meanwhile goes to that card, as the conversion does — the items below to its top level, its comments
+    become card comments, its files card files, its own time a subtask of its name (the card's one when it has it)."""
+    if not local["is_task"]:
+        return
+    cur = await db.execute("SELECT id FROM tasks WHERE uid = ?", (local["uid"],))
+    card = await cur.fetchone()
+    if not card:
+        return
+    card, cid = card[0], local["_rid"]
+    if guard and await guard("task_comments", local["uid"], dict(local), {"task_id": card}, "update"):
+        return                                            # (the server: only one who may move it to that card)
+    async with _stamped(db):
+        n = 0
+        for sql in ("UPDATE task_comments SET task_id = ?, task_parent_id = NULL WHERE task_parent_id = ?",
+                    "UPDATE task_comments SET task_id = ?, parent_id = NULL WHERE parent_id = ?",
+                    "UPDATE task_images SET task_id = ?, comment_id = NULL WHERE comment_id = ?"):
+            cur = await db.execute(sql, (card, cid))
+            n += cur.rowcount
+        cur = await db.execute("SELECT COUNT(*) FROM task_time WHERE comment_id = ?", (cid,))
+        if (await cur.fetchone())[0]:
+            cur = await db.execute("""SELECT id FROM task_comments WHERE task_id = ? AND is_task = 1 AND task_parent_id IS NULL
+                                      AND title IS ? ORDER BY id LIMIT 1""", (card, local["title"]))
+            keep = await cur.fetchone()
+            if keep:
+                keep = keep[0]
+            else:
+                cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM task_comments WHERE task_id = ? AND is_task = 1 "
+                                       "AND task_parent_id IS NULL", (card,))
+                at = (await cur.fetchone())[0]
+                cur = await db.execute("""INSERT INTO task_comments (task_id, user_id, body, is_task, title, status, assignee_id,
+                                                                     estimate_minutes, priority, started_at, completed_at, sort_order)
+                                          VALUES (?, ?, '', 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                       (card, local["user_id"], local["title"], local["status"] or "new", local["assignee_id"],
+                                        local["estimate_minutes"], local["priority"], local["started_at"], local["completed_at"], at))
+                keep = cur.lastrowid
+            await db.execute("UPDATE task_time SET task_id = ?, comment_id = ? WHERE comment_id = ?", (card, keep, cid))
+            n += 1
+    if n:
+        rep.cards |= {card, local["task_id"]}
+        rep.rollup |= {card, local["task_id"]}
 
 
 async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, guard, force, log, blob_for):
@@ -690,6 +784,10 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
     if local is not None:
         mine = (await clocks(db, table, [uid])).get(uid, {})
         newest = max(((x[0], x[1]) for x in mine.values()), default=("", ""))
+        if table == "task_comments" and newest > ts and local["is_task"]:      # 轉成卡片 there: it lives on as the card that
+            cur = await db.execute("SELECT 1 FROM tasks WHERE uid = ?", (uid,))  # took its uid (not kept here as a second copy)
+            if await cur.fetchone():
+                newest = ts
         if not force and newest > ts:
             rep.kept.add((table, uid))                     # edited after it was deleted: the row stays
             if not server and table == "tasks":            # send the whole card back up so it reappears there
@@ -709,6 +807,8 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
                 await _log(db, "refused", table, uid, note=rep.reasons.get(uid) or "伺服器不接受這筆資料，已從本機移除", card=title)
             elif table == "tasks" or any(x[2] for x in mine.values()):
                 await _log(db, "deleted", table, uid, note="另一端刪除了這筆資料", card=title)
+        if table == "task_comments":
+            await _left_under(db, local, rep, None if force else guard)   # 轉成卡片 there: what was added here under it goes to its card
         files = []
         if table in ("tasks", "task_comments", "task_images"):
             col = {"tasks": "task_id", "task_comments": "comment_id", "task_images": "rowid"}[table]

@@ -2019,13 +2019,16 @@ const TTBoard = window.TTBoard = (() => {
     return lines.join('\n');
   }
   async function toCard(c, t) {
-    if (!(await askBox(toCardQuestion(c, t), _t('轉成卡片'), { primary: true }))) return;
+    const back = document.activeElement;           // the ⋯ the menu came from: where the focus returns when nothing happens
+    const refocus = () => { if (back?.isConnected && back !== document.body) back.focus({ preventScroll: true }); };
+    if (!(await askBox(toCardQuestion(c, t), _t('轉成卡片'), { primary: true }))) { refocus(); return; }
     const title = t.titleOf(c);
+    let res;
     try {
       await t.flush?.();
-      const res = await api(`/api/tasks/${t.cardId}/comments/${c.id}/to-card`, { method: 'POST' });
-      await t.done(res.id, title);
-    } catch (e) { toast(e.message, true); }
+      res = await api(`/api/tasks/${t.cardId}/comments/${c.id}/to-card`, { method: 'POST' });
+    } catch (e) { toast(e.message, true); refocus(); return; }
+    try { await t.done(res.id, title); } catch (e) { toast(e.message, true); }
   }
 
   // ----------------------------------------------------------------- subtask fields
