@@ -82,6 +82,10 @@ TABLES: Dict[str, dict] = {
     },
 }
 ORDER = tuple(TABLES)
+# the order a batch is applied in: the people on a card before its subtasks (an item assigned to someone @mentioned
+# in the same sync window), the insert-only 活動紀錄 after everything else (see merge)
+MERGE_ORDER = ("tasks", "task_members", "task_comments", "task_watch", "task_time", "task_images", "nodes", "task_activity")
+assert set(MERGE_ORDER) == set(ORDER)
 BOARD = ("tasks", "task_comments", "task_members", "task_watch", "task_time", "task_images", "task_activity")
 WATCH_UID = ("(SELECT t.uid FROM tasks t WHERE t.id = {r}.task_id) || '|' || "
              "(SELECT u.username FROM users u WHERE u.id = {r}.user_id) || '|watch'")
@@ -445,28 +449,90 @@ async def _card_title(db, table: str, rowid) -> Optional[str]:
     return r[0] if r else None
 
 
+def _parents_first(table: str, rows: List[dict]) -> List[dict]:
+    """Rows of one table, each after the rows of the same batch it points at (a subtask after the item it goes
+    below, a reply after its comment), so a check sees the parent a copy made in the same sync window."""
+    own = [f for f, t in TABLES[table]["refs"].items() if t == table]
+    if not own or len(rows) < 2:
+        return rows
+    by_uid = {r["uid"]: r for r in rows}
+    out, state = [], {}                                 # uid → 1 being placed, 2 placed
+    for root in rows:
+        stack = [(root, False)]
+        while stack:
+            r, ready = stack.pop()
+            u = r["uid"]
+            if ready:
+                if state.get(u) != 2:
+                    state[u] = 2
+                    out.append(r)
+                continue
+            if state.get(u):
+                continue                                # placed, or on the way (a loop: placed where it is)
+            state[u] = 1
+            stack.append((r, True))
+            for f in own:
+                p = by_uid.get(r["v"].get(f)) if isinstance(r["v"].get(f), str) else None
+                if p is not None and not state.get(p["uid"]):
+                    stack.append((p, False))
+    return out
+
+
+RETRY_ROUNDS = 25          # rows refused on the first try are tried again while others get in (dependent moves)
+
+
 async def merge(db, payload: dict, *, server: bool, guard: Optional[Guard] = None, force: frozenset = frozenset(),
                 log: bool = False, blob_for: Optional[Callable[[str], Awaitable[Optional[tuple]]]] = None,
-                reasons: Optional[Dict[str, str]] = None) -> Report:
+                reasons: Optional[Dict[str, str]] = None, quiet: frozenset = frozenset()) -> Report:
     """Apply rows and deletions from the other side. The caller commits.
 
     server  True on the server: unknown accounts become NULL, attachments need an uploaded file
-    guard   (table, uid, local row or None, changed fields, 'insert'|'update'|'delete') → reason to refuse
+    guard   (table, uid, local row or None, changed fields, 'insert'|'update'|'delete') → reason to refuse; a guard with a
+            bind(report, payload) attribute is told the report and the payload first (it may look at what it refused)
     force   uids whose values are taken as they are (the server's verdict after a refusal)
-    log     standalone copy: keep both versions of a field changed on both sides (sync_log)"""
+    log     standalone copy: keep both versions of a field changed on both sides (sync_log)
+    quiet   forced uids the server took back without a reason to show (records of changes it did not take)
+
+    Order: the rows (tables in MERGE_ORDER, parents first within a table), then once more the rows refused on the
+    first try (a check may depend on a later row of the same batch: an item moved out from under another before that
+    one moves below it), the references that arrived late, the deletions (also tried again: a reply goes with its
+    comment) and last the insert-only 活動紀錄 rows, which may then be checked against everything refused above."""
     rep = Report()
     rep.reasons = dict(reasons or {})
     ids = Ids(db, server=server, people=payload.get("users") or {})
     pending_refs: List[tuple] = []
+    if guard is not None and hasattr(guard, "bind"):
+        guard.bind(rep, payload)
     await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
     try:
         by_table: Dict[str, List[dict]] = {}
         for r in payload.get("rows") or []:
             if isinstance(r, dict) and r.get("t") in TABLES and isinstance(r.get("uid"), str) and isinstance(r.get("v"), dict):
                 by_table.setdefault(r["t"], []).append(r)
-        for table in ORDER:
-            for r in by_table.get(table, []):
-                await _merge_row(db, table, r, ids, rep, pending_refs, server, guard, r["uid"] in force, log, blob_for)
+        later = []
+
+        async def one(table, r) -> bool:
+            n = len(rep.rejected)
+            await _merge_row(db, table, r, ids, rep, pending_refs, server, guard, r["uid"] in force, log, blob_for, quiet)
+            return len(rep.rejected) == n
+
+        for table in MERGE_ORDER:
+            if TABLES[table].get("insert_only"):
+                continue
+            for r in _parents_first(table, by_table.get(table, [])):
+                if not await one(table, r) and guard:
+                    later.append((table, r))
+        for _ in range(RETRY_ROUNDS):
+            if not later:
+                break
+            still = []
+            for table, r in later:
+                rep.rejected = [x for x in rep.rejected if not (x[0] == table and x[1] == r["uid"])]
+                if not await one(table, r):
+                    still.append((table, r))
+            if len(still) == len(later):
+                break
+            later = still
         for table, rowid, field, ref_table, ref_uid, uid in pending_refs:     # rows that arrived after the row pointing at them
             target = await ids.id_of(ref_table, ref_uid)
             if target is None:
@@ -483,18 +549,39 @@ async def merge(db, payload: dict, *, server: bool, guard: Optional[Guard] = Non
                     rep.rejected.append((table, uid, why))
                     continue
             await db.execute(f"UPDATE {table} SET {field} = ? WHERE rowid = ?", (target, rowid))
-        for tomb in payload.get("tombs") or []:
-            if isinstance(tomb, dict) and tomb.get("t") in TABLES and isinstance(tomb.get("uid"), str):
-                await _merge_tomb(db, tomb, ids, rep, server, guard, tomb["uid"] in force, log)
-        if rep.files_removed or any(t.get("t") in ("tasks", "task_comments", "nodes") for t in payload.get("tombs") or []):
+        tombs = [t for t in payload.get("tombs") or [] if isinstance(t, dict) and t.get("t") in TABLES and isinstance(t.get("uid"), str)]
+        later = []
+        for tomb in tombs:
+            n = len(rep.rejected)
+            await _merge_tomb(db, tomb, ids, rep, server, guard, tomb["uid"] in force, log, quiet)
+            if len(rep.rejected) > n and guard:
+                later.append(tomb)
+        for _ in range(RETRY_ROUNDS):                   # e.g. someone else's reply, refused before its comment went
+            if not later:
+                break
+            still = []
+            for tomb in later:
+                rep.rejected = [x for x in rep.rejected if not (x[0] == tomb["t"] and x[1] == tomb["uid"])]
+                n = len(rep.rejected)
+                await _merge_tomb(db, tomb, ids, rep, server, guard, tomb["uid"] in force, log, quiet)
+                if len(rep.rejected) > n:
+                    still.append(tomb)
+            if len(still) == len(later):
+                break
+            later = still
+        if rep.files_removed or any(t.get("t") in ("tasks", "task_comments", "nodes") for t in tombs):
             for table in ORDER:                         # clocks of rows removed by a cascade
                 await db.execute(f"DELETE FROM sync_clock WHERE tbl = ? AND uid NOT IN (SELECT uid FROM {table} WHERE uid IS NOT NULL)", (table,))
+        for table in MERGE_ORDER:                       # 活動紀錄 last: what it records was taken (or refused) above
+            if TABLES[table].get("insert_only"):
+                for r in by_table.get(table, []):
+                    await _merge_row(db, table, r, ids, rep, pending_refs, server, guard, r["uid"] in force, log, blob_for, quiet)
     finally:
         await db.execute("DELETE FROM sync_ctx")
     return rep
 
 
-async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, guard, force, log, blob_for):
+async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, guard, force, log, blob_for, quiet=frozenset()):
     spec = TABLES[table]
     uid, vals, rc = r["uid"], r["v"], r.get("c") or {}
     rc = {f: (c[0] or "", c[1] or "") for f, c in rc.items() if f in spec["fields"] and isinstance(c, (list, tuple)) and len(c) == 2}
@@ -569,7 +656,7 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
         await _write_clocks(db, table, uid, [(f, *c) for f, c in rc.items()], await next_seq(db))
         rep.applied += 1
         rep.inserted.append((table, uid, rowid))
-        if force and log and table == "tasks" and uid in rep.reasons:
+        if force and log and table == "tasks" and uid in rep.reasons and uid not in quiet:
             await _log(db, "refused", table, uid, note=rep.reasons[uid] + "：已還原這張卡片", card=cols.get("title"))
         if table == "tasks" or spec["card"]:
             rep.cards.add(rowid if table == "tasks" else cols.get(spec["card"]))
@@ -626,7 +713,7 @@ async def _merge_row(db, table, r, ids: Ids, rep: Report, pending_refs, server, 
             changes[f] = v
             if both:
                 conflicts.append((f, local[f], v, "theirs"))
-            elif force and log and here[2] and f not in QUIET_FIELDS:
+            elif force and log and here[2] and f not in QUIET_FIELDS and uid not in quiet:
                 await _log(db, "refused", table, uid, f, local[f], v, rep_reason(rep, table, uid))
         take.append((f, *theirs))
     if changes and guard and not force:
@@ -677,7 +764,7 @@ def rep_reason(rep: "Report", table: str, uid: str) -> str:
     return rep.reasons.get(uid) or "伺服器拒絕了這項修改（權限不足）"
 
 
-async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log):
+async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log, quiet=frozenset()):
     table, uid = tomb["t"], tomb["uid"]
     ts = (tomb.get("ts") or "", tomb.get("dev") or "")
     cur = await db.execute(f"SELECT rowid AS _rid, * FROM {table} WHERE uid = ?", (uid,))
@@ -706,7 +793,8 @@ async def _merge_tomb(db, tomb, ids: Ids, rep: Report, server, guard, force, log
         if log:
             title = await _card_title(db, table, local["_rid"])
             if force:
-                await _log(db, "refused", table, uid, note=rep.reasons.get(uid) or "伺服器不接受這筆資料，已從本機移除", card=title)
+                if uid not in quiet:                    # (quiet: the record of a change that was not taken, or one the server redid)
+                    await _log(db, "refused", table, uid, note=rep.reasons.get(uid) or "伺服器不接受這筆資料，已從本機移除", card=title)
             elif table == "tasks" or any(x[2] for x in mine.values()):
                 await _log(db, "deleted", table, uid, note="另一端刪除了這筆資料", card=title)
         files = []
@@ -753,8 +841,11 @@ async def clear_sent(db, payload: dict, keep: set):
         if (r["t"], r["uid"]) in keep:
             continue
         for f, c in (r.get("c") or {}).items():
-            await db.execute("UPDATE sync_clock SET dirty = 0, base_ts = ts, base_dev = dev "
-                             "WHERE tbl = ? AND uid = ? AND field = ? AND ts = ? AND dev = ?", (r["t"], r["uid"], f, c[0], c[1]))
+            # edited again meanwhile: still to send, but the server holds the version sent, so its echo of that
+            # version (a pull in between) is not a change made on both sides
+            await db.execute("""UPDATE sync_clock SET dirty = CASE WHEN ts = ? AND dev = ? THEN 0 ELSE dirty END, base_ts = ?, base_dev = ?
+                                WHERE tbl = ? AND uid = ? AND field = ? AND ((ts = ? AND dev = ?) OR dirty = 1)""",
+                             (c[0], c[1], c[0], c[1], r["t"], r["uid"], f, c[0], c[1]))
     for t in payload.get("tombs") or []:
         if (t["t"], t["uid"]) in keep:
             continue

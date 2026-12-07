@@ -3625,6 +3625,8 @@ async def subtask_timer(task_id: int, comment_id: int, body: TimerIn, request: R
                              (task_id, comment_id, uid, body.work_date))
             if (c["status"] or "new") == "new":
                 await db.execute("UPDATE task_comments SET status = 'ongoing' WHERE id = ?", (comment_id,))
+                if c["task_parent_id"]:                # its parents follow, as for any status change (update_subtask)
+                    await rollup_subtask(db, c["task_parent_id"])
                 await rollup_status(db, task_id)
         else:
             cur = await db.execute("SELECT id FROM task_time WHERE ended_at IS NULL AND started_at IS NOT NULL AND user_id IS ? AND comment_id = ?",

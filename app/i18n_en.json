@@ -666,5 +666,10 @@
  "工時只能記在同一張卡片的子任務上": "Time can only be logged on a subtask of the same card",
  "只有能編輯兩張卡片的人可以把附件移到別張卡片": "Only people who can edit both cards can move an attachment to another card",
  "附件只能放在同一張卡片的留言或子任務上": "An attachment can only belong to a comment or subtask of the same card",
- "{0} 把子任務「{1}」轉成卡片，指派給你": "{0} turned the subtask “{1}” into a card and assigned it to you"
+ "{0} 把子任務「{1}」轉成卡片，指派給你": "{0} turned the subtask “{1}” into a card and assigned it to you",
+ "不能修改留言的作者": "A comment's author cannot be changed",
+ "伺服器已經記錄了這項系統修改": "The server already recorded this system change",
+ "只有能編輯卡片的人可以設定基準日期": "Only people who can edit the card can set the baseline dates",
+ "回覆只能放在同一張卡片的留言底下": "A reply can only go under a comment on the same card",
+ "這筆活動紀錄記的修改沒有被伺服器接受": "The server did not accept the change this activity entry records"
 }

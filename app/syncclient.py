@@ -867,7 +867,8 @@ async def _push(cfg):
     try:
         await _offset(db, res.get("now"), sent)
         rep = await sync.merge(db, {"rows": res.get("rows") or [], "tombs": res.get("tombs") or [], "users": res.get("users") or {}},
-                               server=False, log=True, force=frozenset(res.get("force") or []), reasons=res.get("reasons") or {})
+                               server=False, log=True, force=frozenset(res.get("force") or []), reasons=res.get("reasons") or {},
+                               quiet=frozenset(res.get("quiet") or []))
         keep = {(t, u) for t, u in res.get("deferred") or []}
         await sync.clear_sent(db, payload, keep)
         if note_ids:                                     # sent: the server has them now (others' copies are not kept here)
