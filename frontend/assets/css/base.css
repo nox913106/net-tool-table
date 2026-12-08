@@ -397,6 +397,7 @@ kbd {
   z-index: 100;
   display: grid;
   place-items: start center;
+  grid-template-columns: minmax(0, 1fr);   /* the card is never wider than the screen, whatever it holds */
   padding: 10vh 16px 16px;
   background: var(--overlay);
   backdrop-filter: blur(4px);
