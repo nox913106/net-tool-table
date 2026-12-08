@@ -217,6 +217,7 @@ body { font-family: var(--font); background: var(--bg); }
 .segmented { background: var(--bg-2); border: 1px solid var(--border); padding: 2px; gap: 2px; }
 .segmented button { height: 30px; font-family: var(--mono); font-size: 12px; font-weight: 600; letter-spacing: .03em; }
 .segmented button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+@media (max-width: 640px) { .segmented button { height: auto; min-height: 30px; padding-block: 4px; } }   /* a label that wraps on a phone makes the button taller instead of being cut */
 
 /* ---------- inputs ---------- */
 .input, .select, .textarea { background: var(--surface-2); border: 1px solid var(--border); }

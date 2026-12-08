@@ -93,7 +93,7 @@
 .dash-grid.one { grid-template-columns: minmax(0, 1fr); }
 .dash-dept { border-radius: var(--r-xl); border: 1px solid var(--border); background: var(--surface); padding: 14px 16px 12px; min-width: 0; }
 .dash-dept > header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.dash-dept h2 { font-size: 18px; font-weight: 750; margin-right: auto; }
+.dash-dept h2 { font-size: 18px; font-weight: 750; margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
 .dash-dept .dash-lock { width: 30px; height: 30px; }
 .dash-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); margin-bottom: 10px; }
 .dash-legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -104,6 +104,7 @@
 .dash-person.is-off { opacity: .5; }
 .dash-who { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; min-width: 0; }
 .dash-who span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-who > .dash-linkish { min-width: 0; overflow-wrap: anywhere; }   /* a long name wraps instead of widening the page on a phone */
 .dash-person-n { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
 .dash-dept.is-wide .dash-person { grid-template-columns: minmax(150px, 16em) minmax(0, 1fr) 2.6em 6em; padding: 7px 6px; }
 .dash-dept.is-wide .dash-bar { height: 24px; }
