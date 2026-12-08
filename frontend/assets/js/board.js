@@ -4547,7 +4547,7 @@ const TTBoard = window.TTBoard = (() => {
       document.body.append(pop);
       const r = btn.getBoundingClientRect();
       pop.style.top = `${r.bottom + 8}px`;
-      pop.style.right = `${Math.max(8, window.innerWidth - r.right - 8)}px`;
+      pop.style.right = `${Math.max(8, Math.min(window.innerWidth - r.right - 8, window.innerWidth - pop.offsetWidth - 8))}px`;   // under the bell, never past the left edge (phones)
       paint(alerts());
       setTimeout(() => { document.addEventListener('mousedown', outside); document.addEventListener('keydown', esc); }, 0);
     });

@@ -442,7 +442,7 @@ a.net-chip:hover { border-color: var(--accent-line); color: var(--text); }
 .palette-card { width: min(680px, 100%); max-height: 72vh; }
 .palette-input { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
 .palette-input-icon svg { width: 20px; height: 20px; display: block; color: var(--accent-text); }
-.palette-input input { flex: 1; border: 0; outline: none; background: transparent; font-size: 17px; color: var(--text); }
+.palette-input input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 17px; color: var(--text); }   /* Esc stays inside on a narrow phone */
 .palette-input input::placeholder { color: var(--text-3); }
 .palette-results { overflow-y: auto; padding: 6px 8px 10px; flex: 1; }
 .palette-group { padding: 12px 12px 6px; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; color: var(--text-3); text-transform: uppercase; }
@@ -783,7 +783,7 @@ body.kb-is-dragging .kb-col.kb-col-empty.drop-over::after { content: "⬇"; disp
 .kb-ed-errable.is-invalid :is(.input, .select, .textarea, .rt, .kb-tag-edit) { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
 .kb-ed-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 24px; font-size: 13.5px; }
 .kb-ed-bar.is-block { background: var(--crit-bg); border-bottom: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); }
-.kb-ed-bar-text { flex: 1 1 240px; font-weight: 600; }
+.kb-ed-bar-text { flex: 1 1 240px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }   /* a link in the reason wraps */
 .kb-ed-bar .input { flex: 1 1 240px; min-width: 0; }
 .kb-ed-block[hidden], .kb-ed-ro[hidden] { display: none; }
 .kb-ed-block { flex: none; }
@@ -828,7 +828,7 @@ button.kb-ed-pv:hover { background: var(--surface-hover); }
 .kb-ed-prop:not(.is-open) > .kb-ed-err-slot { padding-left: 88px; }
 :lang(en) .kb-ed-pl { width: 96px; }                               /* “Reminder !”, “Assignees !” */
 :lang(en) .kb-ed-prop:not(.is-open) > .kb-ed-err-slot { padding-left: 108px; }
-.kb-ed-people, .kb-ed-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kb-ed-people, .kb-ed-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }   /* a long tag shortens on a phone */
 .kb-ed-person { display: inline-flex; align-items: center; gap: 6px; }
 .kb-ed-dt { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 8px; }
 .kb-ed-dt-l { font-size: 12.5px; color: var(--text-2); }
@@ -1050,7 +1050,7 @@ span.kb-ed-file-name { cursor: default; }
 /* menus in the editor (status, priority, ⋯) and its「仍要關閉？」question */
 .kb-menu { position: fixed; z-index: 150; min-width: 180px; max-width: min(320px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; padding: 4px; display: flex; flex-direction: column;
   background: var(--surface-solid); border: 1px solid var(--reticle); box-shadow: var(--shadow-lg); }
-.kb-menu-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; padding-inline-start: calc(10px + min(var(--i, 0), 5) * 14px); background: none; border: 0; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.kb-menu-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; padding-inline-start: calc(10px + min(var(--i, 0), 5) * 14px); background: none; border: 0; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .kb-menu-item:hover, .kb-menu-item:focus { background: var(--surface-hover); outline: none; }
 .kb-menu-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .kb-menu-item:disabled { opacity: .5; cursor: not-allowed; }
@@ -1595,6 +1595,7 @@ body.kb-selecting .view { padding-bottom: 140px; }   /* the last cards scroll cl
 /* forced update: covers the page until this copy runs the server's version */
 .modal.sync-update { z-index: 400; backdrop-filter: blur(8px); }
 .sync-update-card { width: min(520px, 100%); }
+.sync-update-card .modal-body p { overflow-wrap: anywhere; }   /* a download address in the error wraps */
 .sync-update-card .modal-head h3 { display: flex; align-items: center; gap: 8px; }
 .sync-update-card .modal-head h3 svg { width: 18px; height: 18px; flex: none; }
 .sync-update-card .muted { color: var(--text-2); font-size: 13px; }
@@ -2166,7 +2167,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .sync-alt > .btn { white-space: normal; height: auto; min-height: 38px; padding-block: 7px; }   /* a long label (English) wraps on a phone instead of widening the dialog */
 .sync-browser { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 10px; border: 1px dashed var(--border); }
 .sync-code { font-size: 22px; font-weight: 700; letter-spacing: .12em; }
-.kb-imp-people { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.kb-imp-people { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-size: 13px; overflow-wrap: anywhere; }
 .kb-imp-people .err { color: var(--danger); }
 .kb-col.kb-flash { animation: kb-flash 1.6s ease; }
 .board-from { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; margin-bottom: 10px; border: 1px solid var(--accent-line, var(--border));
@@ -2320,7 +2321,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .aipm-title h2 span { font-weight: 500; color: var(--text-2); }
 .aipm-logo { display: grid; place-items: center; width: 34px; height: 34px; flex: none; background: var(--accent-soft); color: var(--accent-text); }
 .aipm-logo svg { width: 18px; height: 18px; }
-.aipm-sub { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.aipm-sub { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-3); margin-top: 2px; overflow-wrap: anywhere; }
 .aipm-bad { color: var(--danger); }
 .aipm-tabs { display: none; margin: 8px 16px 0; }
 .aipm-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); }
@@ -2338,7 +2339,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .aipm-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
 .aipm-pics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .aipm-pic img { display: block; width: 120px; height: 84px; object-fit: cover; border: 1px solid var(--border); }
-.aipm-und { margin: 0 0 6px; font-size: 13px; color: var(--text-2); border-left: 3px solid var(--accent); padding-left: 8px; }
+.aipm-und { margin: 0 0 6px; font-size: 13px; color: var(--text-2); border-left: 3px solid var(--accent); padding-left: 8px; overflow-wrap: anywhere; }
 .aipm-fc { margin-top: 8px; border-top: 1px dashed var(--border); padding-top: 8px; }
 .aipm-fc h4 { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 0 0 4px; }
 .aipm-fc h4 svg { width: 14px; height: 14px; color: var(--warning); }
@@ -2382,7 +2383,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .aipm-due { margin-left: auto; font-size: 12px; color: var(--warning); }
 .aipm-pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.6 var(--font, inherit); background: var(--surface-2); padding: 6px 9px; border-left: 3px solid var(--border-strong); max-height: 180px; overflow: auto; }
 .aipm-opts { display: flex; flex-wrap: wrap; gap: 6px; }
-.aipm-opt { white-space: normal; text-align: left; }
+.aipm-opt { white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .aipm-done li { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; font-size: 13px; overflow-wrap: anywhere; }
 .aipm-st { font-size: 11px; padding: 0 6px; border: 1px solid var(--border-strong); color: var(--text-3); flex: none; }
 .aipm-st.st-applied, .aipm-st.st-resolved, .aipm-st.st-answered { color: var(--success); border-color: currentColor; }
@@ -2398,6 +2399,11 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
   .aipm-chat { border-right: 0; }
   .aipm[data-tab="chat"] .aipm-board, .aipm[data-tab="board"] .aipm-chat { display: none; }
   .aipm-sub span:nth-child(n+3) { display: none; }
+  /* the title and × keep the first row; “ask for a review” goes under the title */
+  .aipm-head { flex-wrap: wrap; }
+  .aipm-head > .aipm-title { flex: 1 1 calc(100% - 60px); }
+  .aipm-head > .spacer { display: none; }
+  .aipm-head > .btn { order: 1; margin-left: 44px; }
   .aipm-msg { max-width: 100%; }
 }
 .aipm-rule { margin: 0 0 4px; }
