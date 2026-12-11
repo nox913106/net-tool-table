@@ -1425,6 +1425,16 @@ body.kb-selecting .view { padding-bottom: 140px; }   /* the last cards scroll cl
   border-radius: 5px; padding: 0 5px; line-height: 17px; }
 .kb-lanes .kb-team-tag { display: none; }
 .kb-lanes .kb-list { max-height: none; min-height: 64px; overflow: visible; }
+@media (max-width: 640px) {
+  /* 依人員 on a phone: the person is a row above their cards (it stays put while the columns scroll), not a 210px column
+     beside them that the cards slide under; a status column is about a screen wide, as on the normal board */
+  .kb-lane { width: max-content; min-width: 0; grid-template-columns: repeat(var(--kb-cols), calc((100vw - 28px) * .84)); }
+  .kb-lane > .kb-lane-who { grid-column: 1 / -1; justify-self: start; box-sizing: border-box; width: calc(100vw - 28px); }
+  .kb-lane-head > .kb-lane-who { display: none; }
+  .kb-lane-name { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .kb-lane-name > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }   /* a long name or department wraps inside the row */
+  .kb-lane-head > .kb-lane-col, .kb-lane-cell { scroll-snap-align: start; }
+}
 
 /* ---- focus mode: people bar, task tree, collapsed empty columns ---- */
 .kb-people-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; margin-bottom: 12px; border-radius: 14px;
