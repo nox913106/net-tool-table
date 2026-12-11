@@ -150,7 +150,7 @@ def add_sheet(wb, rows: List[dict], today: date, scale: str = "auto", title: str
     grey = Side(style="thick", color="8A94A6")
     head_fill = PatternFill("solid", fgColor="1E293B")
     sub_fill = PatternFill("solid", fgColor="EEF2F7")
-    ws["A1"] = tr("{0}　（{1}，{2} – {3}）", title, tr({'day': '每欄一天', 'week': '每欄一週（週一起）', 'month': '每欄一個月'}[unit]),
+    ws["A1"] = tr("{0}　（{1}，{2} – {3}）", tr(title), tr({'day': '每欄一天', 'week': '每欄一週（週一起）', 'month': '每欄一個月'}[unit]),
                   f"{lo:%Y/%m/%d}", f"{hi:%Y/%m/%d}")
     ws["A1"].font = Font(bold=True, size=14, color="1E3A8A")
     ws["A2"] = "圖例：長條＝狀態顏色　紅色長條＝逾期　◆＝里程碑　灰色底線＝基準線　紅框欄＝今天"

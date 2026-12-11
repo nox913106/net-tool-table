@@ -663,7 +663,7 @@ const TTBoard = window.TTBoard = (() => {
     if (kind === 'weekdays') return _t('每個工作日');
     if (kind === 'weekly') {
       const days = (rule.split(':')[1] || '').split(',').filter(Boolean).map(Number);
-      return days.length ? _t('{0}{1}', each, days.map(x => WEEK[x % 7]).join(SEP)) : each;     // 每週一、四 / Weekly on Mon, Thu
+      return days.length ? _tc('repeat', '{0}{1}', each, days.map(x => WEEK[x % 7]).join(SEP)) : each;     // 每週一、四 / Weekly on Mon, Thu
     }
     if (kind === 'monthly') { const day = rule.split(':')[1] || (dueAt ? Number(dueAt.slice(8, 10)) : ''); return _t("{0} {1} 日", each, day); }
     if (kind === 'yearly' && dueAt) { const p = parse(dueAt).date; return `${each} ${p.getMonth() + 1}/${p.getDate()}`; }

@@ -16,7 +16,10 @@ from pathlib import Path
 from typing import List, Tuple
 
 PARTS = ("app", "frontend", "resource/icon")
-SINGLE = ("portable/launcher.py", "requirements.txt", "VERSION", "CHANGELOG.md", "CHANGELOG.en.md")
+SINGLE = ("portable/launcher.py", "requirements.txt", "VERSION", "CHANGELOG.md")
+# shipped in the package but not part of the build id: a copy running an older version checks the download
+# with its own list (SINGLE above), so a file added to the id would make every older copy refuse the update
+EXTRA = ("CHANGELOG.en.md",)
 SKIP_DIRS = {"__pycache__", ".pytest_cache"}
 SKIP_EXT = {".pyc", ".pyo"}
 
@@ -60,10 +63,10 @@ def forget():
 
 
 def package(root: Path) -> bytes:
-    """The update a standalone copy installs: the program files (no data, no Python)."""
+    """The update a standalone copy installs: the program files (no data, no Python), plus EXTRA."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        for rel, f in files(root):
+        for rel, f in files(root) + [(rel, root / rel) for rel in EXTRA if (root / rel).is_file()]:
             z.write(f, rel)
     return buf.getvalue()
 

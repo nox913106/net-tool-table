@@ -1181,7 +1181,8 @@ async def export_xlsx(body: ExportIn, request: Request):
             full_cards = {r[0] for r in await cur.fetchall()}
             cur = await db.execute(f"SELECT id, display_name, username, department FROM users WHERE id IN ({pm}) ORDER BY department, display_name", tuple(P))
             ppl = [dict(r) for r in await cur.fetchall()]
-            label = "、".join(depts) if depts and len(ppl) > 4 else "、".join(u["display_name"] or u["username"] for u in ppl[:6]) + ("…" if len(ppl) > 6 else "")
+            label = tr("、").join(depts) if depts and len(ppl) > 4 else \
+                tr("、").join(i18n.seeded_name(u["display_name"] or u["username"]) for u in ppl[:6]) + ("…" if len(ppl) > 6 else "")
             scope_note = (label, [ZH.get(x, x) for x in statuses], body.kind)
         q = f"SELECT {COLUMNS} FROM tasks t WHERE {where}"
         if ids:
@@ -1241,6 +1242,9 @@ async def export_xlsx(body: ExportIn, request: Request):
         names = {u["id"]: u["display_name"] or u["username"] for u in await cur.fetchall()}
         from .. import projects as pj
         analysis = await pj.analyze(db, found)
+        if i18n.lang() == "en":                    # the default names (本機管理員 …) as the English report shows them
+            names = {k: i18n.seeded_name(v) for k, v in names.items()}
+            cards, analysis = i18n.seeded_names(cards), i18n.seeded_names(analysis)
         pids = list({c["project_id"] for c in cards if c.get("project_id")})
         project_titles = {}
         if pids:
@@ -1249,8 +1253,7 @@ async def export_xlsx(body: ExportIn, request: Request):
     finally:
         await db.close()
     from datetime import datetime
-    author = user.get("display_name") or user.get("username") or ""
-    from .. import i18n
+    author = i18n.seeded_name(user.get("display_name")) or user.get("username") or ""
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     if body.format == "mspdi":                         # Microsoft Project XML
         from .. import gantt_export
@@ -1350,6 +1353,9 @@ class _People:
         hits = [u for u in self.rows if (u["username"] or "").lower() == t.lower()]
         if not hits:
             hits = [u for u in self.rows if (u["display_name"] or "") == t]
+        if not hits:                                 # a default name as an English report writes it (Local administrator)
+            zh = next((k for k, v in i18n.SEEDED_NAMES.items() if v.lower() == t.lower()), None)
+            hits = [u for u in self.rows if zh and (u["display_name"] or "") == zh]
         if not hits:
             hits = [u for u in self.rows if t and t in (u["display_name"] or "")]
         if len(hits) == 1:
@@ -1584,7 +1590,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                 else:
                     refs.append((j, lag))
             if bad:
-                o["warnings"].append("前置任務的編號找不到，已略過：" + "、".join(xlsx_export.show_key(b) for b in bad))
+                o["warnings"].append(tr("前置任務的編號找不到，已略過：{0}", tr("、").join(xlsx_export.show_key(b) for b in bad)))
             if it.get("id"):                              # unchanged predecessors are not a change
                 want = []
                 for j, lag in refs:

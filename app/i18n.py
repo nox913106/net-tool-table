@@ -115,7 +115,7 @@ SPLIT_VALUES = {"「{0}」今日摘要：{1}"}
 
 def translate(text, lang: Optional[str] = None, depth: int = 0, split: bool = False):
     """A text the server wrote (possibly with values in it) → English when English is on; anything else unchanged.
-    split: the text is made of the server's own clauses joined with '；' or '，' (an audit detail): a text no entry
+    split: the text is made of the server's own clauses joined with '；', '，' or '／' (an audit detail): a text no entry
     or pattern fits as a whole is translated clause by clause. Never for text that can hold what people typed."""
     if (lang or LANG.get()) != "en" or not isinstance(text, str) or not _HAN.search(text):
         return text
@@ -137,7 +137,7 @@ def translate(text, lang: Optional[str] = None, depth: int = 0, split: bool = Fa
         if han < best_han:
             best, best_han = out, han
     if split and best is text and depth < 4:
-        for sep, en_sep in (("；", "; "), ("，", ", ")):
+        for sep, en_sep in (("；", "; "), ("，", ", "), ("／", " / ")):
             if sep in text:
                 out = en_sep.join(translate(x, "en", depth + 1, True) for x in text.split(sep))
                 if len(_HAN.findall(out)) < best_han:
@@ -148,12 +148,32 @@ def translate(text, lang: Optional[str] = None, depth: int = 0, split: bool = Fa
 # names the server gave (never typed by anyone): the local administrator, the standalone copy's own user,
 # the system and Jarvis. A name field holding exactly one of these is shown in the reader's language.
 SEEDED_NAMES = {"本機管理員": "Local administrator", "本機": "This computer", "系統": "System", "賈維斯": "Jarvis"}
-NAME_FIELDS = {"display_name", "name", "actor", "author", "by", "who", "owner_name", "assignee_name", "user_name", "approver"}
+NAME_FIELDS = {"display_name", "name", "actor", "author", "by", "who", "owner_name", "assignee_name", "user_name", "approver",
+               "who_name", "approvers"}
 
 
 def seeded_name(v, lang: Optional[str] = None):
     """'本機管理員' → 'Local administrator' for English; any other name unchanged."""
     return SEEDED_NAMES.get(v, v) if (lang or LANG.get()) == "en" and isinstance(v, str) else v
+
+
+# the marks the server starts a comment with (⛔ 卡住：reason, ✅ 解除卡住 …): the reason after them stays as typed
+SYS_MARKS = (("⛔ 卡住：", "⛔ Blocked: "), ("✅ 解除卡住：", "✅ Unblocked: "), ("✅ 解除卡住", "✅ Unblocked"),
+             ("【結案摘要】", "[Closure summary]"), ("【賈維斯】", "[Jarvis] "))
+
+
+def sys_mark(text, lang: Optional[str] = None):
+    """A comment's leading system mark in the reader's language (the same as common.js shows on the pages)."""
+    if (lang or LANG.get()) == "en" and isinstance(text, str):
+        for zh, en in SYS_MARKS:
+            if text.startswith(zh):
+                return en + text[len(zh):]
+    return text
+
+
+def seeded_names(obj):
+    """Every name field (NAME_FIELDS) holding a default name, in English: for output built outside a JSON answer (Excel)."""
+    return _walk(obj, set())
 
 
 # fields that only hold texts written by the server (never what people typed)
@@ -164,6 +184,8 @@ def _walk(obj, fields):
     if isinstance(obj, dict):
         return {k: ([translate(x) for x in v] if k in fields and isinstance(v, list) and all(isinstance(x, str) for x in v)
                     else translate(v) if k in fields and isinstance(v, str)
+                    else [SEEDED_NAMES.get(x, x) if x in ("本機管理員", "賈維斯") else x for x in v]
+                    if k in NAME_FIELDS and isinstance(v, list) and all(isinstance(x, str) for x in v)
                     else SEEDED_NAMES[v] if k in NAME_FIELDS and isinstance(v, str) and v in SEEDED_NAMES
                     and (k != "name" or v in ("本機管理員", "賈維斯"))       # a folder or link may be called 系統
                     else _walk(v, fields)) for k, v in obj.items()}
@@ -177,7 +199,8 @@ PATH_FIELDS = {"/api/sync/client": {"note"},                       # the sync lo
                "/api/tasks/import.xlsx": {"warnings"},                # the import preview's warnings (its change notes: tasks._import_en)
                "/api/system/backup": {"kind", "check", "last_result"},  # 完整 / 增量, the backup check, the last automatic run
                "/api/system/teams": {"last_result"},                  # 「… 頻道：已送出」
-               "/api/ai": {"blocked"}}                                # why a service cannot be used
+               "/api/ai/providers": {"blocked"}}                      # why a service cannot be used (GET /api/ai words its own;
+                                                                      # elsewhere under /api/ai and /api/aipm “blocked” is a typed reason)
 
 
 def localize(data, path: str = ""):

@@ -33,7 +33,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import richtext
-from .i18n import seeded_name, tr
+from .i18n import seeded_name, sys_mark, tr
 from .numbering import TOKEN, child, from_path, to_path
 
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
@@ -147,7 +147,7 @@ def _latest(comments: list, names: Dict[int, str], under: Optional[int]):
     if not pick:
         return None
     who = names.get(pick["user_id"]) if pick["user_id"] else None
-    return f"{_md(pick['created_at'])} {who or tr('本機')}{tr('：')}{_md_line(pick['body'])}"
+    return f"{_md(pick['created_at'])} {seeded_name(who) or tr('本機')}{tr('：')}{sys_mark(_md_line(pick['body']))}"
 
 
 def _next_title(p) -> str:
@@ -162,7 +162,7 @@ def _blocked_text(card):
     b = card.get("blocked")
     if not b or card["status"] in ("complete", "canceled"):
         return None
-    return f"⛔ 卡住（{_md(b['since'])} 起）：{_one_line(b['reason'])}"
+    return tr("⛔ 卡住（{0} 起）：{1}", _md(b['since']), _one_line(b['reason']))
 
 
 def _is_late(due, status, today: date) -> bool:
@@ -224,7 +224,7 @@ def _extra_sheets(wb, analysis: dict, today):
         cols = [("人員", 16)] + [((f"本週 {(w0 + timedelta(days=7 * k)):%m/%d} 週（小時）" if k == 0 else f"{(w0 + timedelta(days=7 * k)):%m/%d} 週（小時）"), 13) for k in range(6)] + [("本週項目", 9), ("本週未填預估", 12)]
         _sheet_head(ws, "人員負載", f"每週到期的未完成項目預估工時合計（跨所有專案與一般卡）；上限 {limit:g} 小時，未填預估的項目以 {analysis['default_hours']:g} 小時計　以本報告範圍計算", cols)
         for r, p in enumerate(load, start=5):
-            ws.cell(row=r, column=1, value=_txt(p["name"])).border = BOX
+            ws.cell(row=r, column=1, value=_txt(seeded_name(p["name"]))).border = BOX
             for k, w in enumerate(p["weeks"][:6], start=2):
                 cell = ws.cell(row=r, column=k, value=w["hours"])
                 cell.border = BOX
@@ -258,6 +258,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
                  project_titles: Optional[Dict[int, str]] = None, scope_note=None, gantt: Optional[str] = None) -> bytes:
     """cards: enriched rows (owner / assignees / mentions as dicts with id, username, name, done).
     subtasks / comments / times are keyed by card id; names maps user id → display name."""
+    names = {k: seeded_name(v) for k, v in names.items()}           # 本機管理員 → Local administrator (English only)
     now = now or datetime.now()
     today = now.date()
     wb = Workbook()
@@ -298,7 +299,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
         cmts = comments.get(t["id"], [])
         rows.append((0, [
             None, KIND_PROJECT if t.get("kind") == "project" else KIND["card"], _txt(t["title"]), _txt(" ".join("#" + x for x in t.get("tags") or [])) or None,
-            _txt(lead["name"]) if lead else None, STATUS_ZH.get(t["status"], t["status"]),
+            _txt(seeded_name(lead["name"])) if lead else None, STATUS_ZH.get(t["status"], t["status"]),
             PRIORITY.get(t["priority"], t["priority"]), None if t.get("milestone") else _dt(t["start_at"]), due,
             MS if t.get("milestone") else None, None, pct, _hours(est), _hours(spent),
             _txt(_blocked_text(t) or _latest(cmts, names, None) or (_md_line(t["description"]) or None)), None, f"T{t['id']}"], t["status"], late))
@@ -358,7 +359,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
         for c in collab:
             m += 1
             rows.append((1, [
-                child("", 1, m), KIND["collab"], _txt(tr("└ 協作（{0}）", tr(c['why']))), None, _txt(c["name"]), COLLAB_DONE if c.get("done") else COLLAB_OPEN,
+                child("", 1, m), KIND["collab"], _txt(tr("└ 協作（{0}）", tr(c['why']))), None, _txt(seeded_name(c["name"])), COLLAB_DONE if c.get("done") else COLLAB_OPEN,
                 None, None, None, None, None, 1.0 if c.get("done") else 0.0, None, None, None, None, f"C{c['id']}"],
                 "complete" if c.get("done") else None, False))
 
@@ -533,7 +534,7 @@ def _en_cell(v):
             if m:
                 t = f"{translate(m.group(1), 'en')} {m.group(2)}"
         return t
-    v = "\u3000".join("／".join(", ".join(one(x) for x in seg.split("、")) for seg in part.split("／")) for part in v.split("\u3000"))
+    v = "  ·  ".join("／".join(", ".join(one(x) for x in seg.split("、")) for seg in part.split("／")) for part in v.split("\u3000"))
     return v.replace("／", " / ")
 
 

@@ -70,7 +70,7 @@
   function chatView() {
     const msgs = el('div', { class: 'aipm-msgs my-msgs' });
     if (!S.messages.length) {
-      msgs.append(el('div', { class: 'aipm-intro' }, el('h3', { html: svg('sparkles') + esc(_t('{0}，我是你的賈維斯', S.name)) }),
+      msgs.append(el('div', { class: 'aipm-intro' }, el('h3', { html: svg('sparkles') + esc(TT_LANG === 'en' && S.name === _t('本機') ? _t('嗨，我是你的賈維斯') : _t('{0}，我是你的賈維斯', S.name)) }),
         el('p', { text: _t('有什麼事直接跟我說：做了什麼、遇到什麼、下一步、需要誰幫忙，可以貼截圖。一段話裡有好幾件事也沒關係，我會分別記到對的項目，你按一下確認就好。') }),
         el('p', { text: _t('也可以問我：「上週跟廠商開會決定了什麼？」「這台交換器之前出過什麼問題？」我會從會議紀錄、留言與你說過的話裡找，並附上來源。') }),
         el('p', { class: 'hint', text: _t('每天巡檢時間我會跟你對齊一次今天的工作。我建議的變更（日期、負責人、新增工作…）要專案負責人或看板管理人核准才會生效。') })));

@@ -123,7 +123,7 @@ window.TT_HELP_EN = [
         <li><b>Cover</b>: the card's first image attachment.</li>
         <li><b>🚩 Flag</b>: high priority.</li>
         <li><b>“Report”</b>: a card of someone who reports to you (only shown to managers); hover to see whether you can view and comment or also edit.</li>
-        <li><b>Tags</b>: coloured tags; click one to show only cards with it.</li>
+        <li><b>Tags</b>: colored tags; click one to show only cards with it.</li>
       </ul>` },
       { h: 'Project card block', b: `<ul>
         <li><b>◇ Project</b>: a project card — clicking it opens the project page, not the editor.</li>
@@ -178,7 +178,7 @@ window.TT_HELP_EN = [
         <li>Type a name and press <kbd>Enter</kbd> or a comma; a leading <code>#</code> is optional.</li>
         <li><kbd>Backspace</kbd> in the empty box removes the last tag; × on a tag removes it.</li>
         <li>“Common:” below lists tags in use; click one to add it. Suggestions also pop up while typing.</li>
-        <li>Up to 8 per card, 24 characters each; case does not matter. A name always has the same colour (admins can set it).</li>
+        <li>Up to 8 per card, 24 characters each; case does not matter. A name always has the same color (admins can set it).</li>
       </ul>` },
       { h: 'Type: Everyday (ops) / Project', b: `<ul>
         <li><b>Everyday (ops)</b>: daily work. A <b>Project</b> drop-down appears: pick a project and the card also shows in that project's Gantt and project board; “No project” removes it.</li>
@@ -290,7 +290,7 @@ window.TT_HELP_EN = [
         <li><b>Done</b>: done / all (every level, canceled ones not counted) and the percentage; “Main items x / y” below counts the first level only.</li>
         <li><b>Overdue</b>: the number of overdue items, with the longest overdue one below; click the tile to see only the overdue items (with the items above them), click again for all. An item overdue only because an item below it is late is not counted twice.</li>
         <li><b>Time</b>: logged / estimated over all levels. <b>Period</b>: earliest start → latest due, with “N days left” or “N days past”.</li>
-        <li>The status bar: one part per status (board colours), with the number of canceled items next to it.</li>
+        <li>The status bar: one part per status (board colors), with the number of canceled items next to it.</li>
       </ul>` },
       { h: 'Filters and folding', b: `<ul>
         <li><b>All / Open / Overdue / Mine</b>, each with the number of items that match; “Mine” only shows where people can be looked up. A filter also shows the items above each match, so you can see where it sits.</li>
@@ -352,7 +352,7 @@ window.TT_HELP_EN = [
       { h: 'The two columns on the left', b: `<ul>
         <li>First column: the items of the level above (on top, the card or that level's item with done count, overdue count and dates). Hidden on narrower screens.</li>
         <li>Second column: the items of this level, with “+ Add a subtask to …, press Enter” below.</li>
-        <li>Each row: status colour, number, name, (team mode) assignee; done / total of everything below (canceled not counted) when it has items below, else the due date; red when it or anything below is overdue; › means there are items below.</li>
+        <li>Each row: status color, number, name, (team mode) assignee; done / total of everything below (canceled not counted) when it has items below, else the due date; red when it or anything below is overdue; › means there are items below.</li>
       </ul>` },
       { h: 'The right side: the chosen item', b: `<ul>
         <li>Top: number, <b>status</b> (click to choose; asks first if you set Complete while items below are open), days overdue, “More ⋯” (copy link, turn into a card (it becomes a new card with everything below it; see “Turning a subtask into a card” under Subtasks), move under another item… (choose another item of this card or the top level; it moves with everything below it, its number follows and the window stays on it; see “Moving a subtask” under Subtasks), AI suggestions, Jarvis, back to a plain comment (top level with nothing below), delete (with everything below; it asks first and lists the subtasks below, time, comments and files that go too; with subtasks below you type “Delete”; afterwards the window shows the next item at the same level, else the one before, else the one above, or the card's overview at the top)).</li>
@@ -396,7 +396,7 @@ window.TT_HELP_EN = [
     id: 'gantt', icon: 'calendar', title: 'Gantt and scheduling',
     intro: 'The layout switch at the top right of the board has “Gantt” and “Board + Gantt” (board above, Gantt below).',
     items: [
-      { h: 'Reading the Gantt (as in OpenProject)', b: '<b>On the left, a table</b>: number, type, name (tree: › opens, ⌄ closes, or “Expand all / Collapse all”), status, start date, finish date (red when late), duration, owner; “Columns” in the toolbar picks which columns to show and their order (drag ⋮⋮) (the name always; priority and done % are also available; “Select all”, “Reset to default”), kept with your account; drag the divider between the table and the time line to resize it — when it is too narrow the less important columns fold away first. <b>Types</b>: project (purple), summary (orange: it has items below, its period is worked out from them, the bar has bracket ends), task (blue), milestone (green diamond). <b>On the right, the time line</b>: year, month and week numbers (plus days at the day scale), today as a red dashed line; each bar shows its start date on the left and its finish date (red when late) and its name in italics on the right; finished bars are faded, cancelled ones hatched; the thin line under a bar is the baseline, the small triangle above it the actual start, dashed arrows are predecessors (red = a schedule conflict).' },
+      { h: 'Reading the Gantt (as in OpenProject)', b: '<b>On the left, a table</b>: number, type, name (tree: › opens, ⌄ closes, or “Expand all / Collapse all”), status, start date, finish date (red when late), duration, owner; “Columns” in the toolbar picks which columns to show and their order (drag ⋮⋮) (the name always; priority and done % are also available; “Select all”, “Reset to default”), kept with your account; drag the divider between the table and the time line to resize it — when it is too narrow the less important columns fold away first. <b>Types</b>: project (purple), summary (orange: it has items below, its period is worked out from them, the bar has bracket ends), task (blue), milestone (green diamond). <b>On the right, the time line</b>: year, month and week numbers (plus days at the day scale), today as a red dashed line; each bar shows its start date on the left and its finish date (red when late) and its name in italics on the right; finished bars are faded, canceled ones hatched; the thin line under a bar is the baseline, the small triangle above it the actual start, dashed arrows are predecessors (red = a schedule conflict).' },
       { h: 'Editing by dragging', b: 'Drag a bar to move its dates, or its ends to change start or due; changes are saved immediately. When later work depends on it, you are asked whether to shift it too. <b>Click</b> any row (name or bar) to open the details panel on the right, where you can <b>edit</b> the name, status, owner, start and finish dates, milestone, priority and description in place — each change saves at once (the same permissions as the card editor; an item with items below takes its status and dates from them, so those are not edited here). For predecessors, files, reminders and more, <b>double-click</b> or use “Open full editor” (a card opens the card editor, a subtask the task window on that item).' },
       { h: 'Scale and tools', b: 'Day / Week / Month changes the scale; “Today” jumps back; “Hide undated” skips cards without any date; “Export” exports the cards on the Gantt (Excel Gantt or MS Project).' },
       { h: 'Linked with the board', b: 'On by default: only the cards the board currently shows are listed (whose cards, focus, tags and hide-complete all apply), and hovering a row highlights its card. Turn it off for an independent Gantt with its own search, “Only mine” and hide-complete.' },
@@ -466,7 +466,7 @@ window.TT_HELP_EN = [
   },
   {
     id: 'aipm-my', icon: 'message', title: 'My Jarvis (work secretary)',
-    intro: '“My Jarvis” in the sidebar is everyone\'s work secretary and project manager, and the main way to work with the system: talk to it, paste screenshots or meeting notes, and it records, organises, follows up and remembers, so you need not take notes or recall meetings. Boards and Gantt charts show those records.',
+    intro: '“My Jarvis” in the sidebar is everyone\'s work secretary and project manager, and the main way to work with the system: talk to it, paste screenshots or meeting notes, and it records, organizes, follows up and remembers, so you need not take notes or recall meetings. Boards and Gantt charts show those records.',
     items: [
       { h: 'Chat', b: `<ul>
         <li>Just say what happened: what you did, what you ran into, what is next, who you need; paste or drop screenshots (up to 6). Several things in one message is fine.</li>
