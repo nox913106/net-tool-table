@@ -46,6 +46,7 @@ from fastapi import HTTPException
 
 from . import ai
 from . import ai_assist as A
+from . import i18n
 from . import richtext
 from . import upgrade
 from .auth import ANON
@@ -71,7 +72,8 @@ QUESTION_GAP_DAYS, QUESTION_EXPIRE_DAYS = 7, 7
 SIMILAR = 0.4
 EVENT_GAP_MIN, EVENT_SETTLE_MIN = 30, 10
 NOTE_MARK = "【賈維斯】"
-# this system's own version log (CHANGELOG.md, installed with the program — the portable edition has the same copy):
+# this system's own version log (CHANGELOG.md, installed with the program — the portable edition has the same copy;
+# for a member using the English interface the rows of CHANGELOG.en.md, a version not translated yet in Chinese):
 # read only when a member's message asks about it, by name or by one of its version numbers
 # (a looser word — 版本, 發版 … — counts only in a project whose items already name one of its versions)
 LOG_ASK = re.compile(r"change\s?log|release\s?notes?|版本紀錄|版本記錄|更新紀錄|更新記錄|改版紀錄|改版記錄", re.I)
@@ -299,7 +301,8 @@ def release_notes(snap: Dict, message: Optional[Dict]) -> str:
         return ""
     vt = lambda m: tuple(int(x) for x in m.groups())
     try:
-        rows = {vt(m): r for r in upgrade.changelog() for m in [VERSION.fullmatch(r["version"])] if m}
+        en = i18n.lang() == "en"
+        rows = {vt(m): r for r in upgrade.changelog("en" if en else "zh-TW") for m in [VERSION.fullmatch(r["version"])] if m}
         now = (upgrade.APP_DIR / "VERSION").read_text().strip() if (upgrade.APP_DIR / "VERSION").is_file() else ""
     except OSError:
         return ""
@@ -333,7 +336,8 @@ def release_notes(snap: Dict, message: Optional[Dict]) -> str:
         size += len(line)
     cut = len(order) - len(keep)
     lines = [line for _, line in sorted(keep)]
-    head = (f"這是你所在的這套專案管理系統本身的版本紀錄（程式內建的 CHANGELOG.md，目前執行 v{now}；"
+    head = (f"這是你所在的這套專案管理系統本身的版本紀錄（程式內建的 "
+            + ("CHANGELOG.en.md 英文版，還沒翻譯的版本是中文" if en else "CHANGELOG.md") + f"，目前執行 v{now}；"
             "版本號｜日期｜commit｜類型｜內容）。只在專案或成員講的是本系統的開發、版本時才用；"
             "引用或補登時，版本號、日期、commit 照表上的寫，不要自己推算。")
     seen = (f"專案項目裡提到的最新版本是 v{'.'.join(map(str, last))}（{where}），下面是之後的版本"

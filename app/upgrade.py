@@ -2,6 +2,11 @@
 後台「版本紀錄」: the running version, every version in CHANGELOG.md, new versions on GitHub, and the
 「升級到最新版」 button (same design as CFXD_DailyReportDocSys).
 
+English: CHANGELOG.en.md holds the same rows in English (installed and pulled from GitHub the same way).
+CHANGELOG.md stays the list of versions; with lang="en" each row's text is taken from the English file
+when it has that version, else the Chinese row is kept (a version not translated yet, an older GitHub
+copy without the file). The Chinese answers are exactly what they were without the English file.
+
 The service has no root rights and cannot upgrade itself. The button only drops a request file in
 <data>/upgrade_request/; the tool-table-upgrade.path unit (root) sees it and runs
 `tool-table.sh web-upgrade` — exactly what `tool-table.sh upgrade` does on the host (backup first →
@@ -24,6 +29,7 @@ from .database import DB_DIR
 APP_DIR = Path(__file__).resolve().parent.parent
 REPO = "nox913106/net-tool-table"
 CHANGELOG_URL = "https://raw.githubusercontent.com/" + REPO + "/{ref}/CHANGELOG.md"  # pinned to the commit: no stale CDN copy
+CHANGELOG_EN_URL = "https://raw.githubusercontent.com/" + REPO + "/{ref}/CHANGELOG.en.md"
 UPGRADE_CMD = "sudo bash /opt/tool-table/scripts/tool-table.sh upgrade"
 STATE_DIR = Path(os.environ.get("TOOL_TABLE_UPGRADE_STATE") or "/var/lib/tool-table-upgrade")
 REQUEST = DB_DIR / "upgrade_request" / "request.json"
@@ -56,9 +62,19 @@ def parse(text: str) -> list:
     return rows
 
 
-def changelog() -> list:
+def english(rows: list, en_text) -> list:
+    """The rows with each text from the English changelog where it has the same version (else unchanged)."""
+    en = {r["version"]: r["text"] for r in parse(en_text) if r["text"]} if en_text else {}
+    return [{**r, "text": en[r["version"]]} if r["version"] in en else r for r in rows]
+
+
+def changelog(lang: str = "zh-TW") -> list:
     p = APP_DIR / "CHANGELOG.md"
-    return parse(p.read_text(encoding="utf-8")) if p.is_file() else []
+    rows = parse(p.read_text(encoding="utf-8")) if p.is_file() else []
+    if lang == "en" and rows:
+        pe = APP_DIR / "CHANGELOG.en.md"
+        rows = english(rows, pe.read_text(encoding="utf-8") if pe.is_file() else None)
+    return rows
 
 
 def _cached(key, fn, ttl=300):
@@ -92,18 +108,24 @@ def _ver(v):
     return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
 
 
-def new_versions(cur: str, ref: str = "main"):
-    """Versions on GitHub newer than the running one (newest first); None when GitHub cannot be read."""
-    def get():
-        try:
-            with urllib.request.urlopen(CHANGELOG_URL.format(ref=ref), timeout=8) as r:
-                return r.read().decode("utf-8", "replace")
-        except Exception:
-            return None
-    text = _cached("changelog:" + ref, get)
+def _fetch(url: str):
+    try:
+        with urllib.request.urlopen(url, timeout=8) as r:
+            return r.read().decode("utf-8", "replace")
+    except Exception:
+        return None
+
+
+def new_versions(cur: str, ref: str = "main", lang: str = "zh-TW"):
+    """Versions on GitHub newer than the running one (newest first); None when GitHub cannot be read.
+    lang="en": the texts from GitHub's CHANGELOG.en.md where it has the version (else the Chinese row)."""
+    text = _cached("changelog:" + ref, lambda: _fetch(CHANGELOG_URL.format(ref=ref)))
     if text is None:
         return None
-    return [r for r in parse(text) if _ver(r["version"]) > _ver(cur)]
+    rows = [r for r in parse(text) if _ver(r["version"]) > _ver(cur)]
+    if lang == "en" and rows:
+        rows = english(rows, _cached("changelog.en:" + ref, lambda: _fetch(CHANGELOG_EN_URL.format(ref=ref))))
+    return rows
 
 
 def available() -> bool:
@@ -149,7 +171,7 @@ def request(user: dict):
     os.replace(tmp, REQUEST)
 
 
-def overview(refresh: bool = False) -> dict:
+def overview(refresh: bool = False, lang: str = "zh-TW") -> dict:
     if refresh:
         _cache.clear()
     cur = current()
@@ -157,8 +179,8 @@ def overview(refresh: bool = False) -> dict:
     # Up to date only when GitHub main is this commit or already contained in it (running ahead of main);
     # any other commit on main means there is something to upgrade to, even if its CHANGELOG adds no row.
     up_to_date = bool(head) and bool(cur["commit"]) and (head.startswith(cur["commit"]) or contains(head))
-    new = [] if up_to_date or not head else new_versions(cur["version"], head)
-    rows = changelog()
+    new = [] if up_to_date or not head else new_versions(cur["version"], head, lang)
+    rows = changelog(lang)
     return {
         "current": cur, "rows": rows, "types": TYPES,
         "counts": {k: sum(1 for r in rows if r["type"] == k) for k in ("X", "Y", "Z")},
