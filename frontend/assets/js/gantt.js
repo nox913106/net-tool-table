@@ -261,10 +261,12 @@
       let lo = T - 14, hi = T + 45;
       list.forEach(x => { const [a, b] = span(x); [a, b, dayNum(x.base_start), dayNum(x.base_due), dayNum(x.started_at)].forEach(n => { if (n != null) { lo = Math.min(lo, n - 10); hi = Math.max(hi, n + 30); } }); });
       if (zoom !== 'day') { lo -= (new Date(lo * 864e5).getUTCDay() + 6) % 7; }
-      const center = keepCenter && range ? range.lo + (well.scrollLeft + well.clientWidth / 2 - lw()) / range.dw : null;
+      const center = keepCenter && range ? range.lo + (well.scrollLeft + (well.clientWidth - lw()) / 2) / range.dw : null;   // the day in the middle of the visible time line
       range = { lo, hi, dw };
       const days = hi - lo + 1, W = days * dw;
-      const fit = well.clientWidth ? Math.max(240, Math.round(well.clientWidth * .62)) : leftW;   // leave room for the time line
+      const cw = well.clientWidth;
+      const fit = !cw ? leftW                                 // leave room for the time line; on a phone the table is only the names
+        : cw < 600 ? Math.max(120, Math.min(200, Math.round(cw * .4))) : Math.max(240, Math.round(cw * .62));
       const lwNow = Math.min(leftW, fit);
       const cols = colsFor(lwNow);
 
@@ -351,7 +353,7 @@
       host.querySelector('.gantt-count')?.remove();
       tools.append(el('span', { class: 'hint gantt-count', text: _t("{0} 張卡片{1}", list.filter(x => x.kind === 't').length, unscheduled ? _t("，{0} 項未排日期", unscheduled) : '') }));
       drawDeps(list, at);
-      if (center != null) well.scrollLeft = (center - lo) * dw - well.clientWidth / 2 + lw();
+      if (center != null) well.scrollLeft = (center - lo) * dw - (well.clientWidth - lw()) / 2;
       if (sel && !side.contains(document.activeElement)) paintSide();    // not while a field there is being edited
     }
     const lw = () => parseFloat(getComputedStyle(well.querySelector('.gantt') || well).getPropertyValue('--g-lw')) || 0;
@@ -391,7 +393,7 @@
 
     function scrollToday(smooth) {
       if (!range) return;
-      const x = (todayNum() - range.lo) * range.dw - well.clientWidth * .3;
+      const x = (todayNum() - range.lo) * range.dw - (well.clientWidth - lw()) * .3;   // today a third into the time line, not under the table
       well.scrollTo({ left: Math.max(0, x), behavior: smooth ? 'smooth' : 'auto' });
     }
 

@@ -1257,7 +1257,7 @@ span.kb-ed-file-name { cursor: default; }
 .bell-kind.kind-note svg { width: 14px; height: 14px; }
 .bell-notes { border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .bell-note .bell-text strong { white-space: normal; font-weight: 600; font-size: 13px; }
-.board-who { width: auto; min-width: 150px; max-width: calc(100vw - 32px); height: 38px; }   /* a long "name (department)" option must not widen the board on a phone */
+.board-who { width: auto; min-width: 150px; max-width: min(360px, calc(100vw - 32px)); height: 38px; }   /* a long "name (department)" option must not widen the board on a phone */
 
 .kb-readonly { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
   background: color-mix(in srgb, var(--warning) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
