@@ -466,7 +466,7 @@ a.net-chip:hover { border-color: var(--accent-line); color: var(--text); }
 /* ------------------------------------------------------------- responsive --- */
 @media (max-width: 1100px) {
   .clock-date { display: none; }
-  .brand { width: auto; flex: none; }
+  .brand { width: auto; flex: 0 1 auto; }   /* shrinks only when the bar is full (a tablet in English): its text ends in … */
 }
 
 @media (max-width: 900px) {
@@ -2117,6 +2117,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .pj-mw:hover { border-color: var(--border-strong, var(--border)); border-left-color: var(--c); }
 .pj-kind { justify-self: start; font: 600 10.5px var(--mono, monospace); padding: 0 5px; border: 1px solid; overflow-wrap: anywhere; }
 .pj-kind.proj { color: var(--proj); } .pj-kind.ops { color: var(--text-3); }
+.pj-mw .pj-kind { overflow-wrap: normal; white-space: nowrap; }   /* 一般 / Normal: a word, not 'Norma / l' */
 .pj-mw-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-mw-when { font: 600 12px var(--mono, monospace); white-space: nowrap; }
 .pj-mw-when.late { color: var(--danger); }
@@ -2174,7 +2175,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .pj-kb { grid-auto-columns: minmax(200px, 1fr); }
 .pj-item { cursor: pointer; }
 .pj-phase { color: var(--proj); }
-@media (max-width: 720px) { .pj-mw { grid-template-columns: 48px minmax(0, 1fr); } .pj-mw-when, .pj-mw .pj-st { grid-column: 2; } }
+@media (max-width: 720px) { .pj-mw { grid-template-columns: 48px minmax(0, 1fr); } .pj-mw-when, .pj-mw .pj-st { grid-column: 2; } .pj-mw .pj-st { justify-self: start; } }
 .pj-heat td.h { text-align: center; cursor: pointer; font-family: var(--mono, monospace); border: 1px solid var(--surface); }
 .pj-heat td.h small { color: var(--text-3); }
 .pj-heat td.h.l0 { color: var(--text-3); }
@@ -2187,16 +2188,20 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .pj-load-detail { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; }
 .pj-load-detail h3, .pj-h3 { margin: 6px 0 4px; font-size: 14px; }
 .pj-load-row { display: flex; gap: 8px; align-items: baseline; }
-.pj-win { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); gap: 4px 14px; padding: 10px 12px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; }
+.pj-win { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); gap: 4px 14px; padding: 10px 12px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; overflow-wrap: anywhere; }
 .pj-win.clash { border-left: 3px solid var(--warning); }
 .pj-win-users { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .pj-chain { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--danger); background: color-mix(in srgb, var(--danger) 6%, transparent);
   text-align: left; cursor: pointer; color: var(--text); font: inherit; font-size: 13px; }
 .pj-chain > * { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 720px) {
-  .pj-win { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }   /* minmax: a 1fr track still grows to its longest word */
+  .pj-win { grid-template-columns: minmax(0, 1fr); }
   .pj-load-row { flex-direction: column; align-items: flex-start; gap: 2px; }
   .pj-load-row > span { max-width: 100%; overflow-wrap: anywhere; }
+  .pj-over .pj-table td:nth-child(2) { min-width: 10em; }   /* the project name, not 2 characters a line (the table scrolls sideways) */
+  /* history: the title wraps in a column of 10-18em, the person's name stays on one line (not 本/機/管/理/員); the table scrolls sideways */
+  .hist-table td:first-child > * { display: block; min-width: 10em; max-width: 18em; overflow-wrap: anywhere; }
+  .hist-table td:nth-child(2) { white-space: nowrap; }
 }
 .pj-actions .pj-watch { width: auto; flex: none; }
 .sync-alt { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
@@ -2291,6 +2296,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 
 /* ---- AI 助理 (#/ai) and the 「AI 建議」 dialog ---- */
 .ai-card { border: 1px solid var(--border); background: var(--surface); padding: 16px 18px; margin-bottom: 16px; overflow-wrap: anywhere; }   /* long names and URLs in titles, tabs, lists and minutes wrap */
+.ai-card .segmented button { overflow-wrap: normal; }
 .ai-card h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 0 0 10px; }
 .ai-card h2 svg { width: 18px; height: 18px; color: var(--accent-text); }
 .ai-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }

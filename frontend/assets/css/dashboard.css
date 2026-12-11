@@ -156,6 +156,7 @@ html.dash-idle, html.dash-idle * { cursor: none !important; }
   .dash-person > :last-child { display: none; }
   .dash-rotor-pages { flex-basis: 100%; margin-left: 0; }   /* department chips get their own line under the buttons */
   .dash-rotor-left { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+  .dash-dept > header { flex-wrap: wrap; row-gap: 6px; }   /* the count badge goes under a long name: 'department', not 'departme / nt' */
 }
 
 /* ---- war room: scope, picking and links ---- */

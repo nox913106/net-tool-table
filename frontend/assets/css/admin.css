@@ -323,7 +323,7 @@ body.is-dragging .atree-root-drop, body.link-dragging .atree-root-drop { display
   .tree-panel { position: static; max-height: 60vh; }
 }
 @media (max-width: 820px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }   /* a short page: the menu bar keeps its own height instead of taking a share of the screen */
   .rail {
     position: sticky;
     z-index: 40;
@@ -599,10 +599,18 @@ body.link-dragging .quick-admin { outline: 2px dashed var(--accent-line); outlin
   .adm-table .tm-lv { overflow-wrap: normal; white-space: nowrap; }   /* 'Warning', not 'Warn / ing' */
   /* accounts: a long name or department wraps in its own column instead of running under the next one */
   .users-row > span, .users-who strong { min-width: 0; overflow-wrap: anywhere; }
+  .users-head > span { overflow-wrap: normal; }                     /* the column names stay whole words (DEPARTMENT, not DEPARTMEN / T) */
   .stage-body .hint { overflow-wrap: anywhere; }   /* a long path (backup folder) in a hint */
   .stage { --reveal-gap: 84px; }   /* a pane brought into view after a tap stays clear of the sticky menu bar */
 }
 @media (max-width: 640px) { .field > .segmented { flex-wrap: wrap; } }   /* buttons go to a second row instead of 繁/體/中/文 */
+/* the permission table on a phone: the level on its own row, the three answers under it in columns (not 'administ / rator') */
+@media (max-width: 640px) {
+  .role-table, .role-table thead, .role-table tbody { display: block; }
+  .role-table tr { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--border); }
+  .role-table th, .role-table td { border-bottom: 0; padding: 5px 6px; overflow-wrap: break-word; }
+  .role-table tr > :first-child { grid-column: 1 / -1; padding-bottom: 0; }
+}
 .role-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .role-line .role-select { flex: 1 1 150px; min-width: 0; }
 .sa-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--border); font-size: 12px; font-weight: 650; color: var(--text-3); cursor: pointer; white-space: nowrap; }
