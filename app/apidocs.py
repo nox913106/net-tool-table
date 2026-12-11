@@ -278,6 +278,20 @@ TAGS_EN = {"待辦看板": ("Board", "Cards: create, change (one field at a time
            "其他": ("Other", "Health check, server time, client IP")}
 
 
+# the interface's own words that some docstrings quote, for the English page (longest first)
+DOC_EN = {"「立即從 AD 更新」": "“Refresh from AD now”", "全部 / 只跟我有關 / 每日摘要 / 關閉": "All / Only mine / Daily digest / Off",
+          "帳號管理 / 組織架構": "Accounts / Org chart", "過期未結案": "Overdue", "結案摘要": "closure summary", "活動紀錄": "activity log",
+          "轉成卡片": "Turn into a card", "一般維運": "everyday ops", "生成專案": "Generate project", "AI 助理": "AI assistant",
+          "歷史區": "history area", "系統ID": "System ID", "賈維斯": "Jarvis", "卡住": "blocked", "上級": "manager",
+          "例外": "exceptions", "日報": "daily report", "並行": "parallel"}
+
+
+def _en(text: str) -> str:
+    for zh, en in DOC_EN.items():
+        text = text.replace(zh, en)
+    return text
+
+
 def install(app, version: str):
     """Replace app.openapi with one that carries the summaries, groups and the intro (Chinese, or English for X-Lang: en)."""
     from . import i18n
@@ -294,6 +308,8 @@ def install(app, version: str):
             for method, op in ops.items():
                 key = f"{method.upper()} {path}"
                 if en:
+                    if op.get("description"):
+                        op["description"] = _en(op["description"])
                     first = (op.get("description") or "").strip().split("\n")[0].strip()
                     if first:
                         op["summary"] = first[:120]
@@ -302,6 +318,10 @@ def install(app, version: str):
                 tag = _tag(method, path, op.get("tags"))
                 op["tags"] = [TAGS_EN[tag][0] if en else tag]
         spec["components"] = spec.get("components", {})
+        if en:
+            for sch in spec["components"].get("schemas", {}).values():
+                if isinstance(sch.get("description"), str):
+                    sch["description"] = _en(sch["description"])
         spec["components"]["securitySchemes"] = {
             "session": {"type": "apiKey", "in": "cookie", "name": "tt_session", "description": "Browser sign-in session" if en else "瀏覽器登入後的 session"},
             "device": {"type": "http", "scheme": "bearer", "description": "Standalone device token (only /api/sync/)" if en else "單機版的裝置權杖（只限 /api/sync/）"},

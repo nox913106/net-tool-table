@@ -283,7 +283,7 @@
         theirsBtn.addEventListener('click', pick('theirs'));
         const ver = (label, val, who) => el('div', { class: 'sync-ver' + (r.winner === who ? ' is-now' : '') },
           el('span', { class: 'sync-ver-k', text: label + (r.winner === who ? _t('（目前）') : '') }), el('span', { class: 'sync-ver-v', text: val }));
-        const open_ = r.card_id ? el('button', { class: 'link-btn', type: 'button', text: r.card || _t('（卡片）') }) : el('strong', { text: r.card || _t('（已刪除）') });
+        const open_ = r.card_id ? el('button', { class: 'link-btn', type: 'button', text: r.card || _t('（卡片）').trim() }) : el('strong', { text: r.card || _t('（已刪除）').trim() });
         if (r.card_id) open_.addEventListener('click', () => { close(); window.TTBoard && TTBoard.openTask(r.card_id); });
         box.append(el('div', { class: 'sync-conflict' },
           el('div', { class: 'sync-c-head' }, open_, el('span', { class: 'hint', text: `${r.what} · ${r.field}` })),
@@ -293,7 +293,7 @@
       if (past.length) {
         const det = el('details', { class: 'sync-past' }, el('summary', { text: _t("同步紀錄（{0}）", past.length) }));
         past.forEach(r => {
-          const what = r.kind === 'conflict' ? _t("衝突已處理：保留{0}版本（{1}）", r.status === 'kept-mine' ? _t('我的') : _t('對方的'), r.field)
+          const what = r.kind === 'conflict' ? (r.status === 'kept-mine' ? _t('衝突已處理：保留我的版本（{0}）', r.field) : _t('衝突已處理：保留對方的版本（{0}）', r.field))
             : r.kind === 'refused' ? _t("伺服器拒絕：{0}{1}", r.note || '', r.field ? _t("（{0}：{1} → 維持 {2}）", r.field, r.mine, r.theirs) : '')
             : r.note || r.kind;
           det.append(el('div', { class: 'sync-past-row' }, el('span', { class: 'hint', text: r.at.slice(5, 16) }),

@@ -462,9 +462,11 @@ def sees_images(p: dict, s: Optional[dict] = None) -> bool:
 
 def ask(prompt: str, system: Optional[str] = None, mode: Optional[str] = None, ids: Optional[List[int]] = None,
         purpose: str = "ask", user_id: Optional[int] = None, ignore_switch: bool = False,
-        images: Optional[List[dict]] = None) -> dict:
+        images: Optional[List[dict]] = None, lang: Optional[str] = None) -> dict:
     """Route one question. mode fallback: the first usable service by priority that answers (the others are
-    tried in turn); parallel: every usable service at once. {mode, results: [...], answer: first good result or None}."""
+    tried in turn); parallel: every usable service at once. {mode, results: [...], answer: first good result or None}.
+    lang: the language the answer is written in (default: the request's, app.i18n; an executor needs i18n.carry)."""
+    from . import i18n
     s = settings()
     if not s["enabled"] and not ignore_switch:
         raise RuntimeError("AI 接入點尚未啟用")
@@ -472,7 +474,7 @@ def ask(prompt: str, system: Optional[str] = None, mode: Optional[str] = None, i
     pool = usable(ids)
     if not pool:
         raise RuntimeError("沒有可用的 AI 服務（都已停用、雲端未允許、超過預算或設定不完整）")
-    system = system or s["system_prompt"]
+    system = (system or s["system_prompt"]) + i18n.answer_lang(lang)
     if images:
         # services that may see the screenshots first; the others still answer from the text alone
         pool = sorted(pool, key=lambda p: 0 if sees_images(p, s) else 1)

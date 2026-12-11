@@ -145,6 +145,25 @@ def label(code: str, lang: str = "zh-TW") -> str:
     return en if lang == "en" else zh
 
 
+def shown_actor(actor: Optional[str], lang: str) -> Optional[str]:
+    """Who, as stored ('本機管理員（localadmin）', '系統'), in the reader's language."""
+    from . import i18n
+    if lang != "en" or not actor:
+        return actor
+    m = re.fullmatch(r"(.*)（([^（）]*)）", actor)
+    return f"{i18n.seeded_name(m.group(1), 'en')} ({m.group(2)})" if m else i18n.seeded_name(actor, "en")
+
+
+def shown(row: dict, lang: str) -> dict:
+    """One row as the reader sees it: the server's own words (the content is written in Chinese, clauses joined
+    with '；') in the reader's language; names, titles and values people typed stay as they are."""
+    from . import i18n
+    if lang != "en":
+        return row
+    return {**row, "actor": shown_actor(row.get("actor"), lang), "target": i18n.seeded_name(i18n.translate(row.get("target"), "en"), "en"),
+            "detail": i18n.translate(row.get("detail"), "en", split=True)}
+
+
 async def ensure(db):
     await db.execute("""CREATE TABLE IF NOT EXISTS audit_log (
                             id INTEGER PRIMARY KEY AUTOINCREMENT,

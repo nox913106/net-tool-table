@@ -14,9 +14,9 @@
   const $ = id => document.getElementById(id);
   const { api, el, svg, tile } = TT;
   const LABEL = {
-    overdue: [_t('過期未結案'), '#e11d48'], new: [_t('新建'), '#64748b'], ongoing: [_t('進行中'), '#3b82f6'],
-    pending: [_t('待確認'), '#f59e0b'], onhold: [_t('暫緩'), '#a855f7'], complete: [_t('完成'), '#10b981'],
-    canceled: [_t('取消'), '#ef4444'],
+    overdue: [_tc('status', '過期未結案'), '#e11d48'], new: [_tc('status', '新建'), '#64748b'], ongoing: [_tc('status', '進行中'), '#3b82f6'],
+    pending: [_tc('status', '待確認'), '#f59e0b'], onhold: [_tc('status', '暫緩'), '#a855f7'], complete: [_tc('status', '完成'), '#10b981'],
+    canceled: [_tc('status', '取消'), '#ef4444'],
   };
   // what "better" means for each count: fewer overdue is good, more complete is good
   const GOOD_DOWN = new Set(['overdue', 'pending', 'onhold']);
@@ -314,8 +314,8 @@
           p.next_due ? el('span', { text: _t("下個里程碑 {0}", fmtDate(p.next_due)) + (p.next ? ` · ${p.next}` : '') }) : null,
           p.due ? el('span', { text: _t("預計完成 {0}", fmtDate(p.due)) }) : null,
           el('span', { text: _t("{0} 項未完成", p.open) }),
-          !dep ? el('span', { class: 'dash-project-depts' }, ...p.depts.flatMap((d, i) => [i ? '、' : '',
-            deptOf(d) ? el('button', { class: 'dash-linkish', type: 'button', text: deptOf(d).label, onclick: () => lockDept(d) }) : d])) : null));
+          !dep ? el('span', { class: 'dash-project-depts' }, ...p.depts.flatMap((d, i) => [i ? _t('、') : '',
+            deptOf(d) ? el('button', { class: 'dash-linkish', type: 'button', text: deptOf(d).label, onclick: () => lockDept(d) }) : d === '未設定部門' ? _t(d) : d])) : null));
     })) : empty(dep ? _t('這個部門沒有進行中的專案') : _t('沒有進行中的專案'));
     return panel('dash-proj', 'flag', _t('專案進度'), data.project_mode === 'anon' ? el('span', { class: 'muted', text: _t('專案名稱已隱藏') }) : null, body);
   }

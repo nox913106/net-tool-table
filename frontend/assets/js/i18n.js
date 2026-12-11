@@ -2,7 +2,8 @@
    IPMS — languages (Traditional Chinese, English)
    The source text is Traditional Chinese; _t('中文', a, b) returns the English text from
    assets/i18n/en.js when English is on, with {0} {1} … filled in. Missing entries fall back
-   to the Chinese. The language: the person's own choice (in their profile on the server,
+   to the Chinese. An English value can choose a form by a count: '{0} {0|card|cards}' gives
+   '1 card' and '3 cards' (the singular when value 0 is 1). The language: the person's own choice (in their profile on the server,
    assets/js/profile.js) → the site default chosen by an administrator (Traditional Chinese
    unless set to English or to follow the browser).
    scripts/i18n.py check lists texts that still need a translation.
@@ -27,9 +28,15 @@
       if (DICT[key] != null) s = DICT[key];
       else missing.add(key);
     }
-    return args.length ? s.replace(/\{(\d+)\}/g, (m, i) => String(args[+i])) : s;
+    if (!args.length) return s;
+    // English counts: {0|card|cards} picks the singular when value 0 is 1 (or -1)
+    if (s !== key) s = s.replace(/\{(\d+)\|([^|{}]*)\|([^{}]*)\}/g, (m, i, one, other) => Math.abs(parseFloat(String(args[+i]).replace(/,/g, ''))) === 1 ? one : other);
+    return s.replace(/\{(\d+)\}/g, (m, i) => String(args[+i]));
   }
+  /** The same Chinese word with another English meaning: _tc('scale', '日') looks up 'scale|日' ("Day", where _t('日') is "Sun"). */
+  function _tc(ctx, key, ...args) { const k = ctx + '|' + key; return _t(lang === 'en' && DICT[k] != null ? k : key, ...args); }
   window._t = _t;
+  window._tc = _tc;
   window.TT_LANG = lang;
   window.TTI18n = {
     lang, LANGS, missing,

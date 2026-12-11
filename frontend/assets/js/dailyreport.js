@@ -200,7 +200,7 @@
     const pj = task.project_id && window.TTBoard ? TTBoard.find(task.project_id) : null;
     return has(pj);
   }
-  const tagText = () => (config.tags || []).map(t => '#' + t).join('、');
+  const tagText = () => (config.tags || []).map(t => '#' + t).join(_t('、'));
 
   window.TTDaily = { open, applies, ready, tagText };
 })();

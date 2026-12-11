@@ -37,7 +37,7 @@
     const linkSw = board ? el('label', { class: 'switch gantt-link', title: _t('開啟：顯示與看板相同的卡片（篩選、人員專注、標籤），點長條會在看板上指出卡片；關閉：甘特圖獨立篩選') },
       el('input', { type: 'checkbox', checked: linked }), el('span', { class: 'track' }), el('span', { text: _t('與看板連動') })) : null;
     const zoomSeg = el('div', { class: 'segmented', role: 'group', title: _t('時間刻度') },
-      ...[['day', _t('日')], ['week', _t('週')], ['month', _t('月')]].map(([v, l]) => {
+      ...[['day', _tc('scale', '日')], ['week', _tc('scale', '週')], ['month', _tc('scale', '月')]].map(([v, l]) => {
         const b = el('button', { type: 'button', dataset: { v }, text: l });
         b.addEventListener('click', () => { zoom = v; TT.store.set('gantt-zoom', v); paint(true); });
         return b;
@@ -276,7 +276,7 @@
         const d = new Date(n * 864e5), s = isoOf(n), dow = d.getUTCDay();
         if (!years.length || s.endsWith('-01-01')) years.push({ n: 0, label: s.slice(0, 4) });
         years[years.length - 1].n++;
-        if (!months.length || s.endsWith('-01')) months.push({ n: 0, label: _t('{0}月', +s.slice(5, 7)) });
+        if (!months.length || s.endsWith('-01')) months.push({ n: 0, label: TT_LANG === 'en' ? d.toLocaleString(TTI18n.locale, { month: 'short', timeZone: 'UTC' }) : _t('{0}月', +s.slice(5, 7)) });
         months[months.length - 1].n++;
         if (!weeks.length || dow === 1) {
           const t = new Date(d); t.setUTCDate(t.getUTCDate() + 3 - ((dow + 6) % 7));
@@ -453,13 +453,13 @@
       } else status = el('span', { class: 'g-st', style: { '--c': st.color }, title: x.kids.length ? _t('由下層彙總') : '' }, el('i'), st.zh || x.status);
       // ---- owner
       const owners = x.kind === 't' ? (x.card?.assignees || []) : (x.raw?.assignee ? [x.raw.assignee] : []);
-      let who = el('b', { text: owners.map(TT.nameOf).join('、') || x.who || '—' });
+      let who = el('b', { text: owners.map(TT.nameOf).join(_t('、')) || x.who || '—' });
       if (edit && (x.kind !== 't' || x.card?.can_assign !== false)) {
         const pick = TT.mentionInput(el('input', { class: 'input gs-in', placeholder: owners.length ? _t('改派給…') : _t('輸入姓名或帳號指派…') }),
           { onPick: p => saveItem(x, x.kind === 't' ? { assignees: [p.username] } : { assignee: p.username }, _t('負責')) });
         const clear = owners.length ? el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('取消指派') }) : null;
         clear?.addEventListener('click', () => saveItem(x, x.kind === 't' ? { assignees: [] } : { assignee: '' }, _t('負責')));
-        who = el('div', { class: 'gs-who' }, owners.length ? el('b', { text: owners.map(TT.nameOf).join('、') }) : null, pick, clear);
+        who = el('div', { class: 'gs-who' }, owners.length ? el('b', { text: owners.map(TT.nameOf).join(_t('、')) }) : null, pick, clear);
       }
       // ---- priority
       const pr = x.priority || 'normal';
@@ -483,9 +483,9 @@
       if (edit && !x.kids.length) {
         dates = x.milestone ? dateIn(x.due, 'due_at', _t('日期'))
           : el('div', { class: 'gs-dates' }, dateIn(x.start, 'start_at', _t('起始日期')), el('span', { text: '–' }), dateIn(x.due, 'due_at', _t('完成日期')),
-            a != null ? el('small', { class: 'hint', text: _t('{0} 天', b - a + 1) }) : null);
+            a != null ? el('small', { class: 'hint', text: _tc('span', '{0} 天', b - a + 1) }) : null);
       } else {
-        dates = a == null ? _t('未排日期') : x.milestone ? ymd(isoOf(b)) : `${ymd(isoOf(a))} – ${ymd(isoOf(b))}（${_t('{0} 天', b - a + 1)}）${derived || x.kids.length ? _t('，由下層推算') : ''}`;
+        dates = a == null ? _t('未排日期') : x.milestone ? ymd(isoOf(b)) : _t('{0} – {1}（{2} 天）', ymd(isoOf(a)), ymd(isoOf(b)), b - a + 1) + (derived || x.kids.length ? _t('，由下層推算') : '');
         if (x.kids.length) {
           // a summary spans its work: point to where the dates are set (the first item at the lowest level)
           let leaf = x; while (leaf.kids.length) leaf = leaf.kids[0];
@@ -540,7 +540,7 @@
         row(_t('完成度'), `${pct(x)}%`, 'pct'),
         row(_t('實際開始'), x.started_at ? ymd(x.started_at) : _t('還沒開始'), 'started'),
         row(_t('基準線'), x.base_due || x.base_start ? TTBoard.baselineText({ ...x, due_at: x.due }) : _t('還沒有設定'), 'baseline'),
-        row(_t('前置'), deps.length ? deps.join('、') : _t('沒有'), 'deps'),
+        row(_t('前置'), deps.length ? deps.join(_t('、')) : _t('沒有'), 'deps'),
         x.kids.length ? row(_t('下層'), _t('{0} 項', x.kids.length), 'below') : null,
         el('h4', { text: _t('說明') }), descBox,
         el('div', { class: 'gs-actions' }, openBtn,
@@ -610,7 +610,7 @@
         <div>${x.milestone ? md(x.due) : _t("{0} – {1}（{2} 天）", md(isoOf(a)), md(isoOf(b)), b - a + 1)} · ${esc(statusOf(x.status).zh || '')} · ${pct(x)}%${x.who ? ' · ' + esc(x.who) : ''}</div>
         ${x.base_due || x.base_start ? `<div>${esc(TTBoard.baselineText({ ...x, due_at: x.due }))}</div>` : ''}
         ${x.started_at ? _t("<div>實際開始 {0}</div>", md(x.started_at)) : ''}
-        ${deps.length ? _t("<div>前置：{0}</div>", esc(deps.join('、'))) : ''}
+        ${deps.length ? _t("<div>前置：{0}</div>", esc(deps.join(_t('、')))) : ''}
         ${x.kids.length ? _t('<div class="hint">期間由下層推算 · 點一下看詳情，雙擊開啟</div>') : x.canEdit && !span(x)[2] ? _t('<div class="hint">拖曳改日期 · 點一下看詳情，雙擊開啟</div>') : _t('<div class="hint">點一下看詳情，雙擊開啟</div>')}`;
       tip.hidden = false;
       const r = tip.getBoundingClientRect();
@@ -687,7 +687,7 @@
       const queue = [...direct];
       while (queue.length) { const y = queue.shift(); succ(y.key).forEach(z => { if (!chain.has(z.key) && z.key !== x.key) { chain.set(z.key, z); queue.push(z); } }); }
       const list = [...chain.values()];
-      const names = list.slice(0, 5).map(y => `「${y.title}」`).join('、') + (list.length > 5 ? _t(" 等 {0} 項", list.length) : '');
+      const names = list.slice(0, 5).map(y => _t('「{0}」', y.title)).join(_t('、')) + (list.length > 5 ? _t(" 等 {0} 項", list.length) : '');
       if (!confirm(_t("「{0}」延後了 {1} 天，後續 {2} 項會比它更早開始：\n{3}\n\n要把它們一起順延 {4} 天嗎？", x.title, days, list.length, names, days))) return;
       try {
         const r = await api('/api/tasks/shift', { method: 'POST', body: { keys: list.filter(y => !y.kids.length || y.kind === 't').map(y => y.key), days } });

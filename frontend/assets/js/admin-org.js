@@ -289,9 +289,9 @@
         el('p', { class: 'hint', text: p.username }),
         el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('部門') }), unitSel),
         line(_t('上級'), p.manager_id ? `${nameOf(p.manager_id)}${p.manager_source === 'manual' ? _t('（例外：在帳號管理手動指定）') : p.manager_source === 'org' ? _t('（依組織架構）') : p.manager_source ? _t('（依 AD）') : ''}` : _t('沒有上級')),
-        heads.length ? line(_t('主管'), heads.map(u => u.name).join('、')) : null,
-        conc.length ? line(_t('兼任'), conc.map(m => uById(m.unit_id)?.name).join('、')) : null,
-        acts.length ? line(_t('代理主管'), acts.map(m => uById(m.unit_id)?.name + (m.date_from || m.date_to ? `（${m.date_from || '…'}~${m.date_to || '…'}）` : '')).join('、')) : null,
+        heads.length ? line(_t('主管'), heads.map(u => u.name).join(_t('、'))) : null,
+        conc.length ? line(_t('兼任'), conc.map(m => uById(m.unit_id)?.name).join(_t('、'))) : null,
+        acts.length ? line(_t('代理主管'), acts.map(m => uById(m.unit_id)?.name + (m.date_from || m.date_to ? _t('（{0}~{1}）', m.date_from || '…', m.date_to || '…') : '')).join(_t('、'))) : null,
         p.ad_department ? line(_t('AD 部門'), p.ad_department) : null,
         home == null ? el('p', { class: 'hint', text: _t('還沒放進組織架構：上級與部門依 AD。') }) : null,
         el('div', { class: 'org-pane-foot' }, auto, p.unit_id ? out : null)].filter(Boolean);

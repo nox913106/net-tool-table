@@ -319,7 +319,8 @@ async def test_teams(body: TeamsTestIn):
 async def monitor_now():
     """The system checks right now (for the settings page)."""
     from .. import monitor, i18n
-    items = await asyncio.get_running_loop().run_in_executor(None, lambda: monitor.checks(sysconfig.teams(), True, True, i18n.lang()))
+    L = i18n.lang()                             # read here: run_in_executor does not carry the request's language over
+    items = await asyncio.get_running_loop().run_in_executor(None, lambda: monitor.checks(sysconfig.teams(), True, True, L))
     return {"items": items}
 
 
@@ -707,9 +708,10 @@ async def demo_remove():
 @router.get("/status")
 async def status_page():
     """The last health check, what the installation decided (read only) and the recent maintenance work."""
-    from .. import health, upgrade
+    from .. import health, upgrade, i18n
     from ..database import DB_PATH
-    res = await health.last()
+    tr = i18n.tr
+    res = await health.last(i18n.lang())
     env = {}
     try:
         state = _json.loads((REQ_DIR / "state.json").read_text())
@@ -718,22 +720,23 @@ async def status_page():
     loop = asyncio.get_running_loop()
     cur = await loop.run_in_executor(None, upgrade.current)
     install = [
-        ["版本", f"v{cur['version']}" + (f"（{cur['commit']}）" if cur["commit"] else "")],
-        ["版本型態", "伺服器版（需要登入）" if C.AUTH else "單機版／開發模式（不需登入）"],
-        ["程式位置", str(upgrade.APP_DIR)],
-        ["資料位置", str(DB_PATH.parent)],
-        ["圖示位置", str(C.ICON_DIR)],
-        ["備份位置", str(bk.BACKUP_DIR)],
+        [tr("版本"), f"v{cur['version']}" + (tr("（{0}）", cur["commit"]) if cur["commit"] else "")],
+        [tr("版本型態"), tr("伺服器版（需要登入）") if C.AUTH else tr("單機版／開發模式（不需登入）")],
+        [tr("程式位置"), str(upgrade.APP_DIR)],
+        [tr("資料位置"), str(DB_PATH.parent)],
+        [tr("圖示位置"), str(C.ICON_DIR)],
+        [tr("備份位置"), str(bk.BACKUP_DIR)],
     ]
     if state:
-        install.append(["HTTPS 埠", str(state.get("https_port") or "—")])
-        install.append(["HTTP 埠", str(state.get("http_port") or "不開（只用 HTTPS）")])
-        install.append(["伺服器名稱", state.get("fqdn") or "（任何名稱）"])
-    install.append(["服務內部埠", f"127.0.0.1:{_os.environ.get('TOOL_TABLE_APP_PORT') or '—'}"])
+        install.append([tr("HTTPS 埠"), str(state.get("https_port") or "—")])
+        install.append([tr("HTTP 埠"), str(state.get("http_port") or tr("不開（只用 HTTPS）"))])
+        install.append([tr("伺服器名稱"), state.get("fqdn") or tr("（任何名稱）")])
+    install.append([tr("服務內部埠"), f"127.0.0.1:{_os.environ.get('TOOL_TABLE_APP_PORT') or '—'}"])
     jobs = []
     for b in bk.list_backups()[:6]:
+        check = i18n.translate(b.get("check") or "")
         jobs.append({"at": (b.get("created") or "")[:16].replace("T", " "), "what": "增量備份" if b.get("type") == "inc" else "完整備份",
-                     "ok": b.get("check_ok", True) is not False, "detail": f"{b.get('name')}　{b.get('check') or ''}".strip()})
+                     "ok": b.get("check_ok", True) is not False, "detail": f"{b.get('name')}{tr('　')}{check}".strip()})
     try:
         r = _json.loads((REQ_DIR / "result.json").read_text())
         jobs.append({"at": (r.get("at") or "")[:16].replace("T", " "), "what": "憑證／連線埠套用", "ok": r.get("ok"), "detail": r.get("message")})
@@ -742,15 +745,15 @@ async def status_page():
     up = upgrade.status()
     if up.get("state"):
         jobs.append({"at": (up.get("at") or "")[:16], "what": "升級", "ok": up.get("state") != "error",
-                     "detail": f"{up.get('msg')}：v{up.get('from')} → v{up.get('to')}"})
+                     "detail": tr("{0}：v{1} → v{2}", i18n.translate(up.get("msg")), up.get("from"), up.get("to"))})
     jobs.sort(key=lambda j: j["at"], reverse=True)
     return {**res, "install": install, "jobs": jobs[:10], "env": env}
 
 
 @router.post("/status/check")
 async def status_check():
-    from .. import health
-    return await health.run(manual=True)
+    from .. import health, i18n
+    return health.localized(await health.run(manual=True), i18n.lang())
 
 
 # ---------------------------------------------------------------- 稽核紀錄 (app/audit.py)
@@ -783,8 +786,10 @@ async def audit_list(date_from: str = "", date_to: str = "", action: str = "", a
     finally:
         await db.close()
     L = i18n.lang()
+    rows = [audit.shown(r, L) for r in rows]
     for r in rows:
         r["label"] = audit.label(r["action"], L)
+    actors = [{**a, "name": audit.shown_actor(a["name"], L)} for a in actors]
     return {"filters": f, "rows": rows, "total": total, "page": page, "pages": pages, "per_day": per_day, "actors": actors,
             "actions": [{"code": k, "label": audit.label(k, L)} for k in audit.LABELS], "keep": audit.keep_days(),
             "keep_min": audit.KEEP_MIN, "keep_max": audit.KEEP_MAX, "earliest": (earliest or "")[:10]}
@@ -795,8 +800,9 @@ async def audit_csv(date_from: str = "", date_to: str = "", action: str = "", ac
     import csv
     import io
     from fastapi.responses import Response
-    from .. import audit
+    from .. import audit, i18n
     from ..database import get_db
+    L, tr = i18n.lang(), i18n.tr
     f = audit.filters(date_from, date_to, action, actor, target, q, failed)
     sql, args = audit.where(f)
     db = await get_db()
@@ -808,10 +814,11 @@ async def audit_csv(date_from: str = "", date_to: str = "", action: str = "", ac
     buf = io.StringIO()
     buf.write("﻿")
     w = csv.writer(buf)
-    w.writerow(["時間", "動作", "動作代碼", "操作者", "對象", "內容", "來源 IP", "結果"])
+    w.writerow([tr(x) for x in ("時間", "動作", "動作代碼", "操作者", "對象", "內容", "來源 IP", "結果")])
     for r in rows:
-        w.writerow([r["at"], audit.label(r["action"]), r["action"], r["actor"] or "", r["target"] or "", r["detail"] or "", r["ip"] or "",
-                    "成功" if r["ok"] else "失敗"])
+        r = audit.shown(dict(r), L)
+        w.writerow([r["at"], audit.label(r["action"], L), r["action"], r["actor"] or "", r["target"] or "", r["detail"] or "", r["ip"] or "",
+                    tr("成功") if r["ok"] else tr("失敗")])
     name = f"audit_{f['date_from'].replace('-', '')}-{f['date_to'].replace('-', '')}.csv"
     return Response(buf.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
@@ -831,16 +838,16 @@ async def audit_retention(body: RetentionIn, request: Request):
 # ---------------------------------------------------------------- 系統資訊 (app/sysinfo.py)
 @router.get("/sysinfo")
 async def sysinfo_page():
-    from .. import sysinfo
-    return await asyncio.get_running_loop().run_in_executor(None, sysinfo.collect)
+    from .. import sysinfo, i18n
+    return await asyncio.get_running_loop().run_in_executor(None, sysinfo.collect, i18n.lang())
 
 
 @router.get("/sysinfo.json")
 async def sysinfo_download():
     from fastapi.responses import Response
-    from .. import sysinfo
+    from .. import sysinfo, i18n
     loop = asyncio.get_running_loop()
-    info = await loop.run_in_executor(None, sysinfo.collect)
+    info = await loop.run_in_executor(None, sysinfo.collect, i18n.lang())
     info["all_system_packages"] = [{"name": n, "version": v} for n, v in await loop.run_in_executor(None, sysinfo.all_system_packages)]
     name = f"ipms-sysinfo-{datetime.now():%Y%m%d-%H%M}.json"
     return Response(_json.dumps(info, ensure_ascii=False, indent=2, default=str), media_type="application/json",

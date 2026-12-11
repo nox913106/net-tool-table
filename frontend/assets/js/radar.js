@@ -178,13 +178,13 @@
           const ox = x + Math.cos(oa) * 12, oy = y + Math.sin(oa) * 12;
           const types = probs.get(`s:${sx.id}`) || [];
           nodes.push(blip({ x: ox, y: oy, shape: 'dot', cls: RINGS[sx.ring][2], a, pulse: sx.ring === 0, tether: [x - ox, y - oy],
-            label: `↳ ${sx.title}　${whenText(sx.ring, sx.due_at)}${types.length ? '　' + types.map(k => ZH[k]).join(_t('、')) : ''}${_t('（{0}）', t.title)}`,
+            label: `↳ ${sx.title}${_t('　')}${whenText(sx.ring, sx.due_at)}${types.length ? _t('　') + types.map(k => ZH[k]).join(_t('、')) : ''}${_t('（{0}）', t.title)}`,
             onGo: () => TTBoard.openNavigator(t, sx.path) }));
         });
         const types = probs.get(`t:${t.id}`) || [];
         const cls = t.status === 'canceled' ? 'idle is-canceled' : types.includes('blocked') && r0 > 0 ? 'warn' : RINGS[r0][2];
         nodes.push(blip({ x, y, shape: 'dia', cls, a, pulse: r0 === 0 && t.status !== 'canceled',
-          label: `◆ ${t.title}　${t.status === 'canceled' ? _t('已取消') : whenText(own, t.due_at)}${types.length ? '　' + types.map(k => ZH[k]).join(_t('、')) : ''}`
+          label: `◆ ${t.title}${_t('　')}${t.status === 'canceled' ? _t('已取消') : whenText(own, t.due_at)}${types.length ? _t('　') + types.map(k => ZH[k]).join(_t('、')) : ''}`
             + (badSubs.length ? _t("　有問題的子任務 {0}", badSubs.length) : ''), onGo: () => TTBoard.openTask(t.id) }));
       });
       (ana?.projects || []).filter(p => !CLOSED.has(p.status)).forEach(p => {
@@ -243,7 +243,7 @@
         const [x, y] = polar(a, ringR(ring, 'q' + r.id));
         const c = r.card === pid ? card : TTBoard.tasks.find(t => t.id === r.card);
         nodes.push(blip({ x, y, shape: r.milestone ? 'dia' : 'dot', cls: types.includes('blocked') && ring > 0 ? 'warn' : RINGS[ring][2], a, pulse: ring === 0,
-          label: `${r.milestone ? '◆' : '●'} ${r.title}　${whenText(ring, r.due_at)}${types.length ? '　' + types.map(k => ZH[k]).join(_t('、')) : ''}`,
+          label: `${r.milestone ? '◆' : '●'} ${r.title}${_t('　')}${whenText(ring, r.due_at)}${types.length ? _t('　') + types.map(k => ZH[k]).join(_t('、')) : ''}`,
           onGo: () => c && TTBoard.openNavigator(c, pathOf(r)) }));
       });
       // overdue/problem count per phase, on the rim

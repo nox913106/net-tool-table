@@ -17,6 +17,8 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 from xml.sax.saxutils import escape
 
+from .i18n import tr
+
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
 COLOR = {"recurring": "14B8A6", "overdue": "E11D48", "new": "94A3B8", "ongoing": "3B82F6", "pending": "F59E0B",
@@ -148,7 +150,8 @@ def add_sheet(wb, rows: List[dict], today: date, scale: str = "auto", title: str
     grey = Side(style="thick", color="8A94A6")
     head_fill = PatternFill("solid", fgColor="1E293B")
     sub_fill = PatternFill("solid", fgColor="EEF2F7")
-    ws["A1"] = f"{title}　（{ {'day': '每欄一天', 'week': '每欄一週（週一起）', 'month': '每欄一個月'}[unit] }，{lo:%Y/%m/%d} – {hi:%Y/%m/%d}）"
+    ws["A1"] = tr("{0}　（{1}，{2} – {3}）", title, tr({'day': '每欄一天', 'week': '每欄一週（週一起）', 'month': '每欄一個月'}[unit]),
+                  f"{lo:%Y/%m/%d}", f"{hi:%Y/%m/%d}")
     ws["A1"].font = Font(bold=True, size=14, color="1E3A8A")
     ws["A2"] = "圖例：長條＝狀態顏色　紅色長條＝逾期　◆＝里程碑　灰色底線＝基準線　紅框欄＝今天"
     ws["A2"].font = Font(size=9, color="64748B")
@@ -315,7 +318,7 @@ def mspdi(rows: List[dict], title: str, author: str = "", now: Optional[datetime
               f"<ManualFinish>{T(e, True)}</ManualFinish><ManualDuration>PT{hours}H0M0S</ManualDuration>")
         w(f"<DurationFormat>7</DurationFormat><Milestone>{1 if x['milestone'] else 0}</Milestone>"
           f"<Summary>{1 if x['summary'] else 0}</Summary><PercentComplete>{pct}</PercentComplete><ConstraintType>0</ConstraintType>")
-        note = "；".join(v for v in [f"狀態：{STATUS_ZH.get(x['status'], x['status'])}", x["who"] and f"負責：{x['who']}"] if v)
+        note = tr("；").join(v for v in [tr("狀態：{0}", tr(STATUS_ZH.get(x['status'], x['status']))), x["who"] and tr("負責：{0}", x['who'])] if v)
         w(f"<Notes>{E(note)}</Notes>")
         for d in x["deps"]:
             if d["key"] in uid:

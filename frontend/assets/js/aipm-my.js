@@ -96,8 +96,8 @@
     }
     if ((p.records || []).length) extra.push(recordsBox(p.records, pick => api(`/api/aipm-my/messages/${m.id}/record`, { method: 'POST', body: pick }), p.uploads?.length));
     if ((p.sent || []).length) extra.push(el('div', { class: 'my-sent' }, el('b', { text: _t('已送交核准：') }),
-      el('ul', {}, ...p.sent.map(s => el('li', { text: `${s.title}${s.approvers?.length ? _t('（核准人：{0}）', s.approvers.join('、')) : ''}` })))));
-    if ((p.tracking || []).length) extra.push(el('small', { class: 'hint', text: _t('已加入追蹤：{0}', p.tracking.join('、')) }));
+      el('ul', {}, ...p.sent.map(s => el('li', { text: `${s.title}${s.approvers?.length ? _t('（核准人：{0}）', s.approvers.join(_t('、'))) : ''}` })))));
+    if ((p.tracking || []).length) extra.push(el('small', { class: 'hint', text: _t('已加入追蹤：{0}', p.tracking.join(_t('、'))) }));
     return el('div', { class: 'aipm-msg ai' + (m.kind === 'daily' ? ' daily' : '') },
       el('div', { class: 'aipm-bubble' }, label ? el('span', { class: 'aipm-tag', text: label }) : null, el('div', { class: 'ai-md', html: md(m.text) }), ...extra),
       el('small', { class: 'hint', text: [m.at.slice(5, 16), p.model || '', p.images_seen ? _t('已看過截圖') : ''].filter(Boolean).join(' · ') }));
@@ -231,12 +231,12 @@
     const raw = el('details', { class: 'my-raw' }, el('summary', { text: _t('原始內容') }), el('pre', { class: 'aipm-pre', text: m.raw || '' }));
     return el('section', { class: 'ai-card my-meeting' },
       el('div', { class: 'aipm-row' }, back, el('span', { class: 'spacer' }), el('small', { class: 'hint', text: n.model || '' })),
-      el('h2', { html: svg('users') + esc(n.title) }), el('p', { class: 'hint', text: `${m.held_on}${n.attendees?.length ? ' · ' + _t('出席：{0}', n.attendees.join('、')) : ''}` }),
+      el('h2', { html: svg('users') + esc(n.title) }), el('p', { class: 'hint', text: `${m.held_on}${n.attendees?.length ? ' · ' + _t('出席：{0}', n.attendees.join(_t('、'))) : ''}` }),
       n.summary ? el('div', { class: 'ai-md', html: md(n.summary) }) : null,
       list(_t('討論重點'), n.points), list(_t('決議'), n.decisions, d => d.text),
       list(_t('待辦'), n.actions, a => [a.title, a.owner && _t('負責 {0}', a.owner), a.due && _t('{0} 前', a.due)].filter(Boolean).join(' · ')),
       list(_t('未決問題'), n.open_questions),
-      n.sent?.length ? el('div', { class: 'my-sent' }, el('b', { text: _t('已送交核准：') }), el('ul', {}, ...n.sent.map(s => el('li', { text: `${s.title}${s.approvers?.length ? _t('（核准人：{0}）', s.approvers.join('、')) : ''}` })))) : null,
+      n.sent?.length ? el('div', { class: 'my-sent' }, el('b', { text: _t('已送交核准：') }), el('ul', {}, ...n.sent.map(s => el('li', { text: `${s.title}${s.approvers?.length ? _t('（核准人：{0}）', s.approvers.join(_t('、'))) : ''}` })))) : null,
       n.records?.length && m.mine ? recordsBox(n.records, pick => api(`/api/aipm-my/meetings/${id}/record`, { method: 'POST', body: pick }), 0) : null,
       raw);
   }

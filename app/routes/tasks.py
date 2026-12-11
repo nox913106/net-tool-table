@@ -34,6 +34,8 @@ from pydantic import BaseModel, field_validator
 from .. import images as img
 from .. import config as C
 from .. import ldapauth, richtext
+from .. import i18n
+from ..i18n import tr
 from ..auth import current_user, is_admin
 from ..roles import board_access
 from ..database import ACTIVITY_SINCE, AUTO_OFF, AUTO_SYSTEM, FRESH, activity, get_db, rolls_up
@@ -1285,6 +1287,49 @@ IMPORT_MAX = 5 * 1024 * 1024
 ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
       "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
 PRIO_ZH = {"low": "低", "normal": "一般", "high": "高"}
+# the import preview's change notes in English: the board's own status names, and every label / value the
+# notes are built from (the titles, names, tags and dates inside them are left as they are)
+_IMP_VAL = {**{ZH[k]: v for k, v in {"recurring": "Recurring", "overdue": "Overdue", "new": "New", "ongoing": "On going",
+                                      "pending": "Pending", "onhold": "On hold", "complete": "Complete", "canceled": "Canceled"}.items()},
+            "低": "Low", "一般": "Normal", "高": "High", "專案": "Project", "是": "Yes", "否": "No"}
+_IMP_LABEL = {"名稱": "Name", "狀態": "Status", "優先": "Priority", "開始": "Start", "到期": "Due", "類型": "Type",
+              "里程碑": "Milestone", "標籤": "Tags", "預估": "Estimate", "負責人": "Owner"}
+_IMP_TEXT = {"里程碑": "Milestone", "專案": "Project", "標記為完成": "Marked done", "改回未完成": "Set back to not done",
+             "加入為共同負責": "Added as co-owner", "加入為共同負責，標記完成": "Added as co-owner, marked done"}
+
+
+def _import_en(s: str) -> str:
+    """One change note of the import preview in English ('狀態：進行中 → 新建' → 'Status: On going → New')."""
+    if s in _IMP_TEXT:
+        return _IMP_TEXT[s]
+    m = re.fullmatch(r"(名稱|狀態|優先|開始|到期|類型|里程碑|標籤|預估|負責人)：(.*) → (.*)", s, re.S)
+    if m:
+        lab, a, b = m.groups()
+        if lab == "名稱" or lab == "負責人":
+            return f"{_IMP_LABEL[lab]}: {a} → {b}"
+        v = (lambda x: x.replace("、", ", ")) if lab == "標籤" else (lambda x: _IMP_VAL.get(x, x))
+        return f"{_IMP_LABEL[lab]}: {v(a)} → {v(b)}"
+    if s.startswith("標籤："):
+        return "Tags: " + s[3:].replace("、", ", ")
+    if s.startswith("負責人："):
+        return "Owner: " + s[4:]
+    if s.startswith("前置："):
+        return "Predecessors: " + ("(cleared)" if s[3:] == "（清除）" else
+                                   re.sub(r"（([+-]?\d+) 天）", lambda m: f" ({m.group(1)} {'day' if abs(int(m.group(1))) == 1 else 'days'})",
+                                          s[3:]).replace("、", ", "))
+    parts = s.split("、") if not s.startswith(tuple(_IMP_VAL)) or "，到期 " not in s else [s]
+    out = []
+    for x in parts:                                  # a new row: 「新建，到期 …」 or 「新建、負責人 …、到期 …」
+        st, _, due = x.partition("，到期 ")
+        if st in _IMP_VAL:
+            out.append(_IMP_VAL[st] + (f", due {due}" if due else ""))
+        elif x.startswith("負責人 "):
+            out.append("owner " + x[4:])
+        elif x.startswith("到期 "):
+            out.append("due " + x[3:])
+        else:
+            return s                                 # not one of the server's notes
+    return ", ".join(out)
 
 
 class _People:
@@ -1683,6 +1728,10 @@ async def import_xlsx(request: Request, file: UploadFile = File(...), apply: boo
     counts = {}
     for o in plan:
         counts[o["action"]] = counts.get(o["action"], 0) + 1
+        if i18n.lang() == "en":
+            o["changes"] = [_import_en(c) for c in o["changes"]]
+            if o.get("title", "").startswith("協作："):
+                o["title"] = tr("協作：{0}", o["title"][3:])
     return {"applied": apply, "counts": counts, "people": people,
             "rows": [{k: v for k, v in o.items() if not k.startswith("_")} for o in plan]}
 
@@ -2639,7 +2688,7 @@ async def _card_people(db, task_id: int, owner_id) -> set:
 
 
 def _person(uid, username, name):
-    return {"id": uid, "username": username, "name": name or username or "本機"} if (uid or username) else None
+    return {"id": uid, "username": username, "name": name or username or tr("本機")} if (uid or username) else None
 
 
 async def _subtask_now(db, c) -> dict:
@@ -2702,7 +2751,7 @@ async def list_comments(task_id: int, request: Request):
             item = {
                 "id": c["id"], "body": c["body"], "created_at": c["created_at"], "images": pics.get(c["id"], []),
                 "parent_id": c["parent_id"], "task_parent_id": c["task_parent_id"],
-                "author": _person(c["user_id"], c["username"], c["display_name"]) or {"id": None, "name": "本機"},
+                "author": _person(c["user_id"], c["username"], c["display_name"]) or {"id": None, "name": tr("本機")},
                 "can_delete": acc_all or (c["user_id"] is not None and c["user_id"] == me) or (me is None)
                               or (bool(c["is_task"]) and c["parent_id"] is None and (editor or (me is not None and me in owners(c["id"], True)))),
                 "can_reply": True,

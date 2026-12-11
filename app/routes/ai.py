@@ -15,7 +15,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, field_validator
 
-from .. import ai, richtext
+from .. import ai, i18n, richtext
 from ..auth import current_user, require_admin
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -49,16 +49,28 @@ class AskIn(BaseModel):
 
 
 def _run(fn, *a):
-    return asyncio.get_running_loop().run_in_executor(None, fn, *a)
+    from .. import i18n
+    return asyncio.get_running_loop().run_in_executor(None, i18n.carry(fn), *a)   # in the request's language (AI answers, errors)
+
+
+def _shown_settings(s: dict) -> dict:
+    """The settings as the admin page shows them: the default system prompt in the reader's language."""
+    if s.get("system_prompt") == ai.DEFAULTS["system_prompt"] and i18n.lang() == "en":
+        return {**s, "system_prompt": i18n.tr(ai.DEFAULTS["system_prompt"])}
+    return s
 
 
 @router.get("")
 async def overview(_: dict = Depends(require_admin)):
     s = ai.settings()
     rows = await _run(ai.providers)
-    return {"settings": s, "providers": [ai.public(p, s) for p in rows], "presets": ai.PRESETS, "groups": ai.GROUPS,
-            "kinds": ai.KINDS, "billing": ai.BILLING, "locations": ai.LOCATIONS,
-            "usable": sum(1 for p in rows if not ai.blocked_reason(p, s))}
+    en = i18n.lang() == "en"                # the presets and choices are the server's own words
+    T = lambda v: i18n.translate(v).replace("、", ", ") if en and isinstance(v, str) else v
+    presets = {k: {f: (T(v) if f in ("label", "hint", "base_url") else v) for f, v in p.items()} for k, p in ai.PRESETS.items()}
+    names = lambda d: {k: T(v) for k, v in d.items()}
+    return {"settings": _shown_settings(s), "providers": [{**x, "blocked": T(x["blocked"])} for x in (ai.public(p, s) for p in rows)],
+            "presets": presets, "groups": names(ai.GROUPS), "kinds": names(ai.KINDS), "billing": names(ai.BILLING),
+            "locations": names(ai.LOCATIONS), "usable": sum(1 for p in rows if not ai.blocked_reason(p, s))}
 
 
 @router.put("/settings")
@@ -74,6 +86,8 @@ async def put_settings(body: SettingsIn, request: Request, _: dict = Depends(req
         raise HTTPException(status_code=400, detail="溫度要在 0–2 之間")
     if "system_prompt" in v:
         v["system_prompt"] = v["system_prompt"][:8000]
+        if v["system_prompt"].strip() == i18n.tr(ai.DEFAULTS["system_prompt"], lang="en"):    # the default, shown in English
+            v["system_prompt"] = ai.DEFAULTS["system_prompt"]
     if "aipm_patrol" in v:
         import re
         m = re.match(r"^([01]?\d|2[0-3]):([0-5]\d)$", v["aipm_patrol"].strip())
@@ -84,7 +98,7 @@ async def put_settings(body: SettingsIn, request: Request, _: dict = Depends(req
     s = ai.save_settings(v)
     request.state.audit_detail = "；".join(f"{k} {old[k]} → {s[k]}" for k in v if k != "system_prompt" and old[k] != s[k]) \
         + ("；系統提示詞已修改" if v.get("system_prompt") is not None and old["system_prompt"] != s["system_prompt"] else "")
-    return s
+    return _shown_settings(s)
 
 
 @router.post("/providers")
@@ -132,7 +146,9 @@ async def test_provider(pid: int, request: Request, user: dict = Depends(require
     if ai.key_of(p) is None:
         raise HTTPException(status_code=400, detail="金鑰無法解密，請重新輸入")
     s = ai.settings()
-    r = await _run(lambda: ai.call(p, "You are a connectivity test. Reply with one short sentence.", "請用一句繁體中文回覆：連線測試成功。",
+    from .. import i18n
+    test = "Reply with one short sentence: the connection test succeeded." if i18n.lang() == "en" else "請用一句繁體中文回覆：連線測試成功。"
+    r = await _run(lambda: ai.call(p, "You are a connectivity test. Reply with one short sentence.", test,
                                    "test", user.get("id"), {"timeout": min(60, s["timeout"]), "max_output_tokens": 256, "temperature": 0}))
     request.state.audit_target = p["name"]
     return r
@@ -217,9 +233,9 @@ async def report(body: ReportIn, request: Request, user: dict = Depends(current_
     _member(user)
     data, prompt = await _report_data(body, request, user)
     if prompt is None:
-        return {"title": A.TITLES[body.kind], "lists": data["lists"], "result": None, "empty": True}
+        return {"title": i18n.tr(A.TITLES[body.kind]), "lists": data["lists"], "result": None, "empty": True}
     res = await _run(lambda: _ask(prompt, user, f"report:{body.kind}", None, body.mode))
-    return {"title": A.TITLES[body.kind], "lists": data["lists"], "result": res}
+    return {"title": i18n.tr(A.TITLES[body.kind]), "lists": data["lists"], "result": res}
 
 
 class TaskSuggestIn(BaseModel):
@@ -388,13 +404,13 @@ async def project_create(body: CreateIn, request: Request, user: dict = Depends(
     rows = await _import_plan(items, user)
     bad = [e for o in rows for e in o["errors"]]
     if bad:
-        raise HTTPException(status_code=400, detail="無法建立：" + "；".join(dict.fromkeys(bad))[:300])
+        raise HTTPException(status_code=400, detail=i18n.tr("無法建立：{0}", i18n.tr("；").join(i18n.translate(x) for x in dict.fromkeys(bad))[:300]))
     await _import_apply(rows, request)
     card = next((o for o in rows if o["kind"] == "card"), None)
     if not card or not card.get("id"):
         raise HTTPException(status_code=400, detail="專案卡沒有建立")
     cid = int(card["id"][1:])
-    desc = plan["description"] + "\n\n（由 AI 助理生成，請檢查後調整）"
+    desc = plan["description"] + "\n\n" + i18n.tr("（由 AI 助理生成，請檢查後調整）")
     # the AI writes plain text (shown as such in the preview): stored as Markdown that shows it as written
     await update_task(cid, TaskUpdate(description=richtext.from_plain(desc.strip()[:5000])), request)
     for o, txt in zip(rows, texts):

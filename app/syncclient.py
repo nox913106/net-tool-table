@@ -123,7 +123,7 @@ def _http(cfg: dict, method: str, path: str, body=None, raw: Optional[bytes] = N
         except Exception:
             detail = None
         msg = detail if isinstance(detail, str) else f"伺服器回應 HTTP {e.code}"
-        if e.code == 401:
+        if e.code == 401 and token and cfg.get("token"):      # the device link, not a wrong password while connecting
             msg = "伺服器不再接受這台電腦的連結（可能已被移除或太久沒有同步），請重新連線"
         raise SyncError(msg, offline=e.code in (502, 503, 504), status=e.code)
     except ssl.SSLError as e:
@@ -986,6 +986,8 @@ TABLE_LABELS = {"tasks": "卡片", "task_comments": "留言／子任務", "task_
                 "task_activity": "活動紀錄"}
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫停", "complete": "完成", "canceled": "取消"}
+STATUS_EN = {"recurring": "Recurring", "overdue": "Overdue", "new": "New", "ongoing": "On going", "pending": "Pending",
+             "onhold": "On hold", "complete": "Complete", "canceled": "Canceled"}   # the board's own names
 
 
 async def status() -> dict:
@@ -1012,18 +1014,20 @@ async def _display(db, table, field, raw):
         v = json.loads(raw) if raw is not None else None
     except ValueError:
         v = raw
+    from .i18n import tr, lang
+    en = lang() == "en"
     if v is None or v == "":
-        return "（空白）"
+        return tr("（空白）")
     if field in ("owner_id", "blocked_by", "assignee_id", "user_id"):
         cur = await db.execute("SELECT COALESCE(display_name, username) FROM users WHERE id = ?", (v,))
         r = await cur.fetchone()
         return r[0] if r else str(v)
     if field == "status":
-        return STATUS_ZH.get(v, v)
+        return (STATUS_EN if en else STATUS_ZH).get(v, v)
     if field == "priority":
-        return {"low": "低", "normal": "一般", "high": "高"}.get(v, v)
+        return {"low": tr("低"), "normal": tr("一般"), "high": tr("高")}.get(v, v)
     if field == "estimate_minutes" or field == "minutes":
-        return f"{v} 分鐘"
+        return tr("{0} 分鐘", v)
     return str(v)
 
 

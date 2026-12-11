@@ -259,7 +259,7 @@
               try { await TTBoard.save(x.id, { kind: 'project' }); toast(_t("「{0}」已轉為專案", x.title)); await TTBoard.projectAnalysis(true); paint(); }
               catch (e) { toast(e.message, true); b.disabled = false; }
             });
-            return el('div', { class: 'pj-sus-row' }, el('b', { text: x.title }), el('span', { class: 'hint', text: x.why.join('、') }), b);
+            return el('div', { class: 'pj-sus-row' }, el('b', { text: x.title }), el('span', { class: 'hint', text: x.why.join(_t('、')) }), b);
           })));
       }
       body.replaceChildren(...parts.filter(Boolean));
@@ -317,7 +317,7 @@
     const detail = el('div', { class: 'pj-load-detail' });
     const table = el('table', { class: 'pj-table pj-heat' });
     const paintTable = () => table.replaceChildren(
-      el('thead', {}, el('tr', {}, el('th', { text: _t('人員') }), ...[0, 1, 2, 3, 4, 5].map(k => el('th', { text: _t("{0}{1} 週", k ? '' : _t('本週 '), md(new Date(w0 + k * 7 * 864e5).toISOString())) })))),
+      el('thead', {}, el('tr', {}, el('th', { text: _t('人員') }), ...[0, 1, 2, 3, 4, 5].map(k => el('th', { text: k ? _t('{0} 週', md(new Date(w0 + k * 7 * 864e5).toISOString())) : _t('本週 {0} 週', md(new Date(w0).toISOString())) })))),
       el('tbody', {}, ...a.load.map(r => el('tr', {}, el('td', {}, r.name, r.over ? el('span', { class: 'pj-flag overload', text: _t('超載') }) : null),
         ...r.weeks.slice(0, 6).map((w, k) => {
           const lv = w.hours === 0 ? 0 : w.hours <= limit * .6 ? 1 : w.hours <= limit ? 2 : 3;
@@ -336,7 +336,7 @@
       detail.replaceChildren(el('h3', { text: _t("{0} · {1}：{2} 小時 / 上限 {3}", sel.name, wk ? _t("第 {0} 週", wk + 1) : _t('本週'), w.hours, limit) + (w.no_estimate ? _t("（{0} 項未填預估，各以 {1} 小時計）", w.no_estimate, a.default_hours) : '') }),
         ...Object.entries(groups).sort((x, y) => y[1].reduce((n, i) => n + i.hours, 0) - x[1].reduce((n, i) => n + i.hours, 0)).map(([k, list]) =>
           el('div', { class: 'pj-load-row' }, el('span', { class: k === 'ops' ? 'pj-kind ops' : 'pj-kind proj', text: k === 'ops' ? _t('一般') : titleOf(+k.slice(1)) }),
-            el('span', { text: `${list.reduce((n, i) => n + i.hours, 0)}h：` + list.map(i => `${i.title}${i.estimated ? '' : _t('（未填）')}`).join('、') }))));
+            el('span', { text: _t('{0}h：{1}', list.reduce((n, i) => n + i.hours, 0), list.map(i => `${i.title}${i.estimated ? '' : _t('（未填）')}`).join(_t('、'))) }))));
     };
     paintTable(); paintDetail();
     return [el('p', { class: 'hint', text: _t("每格是當週到期的未完成項目預估工時合計（跨所有專案與一般卡），上限 {0} 小時；括號是未填預估的項目數（以 {1} 小時計）。點格子看是哪些專案疊在一起。上限在後台「設定 → 待辦看板」調整。", limit, a.default_hours) }),
@@ -348,7 +348,7 @@
     const mine = x => !chosen || chosen.has(x.project);
     const wins = a.windows.map(w => ({ ...w, users: w.users.filter(mine) })).filter(w => !chosen || w.users.length).map(w => el('div', { class: 'pj-win' + (w.clash ? ' clash' : '') },
       el('div', {}, el('b', { text: w.title }), el('div', { class: 'hint', text: `${KIND[w.kind] || w.kind} · ${md(w.from)}${w.to !== w.from ? '–' + md(w.to) : ''} · ${w.kind === 'freeze' ? _t('不可排變更') : _t("可容納 {0} 個專案", w.capacity)}` })),
-      el('div', { class: 'pj-win-users' }, ...(w.users.length ? w.users.map(u => el('span', {}, el('span', { class: 'pj-kind proj', text: titleOf(u.project || u.card) }), ` ${u.title}${u.who ? `（${u.who}）` : ''}`)) : [el('span', { class: 'hint', text: _t('沒有工作使用') })]),
+      el('div', { class: 'pj-win-users' }, ...(w.users.length ? w.users.map(u => el('span', {}, el('span', { class: 'pj-kind proj', text: titleOf(u.project || u.card) }), ' ' + (u.who ? _t('{0}（{1}）', u.title, u.who) : u.title))) : [el('span', { class: 'hint', text: _t('沒有工作使用') })]),
         el('span', { class: 'pj-flag' + (w.clash ? '' : ' ok'), text: w.clash ? (w.kind === 'freeze' ? _t('衝突：排進凍結期') : _t("衝突：{0} 個專案搶用", w.projects)) : _t('正常') }))));
     const xd = a.problems.filter(p => p.type === 'xdep' && mine(p));
     const links = xd.map(p => {

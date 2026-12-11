@@ -17,7 +17,7 @@
     { id: 'content', group: 'portal', icon: 'folder', label: _t('內容'), desc: _t('資料夾與連結。拖曳可排序或移到別的資料夾。') },
     { id: 'home', icon: 'layout', label: _t('首頁版面'), desc: _t('首頁要顯示哪些區塊、順序如何。') },
     { id: 'quick', icon: 'zap', label: _t('快速連結'), desc: _t('首頁上方的快捷按鈕列，可依群組分組。') },
-    { id: 'icons', icon: 'image', label: _t('圖示'), desc: _t('上傳、改名、刪除圖示。') },
+    { id: 'icons', icon: 'image', label: _tc('menu', '圖示'), desc: _t('上傳、改名、刪除圖示。') },
     { id: 'settings', icon: 'palette', label: _t('外觀與設定'), desc: _t('品牌、配色、頁首元件、導覽與卡片。') },
     { id: 'status', group: 'system', icon: 'zap', label: _t('系統狀態'), desc: _t('健康檢查、最近的維護工作與安裝時決定的項目。所有設定都在後台完成，儲存後立即套用，不需要登入主機；每一項變更都記錄在「稽核紀錄」。') },
     { id: 'auth', icon: 'lock', label: _t('AD 驗證'), desc: _t('AD（LDAP）登入、Microsoft Entra ID 登入與登入安全。'), auth: true },
@@ -33,6 +33,8 @@
     { id: 'versions', icon: 'history', label: _t('版本紀錄'), desc: _t('目前版本、GitHub 上的新版與升級、全部版本的變更內容。') },
   ];
   const GROUPS = { portal: _t('入口網站'), system: _t('系統設定') };
+  // a setting still at the server's default (搜尋…, 快速篩選, 群組 …) is shown in the reader's language
+  const dflt = (k, v) => (v && v === state.defaults[k] ? _t(v) : v);
   const ALIAS = { system: 'status' };            // older links (#system) → 系統狀態
 
   const state = {
@@ -507,7 +509,7 @@
       wrap.replaceChildren(
         tile({ icon: v, name: name(), color: opts.color?.(), folder: opts.folder?.(), size: 44 }),
         el('div', { class: 'icon-field-text' },
-          el('strong', { text: v ? (TT.isIconFile(v) ? v : `Emoji：${v}`) : _t('未設定') }),
+          el('strong', { text: v ? (TT.isIconFile(v) ? v : _t('Emoji：{0}', v)) : _t('未設定') }),
           el('span', { class: 'hint', text: v ? '' : (opts.folder?.() ? _t('顯示資料夾圖示') : _t('顯示名稱縮寫')) })),
         btn);
     };
@@ -603,7 +605,7 @@
           tile({ icon: n.icon, name: n.name, color: n.color || null, folder, size: 26 }),
           el('span', { class: 'aname', text: n.name }),
           n.is_active ? null : el('span', { class: 'atag', title: _t('已停用：前台不會顯示'), html: svg('eye-off') }),
-          n.visible_to ? el('span', { class: 'atag atag-lock', title: _t('限定可見：{0}', [...(n.visible_to.departments || []), ...(n.visible_to.users || [])].join('、')), html: svg('lock') }) : null,
+          n.visible_to ? el('span', { class: 'atag atag-lock', title: _t('限定可見：{0}', [...(n.visible_to.departments || []), ...(n.visible_to.users || [])].join(_t('、'))), html: svg('lock') }) : null,
           folder ? el('span', { class: 'acount', text: kids.length || '' })
             : el('span', { class: 'akind' + (TT.isProgram(n.url) ? ' is-program' : ''), title: TT.isProgram(n.url) ? _t('本機程式') : '', html: svg(TT.isProgram(n.url) ? 'play' : 'link') }),
         ].filter(Boolean));
@@ -747,7 +749,7 @@
   function visibilityField(n, draft, markDirty) {
     const box = el('div', { class: 'vis-box' });
     const inherited = pathOf(n).filter(p => p.visible_to);
-    const note = inherited.length ? el('p', { class: 'hint vis-inherit', html: svg('lock') + _t('上層「{0}」已限定可見範圍；這裡的限定再加上去（兩者都符合才看得到）', inherited.map(p => p.name).join('、')) }) : null;
+    const note = inherited.length ? el('p', { class: 'hint vis-inherit', html: svg('lock') + _t('上層「{0}」已限定可見範圍；這裡的限定再加上去（兩者都符合才看得到）', inherited.map(p => p.name).join(_t('、'))) }) : null;
     const mode = segmented([['all', _t('所有人'), 'users'], ['some', _t('指定部門或人員'), 'lock']], draft.visible ? 'some' : 'all', v => {
       draft.visible = v === 'some' ? (draft.visible || { departments: [], users: [] }) : null;
       markDirty(); paint();
@@ -1102,7 +1104,7 @@
         down.addEventListener('click', () => { [draft.home_sections[i + 1], draft.home_sections[i]] = [draft.home_sections[i], draft.home_sections[i + 1]]; bar.mark(); paint(); });
         remove.addEventListener('click', () => { draft.home_sections.splice(i, 1); bar.mark(); paint(); });
 
-        const title = el('input', { class: 'input', placeholder: _t("標題（預設：{0}）", sec.type === 'folder' ? _t('資料夾名稱') : sec.type === 'quick_links' ? (draft.quick_links_title || info.label) : info.label), value: sec.title || '' });
+        const title = el('input', { class: 'input', placeholder: _t("標題（預設：{0}）", sec.type === 'folder' ? _t('資料夾名稱') : sec.type === 'quick_links' ? (dflt('quick_links_title', draft.quick_links_title) || info.label) : info.label), value: sec.title || '' });
         title.addEventListener('input', () => { sec.title = title.value; bar.mark(); });
         const opts = el('div', { class: 'section-opts' }, field(_t('標題'), title));
 
@@ -1134,7 +1136,7 @@
           opts.append(el('div', { class: 'span-all' }, field(_t('內容'), msg)));
         }
         if (sec.type === 'quick_links') {
-          const qt = el('input', { class: 'input', value: draft.quick_links_title, placeholder: _t('快速連結') });
+          const qt = el('input', { class: 'input', value: dflt('quick_links_title', draft.quick_links_title), placeholder: _t('快速連結') });
           qt.addEventListener('input', () => { draft.quick_links_title = qt.value; bar.mark(); });
           const qi = el('input', { class: 'input emoji-input', value: draft.quick_links_icon, maxlength: '8', placeholder: '⚡' });
           qi.addEventListener('input', () => { draft.quick_links_icon = qi.value; bar.mark(); });
@@ -1193,7 +1195,7 @@
 
     const paint = async () => {
       state.links = await api('/api/auth-links/all');
-      const label = state.settings.quick_links_group_label || _t('群組');
+      const label = [undefined, null, '', '群組'].includes(state.settings.quick_links_group_label) ? _t('群組') : state.settings.quick_links_group_label;
       const groups = new Map();
       state.links.forEach(l => { const g = l.region || ''; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(l); });
       const keys = [...groups.keys()].sort((a, b) => (!a) - (!b) || a.localeCompare(b));
@@ -1217,7 +1219,7 @@
     };
 
     function editQuick(l, prefill = null) {
-      const label = state.settings.quick_links_group_label || _t('群組');
+      const label = [undefined, null, '', '群組'].includes(state.settings.quick_links_group_label) ? _t('群組') : state.settings.quick_links_group_label;
       const groups = [...new Set(state.links.map(x => x.region).filter(Boolean))];
       const dl = el('datalist', { id: 'ql-groups' }, groups.map(g => el('option', { value: g })));
       const region = el('input', { class: 'input', list: 'ql-groups', value: l?.region || '', placeholder: _t('選填') });
@@ -1407,7 +1409,7 @@
       const v = draft[f.key];
       switch (f.type) {
         case 'switch': return switchCtl(v, f.label, x => set(f.key, x));
-        case 'text': { const i = el('input', { class: 'input', value: v ?? '', placeholder: f.placeholder || '' }); i.addEventListener('input', () => set(f.key, i.value)); return field(f.label, i, f.hint); }
+        case 'text': { const i = el('input', { class: 'input', value: dflt(f.key, v) ?? '', placeholder: f.placeholder || '' }); i.addEventListener('input', () => set(f.key, i.value)); return field(f.label, i, f.hint); }
         case 'number': { const i = el('input', { class: 'input', type: 'number', min: '1', value: v ?? '' }); i.addEventListener('input', () => set(f.key, parseInt(i.value, 10) || 1)); return field(f.label, i, f.hint); }
         case 'seg': return el('div', { class: 'field' }, el('span', { class: 'field-label', text: f.label }), segmented(f.options, f.key === 'clock_style' && v === 'flip' ? 'hud' : v, x => set(f.key, x)), f.hint ? el('span', { class: 'hint', text: f.hint }) : null);
         case 'accent': {
@@ -1522,7 +1524,7 @@
         info.exists
           ? el('p', {}, el('span', { class: 'badge', text: _t('已上傳') }), ' ', el('span', { class: 'hint', text: _t('{0} · {1} KB', info.updated, Math.round(info.size / 1024)) }),
             ' ', ...(info.tags || []).map(t => el('span', { class: 'badge', text: '#' + t })),
-            ...(info.problems?.length ? [el('p', { class: 'kb-readonly', text: info.problems.join('；') })] : []))
+            ...(info.problems?.length ? [el('p', { class: 'kb-readonly', text: info.problems.join(_t('；')) })] : []))
           : el('p', { class: 'hint', text: _t('還沒有上傳。請上傳公司的日報 Excel（含 Daily Progress Report、Onsite Picture、HSEQ 等分頁）。') }),
         el('ul', { class: 'hint rpt-list' }, ...[
           _t('產出時只改資料格：表頭、風險勾選、五個施工工項（超過 5 列自動加列，含 Complete 勾選框）、現場進度、備註、現場照片（超過 3 張自動加）、HSEQ 統計與人員；其餘格式、勾選框、註解、列印設定都保持原樣。'),
@@ -1737,7 +1739,7 @@
       const b = el('button', { class: 'btn', type: 'button', html: svg('database') + label });
       b.addEventListener('click', async () => {
         b.disabled = true;
-        try { const r = await api('/api/system/backups', { method: 'POST', body: { kind } }); toast(_t("已備份：{0}", r.name) + (r.check ? `（${r.check}）` : ''), r.check_ok === false); renderAutoBackup(box); }
+        try { const r = await api('/api/system/backups', { method: 'POST', body: { kind } }); toast(_t("已備份：{0}", r.name) + (r.check ? _t('（{0}）', r.check) : ''), r.check_ok === false); renderAutoBackup(box); }
         catch (e) { toast(e.message, true); b.disabled = false; }
       });
       return b;
@@ -1834,7 +1836,7 @@
       box.replaceChildren(...chans.map((c, idx) => {
         const name = input(c.name, { placeholder: _t('頻道名稱，例如 網管部 / 專案群組'), maxlength: '60' });
         name.addEventListener('input', () => { c.name = name.value; });
-        const url = input('', { type: 'url', placeholder: c.url_set ? _t('已設定：{0}（留空 = 不變）', c.url_host || 'Teams') : 'https://…logic.azure.com/… 或 https://…/workflows/…' });
+        const url = input('', { type: 'url', placeholder: c.url_set ? _t('已設定：{0}（留空 = 不變）', c.url_host || 'Teams') : _t('https://…logic.azure.com/… 或 https://…/workflows/…') });
         url.addEventListener('input', () => { c.url = url.value.trim() || null; });
         const scope = el('select', { class: 'select' }, ...[['projects', _t('只有專案（含歸屬卡片）')], ['all', _t('所有卡片')], ['chosen', _t('指定的專案')]].map(([v, l]) => el('option', { value: v, text: l, selected: (c.scope || 'projects') === v })));
         const picks = el('div', { class: 'tm-projects', hidden: (c.scope || 'projects') !== 'chosen' },
@@ -2010,7 +2012,7 @@
               field(_t('帳號屬性'), f.login_attr), field(_t('姓名屬性'), f.name_attr), field(_t('部門屬性（公開看板分組）'), f.dept_attr), field(_t('信箱屬性'), f.mail_attr),
               field(_t('上級屬性'), f.manager_attr), el('div', { class: 'field span-all' }, f.sync_manager),
               el('div', { class: 'field span-all' }, f.starttls, f.tls_verify),
-              el('div', { class: 'span-all' }, field(_t('內部 CA 憑證（PEM）'), f.ca_pem, L.ca_subjects?.length ? _t('目前信任：') + L.ca_subjects.join('；') : _t('網域控制站的憑證由內部 CA 簽發時才需要'))),
+              el('div', { class: 'span-all' }, field(_t('內部 CA 憑證（PEM）'), f.ca_pem, L.ca_subjects?.length ? _t('目前信任：') + L.ca_subjects.join(_t('；')) : _t('網域控制站的憑證由內部 CA 簽發時才需要'))),
               field(_t('逾時（秒）'), f.timeout)))),
         el('div', { class: 'sys-test' }, el('span', { class: 'field-label', text: _t('測試（用目前表單的內容，不必先儲存）') }), el('div', { class: 'sys-test-row' }, tUser, tPass, tSearch, testBtn)),
         res,
@@ -2112,7 +2114,7 @@
         el('div', {}, el('strong', { text: c.self_signed ? _t('自簽憑證') : _t('正式憑證') }), el('span', { class: 'badge' + (c.days_left < 30 ? ' badge-alert' : ''), text: _t("剩 {0} 天", c.days_left) })),
         el('small', { text: _t("主旨：{0}", c.subject) }),
         c.self_signed ? null : el('small', { text: _t("簽發者：{0}", c.issuer) }),
-        el('small', { text: _t("名稱：{0}", c.names.join('、') || '—') }),
+        el('small', { text: _t("名稱：{0}", c.names.join(_t('、')) || '—') }),
         el('small', { text: _t("到期：{0}", c.not_after.slice(0, 10)) })) : el('p', { class: 'hint', text: _t('讀不到目前的憑證') });
       const crt = el('textarea', { class: 'textarea mono', rows: '4', placeholder: _t('-----BEGIN CERTIFICATE-----（伺服器憑證在前，接著中繼憑證：fullchain）') });
       const key = el('textarea', { class: 'textarea mono', rows: '4', placeholder: _t('-----BEGIN PRIVATE KEY-----（不能有密碼保護）') });
@@ -2199,7 +2201,7 @@
     const h = state.health;
     if (!h || !h.bad.length) return;
     $('stage').prepend(el('a', { class: 'notice-bar health-bar', href: '#status',
-      html: svg('zap') + `<span>${esc(_t('健康檢查有 {0} 個失敗項目（{1}）：{2}。', h.bad.length, h.at, h.bad.map(x => x.name).join('、')))}</span><u>${esc(_t('查看與修正方式'))}</u>` }));
+      html: svg('zap') + `<span>${esc(_t('健康檢查有 {0} 個失敗項目（{1}）：{2}。', h.bad.length, h.at, h.bad.map(x => x.name).join(_t('、'))))}</span><u>${esc(_t('查看與修正方式'))}</u>` }));
   }
 
   async function renderStatus() {
@@ -2214,7 +2216,7 @@
       const groups = [];
       r.items.forEach(it => { let g = groups.find(x => x.name === it.group); if (!g) groups.push(g = { name: it.group, items: [] }); g.items.push(it); });
       healthCard.replaceChildren(
-        cardHead(_t('健康檢查'), el('span', { class: 'hint', text: `${r.at}（${r.manual ? _t('手動') : _t('自動')}）` }), ...countBadges(r.counts || {})),
+        cardHead(_t('健康檢查'), el('span', { class: 'hint', text: _t('{0}（{1}）', r.at, r.manual ? _t('手動') : _t('自動')) }), ...countBadges(r.counts || {})),
         el('table', { class: 'adm-table health' }, el('tbody', {}, ...groups.flatMap(g => [
           el('tr', { class: 'grp' }, el('td', { colspan: '3', text: g.name })),
           ...g.items.map(it => el('tr', { class: `lv-row-${it.level}` }, el('td', { class: 'lv' }, lvBadge(it.level)), el('td', { class: 'nm', text: it.name }),
@@ -2302,7 +2304,7 @@
         cardHead(r.filters.date_from === r.filters.date_to ? _t('{0}：共 {1} 筆', r.filters.date_from, r.total) : _t('{0} ～ {1}：共 {2} 筆', r.filters.date_from, r.filters.date_to, r.total)),
         r.per_day.length > 1 ? el('p', { class: 'hint adm-quick' }, _t('每天筆數：'), ...r.per_day.flatMap(([d, n], i) => {
           const a = el('a', { href: '#audit', text: _t('{0}（{1}）', d.slice(5), n) }); a.addEventListener('click', e => { e.preventDefault(); from.value = to.value = d; f.page = 1; run(); });
-          return i ? ['、', a] : [a]; })) : null,
+          return i ? [_t('、'), a] : [a]; })) : null,
         el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table audit' },
           el('thead', {}, el('tr', {}, ...[_t('時間'), _t('動作'), _t('操作者'), _t('對象'), _t('內容'), _t('來源 IP')].map(h => el('th', { text: h })))),
           el('tbody', {}, ...(rows.length ? rows : [el('tr', {}, el('td', { colspan: '6', class: 'hint', text: _t('這個條件沒有稽核紀錄。') }))])))),
@@ -2346,7 +2348,7 @@
           el('td', { class: 'mono-sm', text: x.dup ? _t('（同上）') : x.mount }), el('td', { class: 'mono-sm', text: x.device }), el('td', { text: x.fstype }), el('td', { class: 'nowrap', text: x.total }),
           el('td', { class: 'nowrap', text: x.free }), el('td', { class: 'nowrap', text: `${x.used_pct}%` }))))) : null,
       sec('zap', _t('服務'), (I.services || []).length ? table([_t('服務'), _t('狀態'), _t('開機啟動'), 'PID', _t('啟動時間'), _t('記憶體'), _t('重新啟動次數')],
-        I.services.map(s => el('tr', { class: s.ok === false && !String(s.state).includes('未安裝') ? 'lv-row-fail' : '' }, el('td', { class: 'mono-sm', text: s.unit }), el('td', { text: s.state }), el('td', { text: s.enabled || '' }),
+        I.services.map(s => el('tr', { class: s.ok === false && s.installed !== false && !String(s.state).includes('未安裝') ? 'lv-row-fail' : '' }, el('td', { class: 'mono-sm', text: s.unit }), el('td', { text: s.state }), el('td', { text: s.enabled || '' }),
           el('td', { text: s.pid || '' }), el('td', { class: 'nowrap', text: s.since || '' }), el('td', { class: 'nowrap', text: s.memory || '' }), el('td', { text: s.restarts || '' }))))
         : el('p', { class: 'hint', text: _t('不是以 systemd 執行（Windows 單機版、容器或開發模式），沒有服務資訊。') })),
       I.system_packages ? sec('grid', _t('系統套件（安裝腳本使用的；主機共 {0} 個套件，完整清單在下載的 JSON）', I.system_packages_total),
@@ -2415,7 +2417,7 @@
     else if (V.up_to_date) up.append(el('p', {}, el('span', { class: 'tm-lv lv-ok', text: _t('已是最新版') }), ' ', el('span', { class: 'hint' }, 'GitHub main ', el('code', { text: V.remote }))));
     else {
       if (V.available) upTop.append(upBtn);
-      up.append(el('p', {}, _t('GitHub 上有新版 '), el('code', { text: V.remote }), V.new && V.new.length ? _t('，共 {0} 個版本：', V.new.length) : '：'));
+      up.append(el('p', {}, _t('GitHub 上有新版 '), el('code', { text: V.remote }), V.new && V.new.length ? _t('，共 {0} 個版本：', V.new.length) : _t('：')));
       if (V.new && V.new.length) up.append(el('ul', { class: 'upgrade-new' }, ...V.new.map(r => el('li', {}, el('b', { text: r.version }), ' ', vtype(r.type), ' ', el('span', { class: 'hint', text: r.date }), el('br'), r.text))));
       else if (V.new === null) up.append(el('p', { class: 'hint', text: _t('（無法讀取新版的版本紀錄）') }));
       else up.append(el('p', { class: 'hint', text: _t('（這次的更新沒有新的版本號，例如只改文件）') }));
@@ -2429,11 +2431,11 @@
       el('div', { class: 'adm-scroll' }, el('table', { class: 'adm-table versions' },
         el('thead', {}, el('tr', {}, ...[_t('版本'), _t('日期'), 'commit', _t('類型'), _t('內容')].map(h => el('th', { text: h })))),
         el('tbody', {}, ...(V.rows.length ? V.rows.map(r => {
-          const c = r.commit.startsWith('（') && r.version === cur && V.current.commit ? V.current.commit : r.commit;
+          const c = /^[（(]/.test(r.commit) && r.version === cur && V.current.commit ? V.current.commit : r.commit;
           return el('tr', { class: (r.version === cur ? 'current ' : '') + (r.type === 'X' ? 'major' : '') },
             el('td', { class: 'nowrap' }, el('b', { text: r.version }), r.version === cur ? el('span', { class: 'tm-lv lv-ok', text: _t('目前') }) : null),
             el('td', { class: 'nowrap', text: r.date }),
-            el('td', {}, c && !c.startsWith('（') ? el('a', { href: `https://github.com/${V.repo}/commit/${c}`, target: '_blank', rel: 'noopener' }, el('code', { text: c })) : c),
+            el('td', {}, c && !/^[（(]/.test(c) ? el('a', { href: `https://github.com/${V.repo}/commit/${c}`, target: '_blank', rel: 'noopener' }, el('code', { text: c })) : c === '（本版）' ? _t('（本版）') : c),
             el('td', { class: 'nowrap' }, vtype(r.type)), el('td', { text: r.text }));
         }) : [el('tr', {}, el('td', { colspan: '5', class: 'hint', text: _t('找不到 CHANGELOG.md。') }))])))));
     body.replaceChildren(head, up, all);
@@ -2487,7 +2489,7 @@
         field(_t('溫度（只送給勾選「傳送溫度」的服務）'), sf.temperature)),
       field(_t('系統提示詞（預設）'), sf.system_prompt, _t('功能沒有指定時使用；用來約束語氣、語言與「只根據提供的內容回答」')),
       sf.images_to_cloud,
-      el('h4', { class: 'sys-sub', text: '賈維斯' }),
+      el('h4', { class: 'sys-sub', text: _t('賈維斯') }),
       el('p', { class: 'hint', text: _t('賈維斯會讀整個專案、預估風險、追問、建議補充的工作與截圖紀錄；專案有變動時（每 10 分鐘檢查，同一專案最多每 30 分鐘一次）與每天的巡檢時間會主動檢視。硬性規則：賈維斯不會自己改任何東西，每一項變更都要專案負責人或看板管理人（看板總管理者 RW、該部門的部門看板管理者 RW）核准，已完成或取消的項目不會被變更；通知只送給相關、而且本來就看得到該卡片的帳號。') }),
       sf.aipm_enabled, sf.aipm_daily, sf.aipm_autostart,
       el('div', { class: 'sys-form' }, field(_t('每日巡檢時間'), sf.aipm_patrol, _t('進行中的專案每天檢視一次，結果通知專案負責人'))),
@@ -2615,8 +2617,8 @@
         field(_t('名稱'), txt('name')),
         field(_t('位置'), sel('location', { cloud: _t('雲端（資料送到公司外部）'), onprem: _t('地端（資料不離開公司）') })),
         field(_t('呼叫協定'), kindSel, _t('OpenAI 相容涵蓋 Ollama、vLLM、LM Studio、llama.cpp、LocalAI、公司閘道與多數雲端服務')),
-        (rowsFor.base_url = field(_t('服務網址'), txt('base_url', { placeholder: 'https://… 或 http://ai-host:11434/v1' }), pre.hint || '')),
-        (rowsFor.model = field(_t('模型名稱'), txt('model', { placeholder: 'claude-opus-5-5、qwen3:32b…' }))),
+        (rowsFor.base_url = field(_t('服務網址'), txt('base_url', { placeholder: _t('https://… 或 http://ai-host:11434/v1') }), pre.hint || '')),
+        (rowsFor.model = field(_t('模型名稱'), txt('model', { placeholder: 'claude-opus-5-5、qwen3:32b…'.replace('、', _t('、')) }))),
         (rowsFor.deployment = field(_t('部署名稱（Azure）'), txt('deployment'))),
         (rowsFor.api_version = field(_t('API 版本（Azure）'), txt('api_version'))),
         (rowsFor.region = field(_t('區域（Bedrock）'), txt('region'))),

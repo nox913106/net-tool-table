@@ -36,20 +36,21 @@ const TTBoard = window.TTBoard = (() => {
   };
 
   const STATUSES = [
-    { key: 'recurring', label: 'Recurring', zh: _t('週期工作'), color: '#14b8a6' },
-    { key: 'overdue', label: 'Overdue', zh: _t('過期未結案'), color: '#e11d48' },
-    { key: 'new', label: 'New', zh: _t('新建'), color: '#64748b' },
-    { key: 'ongoing', label: 'On going', zh: _t('進行中'), color: '#3b82f6' },
-    { key: 'pending', label: 'Pending', zh: _t('待確認'), color: '#f59e0b' },
-    { key: 'onhold', label: 'On hold', zh: _t('暫緩'), color: '#a855f7' },
-    { key: 'complete', label: 'Complete', zh: _t('完成'), color: '#10b981' },
-    { key: 'canceled', label: 'Canceled', zh: _t('取消'), color: '#ef4444' },
+    { key: 'recurring', label: 'Recurring', zh: _tc('status', '週期工作'), color: '#14b8a6' },
+    { key: 'overdue', label: 'Overdue', zh: _tc('status', '過期未結案'), color: '#e11d48' },
+    { key: 'new', label: 'New', zh: _tc('status', '新建'), color: '#64748b' },
+    { key: 'ongoing', label: 'On going', zh: _tc('status', '進行中'), color: '#3b82f6' },
+    { key: 'pending', label: 'Pending', zh: _tc('status', '待確認'), color: '#f59e0b' },
+    { key: 'onhold', label: 'On hold', zh: _tc('status', '暫緩'), color: '#a855f7' },
+    { key: 'complete', label: 'Complete', zh: _tc('status', '完成'), color: '#10b981' },
+    { key: 'canceled', label: 'Canceled', zh: _tc('status', '取消'), color: '#ef4444' },
   ];
   /** "On going（進行中）" in Chinese; just "On going" in English */
   const stName = s => TT_LANG === 'en' ? s.label : `${s.label}（${s.zh}）`;
   const STATUS = Object.fromEntries(STATUSES.map(s => [s.key, s]));
   const CLOSED = new Set(['complete', 'canceled']);
   const SEP = _t('、');                   // between the items of a list: 、 in Chinese, ", " in English
+  const DOT = _t('・');                   // between the parts of a summary line: ・ in Chinese, " · " in English
   const PRIORITIES = [['low', _t('低')], ['normal', _t('一般')], ['high', _t('高')]];
   const REMINDS = [['', _t('不提醒')], ['0', _t('到期時')], ['15', _t('15 分鐘前')], ['60', _t('1 小時前')], ['1440', _t('1 天前')], ['2880', _t('2 天前')], ['10080', _t('1 週前')]];
   const ALL_DAY_REMIND_HOUR = 9;          // all-day cards are reminded at 09:00
@@ -131,9 +132,10 @@ const TTBoard = window.TTBoard = (() => {
   const isBlocked = t => !!t.blocked && !CLOSED.has(t.status);
   function blockedDays(since) {
     const at = Date.parse(String(since || '').replace(' ', 'T') + (/[zZ+]/.test(since || '') ? '' : 'Z'));
-    const d = Number.isFinite(at) ? Math.floor((Date.now() - at) / 864e5) : 0;
-    return d > 0 ? _t("{0} 天", d) : _t('今天');
+    return Number.isFinite(at) ? Math.floor((Date.now() - at) / 864e5) : 0;
   }
+  /** "⛔ 卡住 3 天：reason" / "⛔ 卡住 今天：reason" (one sentence each, so English can word it) */
+  const blockedText = (since, reason) => { const d = blockedDays(since); return d > 0 ? _t('⛔ 卡住 {0} 天：{1}', d, reason) : _t('⛔ 卡住 今天：{0}', reason); };
   /** Column load: 高負荷 from board_wip_high cards, 超量 from board_wip_over (admin setting; default ≤5 normal). */
   function wipLevel(n) {
     const high = Number(settings.board_wip_high) || 6, over = Math.max(Number(settings.board_wip_over) || 9, high + 1);
@@ -425,7 +427,7 @@ const TTBoard = window.TTBoard = (() => {
             + (ppl.rows.some(p => p.action === 'exists') ? _t("，{0} 位已存在", ppl.rows.filter(p => p.action === 'exists').length) : ''),
             ppl.departments.join(SEP)) }),
           ...ppl.rows.filter(p => p.errors.length).map(p => el('div', { class: 'err', text: '✕ ' + _t('{0}：{1}', p.username, p.errors.join(_t('；'))) })),
-          el('span', { class: 'hint', text: _t('示範人員只存在這個系統，不能登入，也不會寫入 AD；可在後台「備份與匯入 → 示範資料」一鍵移除') })) : null,
+          el('span', { class: 'hint', text: _t('示範人員只存在這個系統，不能登入，也不會寫入 AD；可在後台「備份與匯入 → 示範資料」一鍵移除') })) : '',
         el('div', { class: 'kb-imp-table' }, el('table', {},
           el('thead', {}, el('tr', {}, ...[_t('列'), _t('類型'), _t('項目'), _t('動作'), _t('內容')].map(h => el('th', { text: h })))),
           el('tbody', {}, ...rows))));
@@ -661,7 +663,7 @@ const TTBoard = window.TTBoard = (() => {
     if (kind === 'weekdays') return _t('每個工作日');
     if (kind === 'weekly') {
       const days = (rule.split(':')[1] || '').split(',').filter(Boolean).map(Number);
-      return each + (days.length ? days.map(x => WEEK[x % 7]).join(SEP) : '');
+      return days.length ? _t('{0}{1}', each, days.map(x => WEEK[x % 7]).join(SEP)) : each;     // 每週一、四 / Weekly on Mon, Thu
     }
     if (kind === 'monthly') { const day = rule.split(':')[1] || (dueAt ? Number(dueAt.slice(8, 10)) : ''); return _t("{0} {1} 日", each, day); }
     if (kind === 'yearly' && dueAt) { const p = parse(dueAt).date; return `${each} ${p.getMonth() + 1}/${p.getDate()}`; }
@@ -962,7 +964,7 @@ const TTBoard = window.TTBoard = (() => {
   function find(id) { return tasks.find(x => x.id === id) || extra.get(id); }
   /** How long after closing a main card goes to the 歷史區 (setting board_history_hours), as text. */
   function historyHours() { return Math.max(1, Number(settings.board_history_hours ?? 72) || 72); }
-  function historyText() { const h = historyHours(); return h % 24 === 0 && h >= 48 ? _t("{0} 天", h / 24) : _t("{0} 小時", h); }
+  function historyText() { const h = historyHours(); return h % 24 === 0 && h >= 48 ? _tc('span', '{0} 天', h / 24) : _t("{0} 小時", h); }
   function all() { return [...tasks, ...[...extra.values()].filter(t => !tasks.some(x => x.id === t.id))]; }
 
   async function init(s) {
@@ -1093,7 +1095,7 @@ const TTBoard = window.TTBoard = (() => {
         const c = column(s);
         if (empty(s)) {
           c.classList.add('kb-col-empty');
-          c.title = _t("{0}（{1}）：沒有卡片，點一下展開", s.label, s.zh);
+          c.title = _t('{0}：沒有卡片，點一下展開', stName(s));
           c.tabIndex = 0;
           const unfold = () => { opened.add(s.key); render(); };
           c.addEventListener('click', unfold);
@@ -1316,8 +1318,8 @@ const TTBoard = window.TTBoard = (() => {
           a.addEventListener('click', e => e.stopPropagation());
           return a;
         })() : null,
-        isBlocked(t) ? el('div', { class: 'kb-blocked-bar', title: _t("卡住（{0} 標記）：{1}", t.blocked.by || '', t.blocked.reason),
-          text: _t("⛔ 卡住 {0}：{1}", blockedDays(t.blocked.since), t.blocked.reason) }) : null,
+        isBlocked(t) ? el('div', { class: 'kb-blocked-bar', title: t.blocked.by ? _t("卡住（{0} 標記）：{1}", t.blocked.by, t.blocked.reason) : _t('卡住：{0}', t.blocked.reason),
+          text: blockedText(t.blocked.since, t.blocked.reason) }) : null,
         t.description ? TT.richText(t.description, [t.owner, ...(t.assignees || []), ...(t.mentions || [])], { inline: true, cls: 'kb-card-desc' }) : null,
         chips.length ? el('div', { class: 'kb-chips' }, chips) : null,
         (() => {
@@ -1612,7 +1614,7 @@ const TTBoard = window.TTBoard = (() => {
       pic.src = im.url || im.preview;
       pic.alt = im.name || _t('圖片');
       open.href = im.url || im.preview;
-      count.textContent = (im.name ? im.name + '　' : '') + (list.length > 1 ? `${i + 1} / ${list.length}` : '');
+      count.textContent = (im.name ? im.name + _t('　') : '') + (list.length > 1 ? `${i + 1} / ${list.length}` : '');
     };
     const go = d => { i = (i + d + list.length) % list.length; show(); };
     const close = () => { box.remove(); window.removeEventListener('keydown', onKey, true); };
@@ -2052,7 +2054,7 @@ const TTBoard = window.TTBoard = (() => {
     const parts = [mins ? _t('記錄的工時 {0}', fmtMin(mins)) : '', notes ? _t('留言 {0} 則', notes) : '', files ? _t('附件 {0} 個', files) : ''].filter(Boolean);
     return TT.confirmDanger({ title: _t('刪除「{0}」？', t.titleOf(c)), type: items.length ? _t('刪除') : '',
       lines: [items.length ? _t('底下 {0} 個子任務也會一起刪除。', items.length) : '',
-        parts.length ? _t('一起刪除：{0}。', parts.join(TT_LANG === 'en' ? ', ' : '、')) : '', _t('刪除後無法復原。')] });
+        parts.length ? _t('一起刪除：{0}。', parts.join(SEP)) : '', _t('刪除後無法復原。')] });
   }
   /** Where to go once item c is deleted: the next item at its level, else the one before, else the one above (null: the card). */
   function afterDelete(c, kids) {
@@ -2070,7 +2072,7 @@ const TTBoard = window.TTBoard = (() => {
     const parts = [items.length ? _t('下層 {0} 項', items.length) : '', mins ? _t('記錄的工時 {0}', fmtMin(mins)) : '',
       files ? _t('附件 {0} 個', files) : '', notes ? _t('留言 {0} 則', notes) : ''].filter(Boolean);
     const lines = [_t('把「{0}」轉成一張新卡片？', title),
-      parts.length ? _t('一起移到新卡片：{0}。', parts.join(TT_LANG === 'en' ? ', ' : '、')) : _t('它底下沒有子任務、工時、附件或留言。')];
+      parts.length ? _t('一起移到新卡片：{0}。', parts.join(SEP)) : _t('它底下沒有子任務、工時、附件或留言。')];
     if (c.task.entries?.length) lines.push(_t('「{0}」自己記錄的工時（{1}）會留在新卡片上同名的子任務「{0}」，狀態與負責人相同。', title, fmtMin(c.task.spent_minutes || 0)));
     else if (c.task.estimate_minutes) lines.push(_t('「{0}」自己的預估時間（{1}）不會保留：卡片沒有預估時間。', title, fmtMin(c.task.estimate_minutes)));
     lines.push(_t('前置任務的關聯會改指向新卡片。這個動作不能復原。'));
@@ -2776,7 +2778,7 @@ const TTBoard = window.TTBoard = (() => {
         edit?.addEventListener('click', () => paintBlock(true));
         clear?.addEventListener('click', async () => { clear.disabled = true; try { await setBlocked(false, ''); } catch (e) { toast(e.message, true); clear.disabled = false; } });
         blockBox.replaceChildren(el('div', { class: 'kb-ed-bar is-block', role: 'status' },
-          el('span', { class: 'kb-ed-bar-text', text: _t("⛔ 卡住 {0}：{1}", blockedDays(b.since), b.reason) + (b.by ? _t("（{0} 標記）", b.by) : '') }), edit, clear));
+          el('span', { class: 'kb-ed-bar-text', text: blockedText(b.since, b.reason) + (b.by ? _t("（{0} 標記）", b.by) : '') }), edit, clear));
         blockBox.hidden = false;
       } else { blockBox.replaceChildren(); blockBox.hidden = true; }
     }
@@ -3057,7 +3059,7 @@ const TTBoard = window.TTBoard = (() => {
     const kindRow = propRow({ label: _t('類型'), tip: 'kind', keys: ['kind', 'project_id', 'outline_style'], fields: ['kind', 'project_id', 'outline_style'],
       text: () => {
         const proj = (V('kind') || 'ops') !== 'project' && V('project_id') ? tasks.find(x => x.id === V('project_id')) : null;
-        return el('span', { text: [(V('kind') || 'ops') === 'project' ? _t('專案') : _t('一般（維運）'), proj ? _t('歸屬「{0}」', proj.title) : null, styleText()].filter(Boolean).join('・') });
+        return el('span', { text: [(V('kind') || 'ops') === 'project' ? _t('專案') : _t('一般（維運）'), proj ? _t('歸屬「{0}」', proj.title) : null, styleText()].filter(Boolean).join(DOT) });
       },
       editor: r => {
         const d = r.draft();
@@ -3089,8 +3091,8 @@ const TTBoard = window.TTBoard = (() => {
         });
         const proj = kind !== 'project' && d.project_id && tasks.find(x => x.id === d.project_id);
         const styleSel = el('select', { class: 'select input-sm', 'aria-label': _t('階層前綴') },
-          ...(proj ? [el('option', { value: '', text: _t('跟隨專案（{0}）', `${STYLE_NAMES[TT.wbs.styleOf(proj)]}：${(TT.wbs.STYLES.find(s => s[0] === TT.wbs.styleOf(proj)) || [])[1] || '—'}`) })] : []),
-          ...TT.wbs.STYLES.map(([k, ex]) => el('option', { value: k, text: `${STYLE_NAMES[k]}${ex ? '：' + ex : ''}` })));
+          ...(proj ? [el('option', { value: '', text: _t('跟隨專案（{0}）', _t('{0}：{1}', STYLE_NAMES[TT.wbs.styleOf(proj)], (TT.wbs.STYLES.find(s => s[0] === TT.wbs.styleOf(proj)) || [])[1] || '—')) })] : []),
+          ...TT.wbs.STYLES.map(([k, ex]) => el('option', { value: k, text: ex ? _t('{0}：{1}', STYLE_NAMES[k], ex) : STYLE_NAMES[k] })));
         styleSel.value = proj ? (d.outline_style || '') : (d.outline_style || 'alpha');
         if (styleSel.selectedIndex < 0) styleSel.value = proj ? '' : 'alpha';
         styleSel.addEventListener('change', () => commit('outline_style', { outline_style: styleSel.value }, { match: r.match(['outline_style']), onOk: r.ok }));
@@ -3150,7 +3152,7 @@ const TTBoard = window.TTBoard = (() => {
       const rm = V('remind'), due = V('due_at');
       const a = !due ? _t('不提醒') : (REMINDS.find(x => x[0] === (rm == null ? '' : String(rm))) || REMINDS[0])[1];
       const b = V('repeat') ? repeatText(V('repeat'), V('repeat_every') || 1, due) : _t('不重複');
-      return a + '・' + b;
+      return a + DOT + b;
     };
     const remindRow = propRow({ label: _t('提醒'), tip: 'remind', keys: ['remind', 'repeat'], fields: ['remind', 'repeat', 'repeat_every'],
       text: () => el('span', { class: V('remind') == null && !V('repeat') ? 'kb-ed-muted' : '', text: remindText() }),
@@ -3231,7 +3233,7 @@ const TTBoard = window.TTBoard = (() => {
     const depsOut = list => (list || []).map(x => ({ key: x.key, lag: x.lag || 0 }));
     function schedSummary() {
       const st = V('started_at'), deps = V('deps') || [];
-      return [st ? _t('實際開始 {0}', md(st)) : _t('還沒開始'), deps.length ? _t('{0} 個前置任務', deps.length) : _t('無前置任務'), V('milestone') ? _t('里程碑') : _t('非里程碑')].join('・');
+      return [st ? _t('實際開始 {0}', md(st)) : _t('還沒開始'), deps.length ? _t('{0} 個前置任務', deps.length) : _t('無前置任務'), V('milestone') ? _t('里程碑') : _t('非里程碑')].join(DOT);
     }
     function slipText() {
       if (!t.base_due || !V('due_at')) return null;
@@ -3945,7 +3947,7 @@ const TTBoard = window.TTBoard = (() => {
           el('div', { class: 'kb-ed-tile-s', text: late.length ? _t('最久 {0} 天（{1}）', dayDiff(now(), parse(late[0].task.due_at).date), nameOf(late[0])) : _t('沒有逾期') }));
         lateBtn.addEventListener('click', () => { filter = filter === 'late' ? 'all' : 'late'; paintSubs(true); });
         return el('div', { class: 'kb-ed-tiles' },
-          tile(_t('完成'), el('div', { class: 'kb-ed-tile-v' }, el('span', { text: String(done) }), el('small', { text: ` / ${live.length}・${pct}%` })),
+          tile(_t('完成'), el('div', { class: 'kb-ed-tile-v' }, el('span', { text: String(done) }), el('small', { text: ` / ${live.length}${DOT}${pct}%` })),
             _t('主項 {0} / {1}', mains.filter(c => c.task.status === 'complete').length, mains.length)),
           lateBtn,
           tile(_t('工時'), el('div', { class: 'kb-ed-tile-v' }, el('span', { text: fmtMin(spent) }), est ? el('small', { text: ` / ${fmtMin(est)}` }) : null), _t('含所有下層')),
@@ -4200,7 +4202,7 @@ const TTBoard = window.TTBoard = (() => {
         subsBox.replaceChildren(...[head(), newTopBox(),
           any ? tiles() : null, any ? statusBar() : null, any ? filters() : null,
           tree(),
-          any ? el('p', { class: 'kb-ed-hint', text: _t('點一列展開編輯，點 ▸ 只展開下層。逾期那一格可以直接篩選。') + (canOrder(null) ? _t('拖曳或 Alt+↑/↓ 調整順序。') : '') }) : null].filter(Boolean));
+          any ? el('p', { class: 'kb-ed-hint', text: _t('點一列展開編輯，點 ▸ 只展開下層。逾期那一格可以直接篩選。') + (canOrder(null) ? (TT_LANG === 'en' ? ' ' : '') + _t('拖曳或 Alt+↑/↓ 調整順序。') : '') }) : null].filter(Boolean));
         if (key) {
           const n = subsBox.querySelector(`[data-k="${CSS.escape(key)}"]`);
           const f = n && (n.matches('button, input, select, textarea') ? n : n.querySelector('textarea, input, select, button'));
@@ -5509,7 +5511,7 @@ const TTBoard = window.TTBoard = (() => {
           add ? el('div', { class: 'kb-nav-btns is-start' }, add, el('span', { class: 'kb-nav-hint', text: _t('也可以貼上（Ctrl+V）或拖進來；加入後立即儲存') })) : null);
       };
       return sideBox('kb-nav-remindbox', remindOpen, () => { remindOpen = !remindOpen; TT.store.set('kb-nav-remind-open', remindOpen); focusNext = 'toggle:kb-nav-remindbox'; paintAll(true); },
-        _t('提醒與附件'), `${rText}・${_t('附件 {0}', files.length)}`, '', body);
+        _t('提醒與附件'), `${rText}${DOT}${_t('附件 {0}', files.length)}`, '', body);
     }
     async function addFiles(c, list) {
       if (!uploads.has(c.id)) uploads.set(c.id, []);

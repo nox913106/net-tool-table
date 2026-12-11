@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional
 
 from . import richtext
+from .i18n import tr
 from .numbering import child
 
 ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
@@ -282,7 +283,7 @@ def normalize_plan(plan: Dict, levels: int = 4) -> Dict:
     tasks = [t for t in (task(x, 1) for x in (plan.get("tasks") or [])[:20]) if t]
     if not tasks:
         raise ValueError("AI 的規劃裡沒有任何工作項目")
-    return {"title": str(plan.get("title") or "").strip()[:200] or "新專案", "description": str(plan.get("description") or "").strip()[:2000],
+    return {"title": str(plan.get("title") or "").strip()[:200] or tr("新專案"), "description": str(plan.get("description") or "").strip()[:2000],
             "tasks": tasks}
 
 
@@ -295,9 +296,9 @@ def task_text(t: Dict) -> str:
         return esc("\n".join(x.strip() for x in str(s).splitlines() if x.strip()))   # item those are not code)
     parts = [esc(t["description"])] if t.get("description") else []
     if t.get("flow"):
-        parts.append("執行流程：\n" + "\n".join(f"{i}. {item(s)}" for i, s in enumerate(t["flow"], start=1)))
+        parts.append(tr("執行流程：") + "\n" + "\n".join(f"{i}. {item(s)}" for i, s in enumerate(t["flow"], start=1)))
     if t.get("screenshots"):
-        parts.append("需要截圖紀錄：\n" + "\n".join(f"- {item(s)}" for s in t["screenshots"]))
+        parts.append(tr("需要截圖紀錄：") + "\n" + "\n".join(f"- {item(s)}" for s in t["screenshots"]))
     return "\n\n".join(parts)
 
 

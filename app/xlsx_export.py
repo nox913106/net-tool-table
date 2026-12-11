@@ -33,6 +33,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from . import richtext
+from .i18n import seeded_name, tr
 from .numbering import TOKEN, child, from_path, to_path
 
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
@@ -146,7 +147,15 @@ def _latest(comments: list, names: Dict[int, str], under: Optional[int]):
     if not pick:
         return None
     who = names.get(pick["user_id"]) if pick["user_id"] else None
-    return f"{_md(pick['created_at'])} {who or '本機'}：{_md_line(pick['body'])}"
+    return f"{_md(pick['created_at'])} {who or tr('本機')}{tr('：')}{_md_line(pick['body'])}"
+
+
+def _next_title(p) -> str:
+    """The next milestone's title; 結案 (the project's own due date, written by the server) in the reader's language."""
+    n = p["next"]
+    if n.get("title") == "結案" and n.get("key") == f"t:{p.get('id')}":
+        return tr("結案")
+    return n["title"]
 
 
 def _blocked_text(card):
@@ -194,7 +203,7 @@ def _extra_sheets(wb, analysis: dict, today):
             pr = p["problems"]
             vals = [p["rank"], _txt(p["title"]), STATUS_ZH.get(p["status"], p["status"]), (p["pct"] or 0) / 100,
                     _dt(p["end"]), _dt(p["base_due"]), p["slip"],
-                    _txt(f"{p['next']['title']} {p['next']['due'][5:].replace('-', '/')}") if p.get("next") else None,
+                    _txt(f"{_next_title(p)} {p['next']['due'][5:].replace('-', '/')}") if p.get("next") else None,
                     pr["overdue"], pr["blocked"], pr["conflict"], pr["xdep"], pr["window"], len(p["attached"])]
             for c, v in enumerate(vals, start=1):
                 cell = ws.cell(row=r, column=c, value=v)
@@ -349,7 +358,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
         for c in collab:
             m += 1
             rows.append((1, [
-                child("", 1, m), KIND["collab"], _txt(f"└ 協作（{c['why']}）"), None, _txt(c["name"]), COLLAB_DONE if c.get("done") else COLLAB_OPEN,
+                child("", 1, m), KIND["collab"], _txt(tr("└ 協作（{0}）", tr(c['why']))), None, _txt(c["name"]), COLLAB_DONE if c.get("done") else COLLAB_OPEN,
                 None, None, None, None, None, 1.0 if c.get("done") else 0.0, None, None, None, None, f"C{c['id']}"],
                 "complete" if c.get("done") else None, False))
 
@@ -363,8 +372,8 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
             if not where:
                 card = titles.get(f"t:{d.get('card')}")
                 where = f"「{d['title']}」" if d["key"].startswith("t:") or not card else f"「{card} › {d['title']}」"
-            parts.append(where + (f"（{'+' if d.get('lag', 0) > 0 else ''}{d['lag']} 天）" if d.get("lag") else ""))
-        values[OLD_COL["前置任務"]] = _txt("、".join(parts))
+            parts.append(where + (tr("（{0} 天）", f"{'+' if d.get('lag', 0) > 0 else ''}{d['lag']}") if d.get("lag") else ""))
+        values[OLD_COL["前置任務"]] = _txt(tr("、").join(parts))
     for k, (level, values, status, late) in enumerate(rows):
         pj, wt = wide.get(id(values), (None, None))
         rows[k] = (level, values[:4] + [pj] + values[4:OLD_COL["前置任務"] + 1] + [wt] + values[OLD_COL["前置任務"] + 1:], status, late)
@@ -372,12 +381,20 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
     last_col = get_column_letter(PRINT_COLS)
     ws["A1"] = "工作進度報告"
     ws["A1"].font = Font(bold=True, size=16, color="1E3A8A")
+    from .i18n import lang
     scope_txt = f"{len(cards)} 項主任務"
     if scope_note:                                   # 依人員匯出: (who, statuses, kind)
         who, sts, kind = scope_note
         scope_txt = f"人員 {who}" + (f"（{'、'.join(sts)}）" if sts else "") + \
             {"ops": "，一般維運", "project": "，專案"}.get(kind, "") + f"，{len(cards)} 項主任務"
-    ws["A2"] = _txt(f"製表人：{author or '—'}　　製表時間：{now:%Y-%m-%d %H:%M}　　範圍：{scope_txt}")
+    if lang() == "en":                               # the same header in English (the people's names as they are)
+        scope_txt = tr("{0} 項主任務", len(cards))
+        if scope_note:
+            scope_txt = tr("人員 {0}", who) + (f" ({', '.join(tr(x) for x in sts)})" if sts else "") \
+                + {"ops": ", " + tr("一般維運"), "project": ", " + tr("專案")}.get(kind, "") + ", " + scope_txt
+        ws["A2"] = _txt(tr("製表人：{0}　　製表時間：{1}　　範圍：{2}", seeded_name(author) if author else "—", f"{now:%Y-%m-%d %H:%M}", scope_txt))
+    else:
+        ws["A2"] = _txt(f"製表人：{author or '—'}　　製表時間：{now:%Y-%m-%d %H:%M}　　範圍：{scope_txt}")
     ws["A2"].font = Font(color="475569")
     order = ["overdue", "ongoing", "pending", "onhold", "new", "recurring", "complete", "canceled"]
     parts = [f"{STATUS_ZH[k]} {tally[k]}" for k in order if tally.get(k)]
@@ -556,7 +573,7 @@ def _cell_date(v):
 
 
 # 前置任務: "A1、A1-2（+2 天）" — numbers of rows in the same file, optional lag in days (old "1.2" numbers too)
-DEPS_RE = re.compile(TOKEN + r"(?:\s*[（(]\s*([+-]?\d+)\s*天?\s*[)）])?")
+DEPS_RE = re.compile(TOKEN + r"(?:\s*[（(]\s*([+-]?\d+)\s*(?:天|days?)?\s*[)）])?")   # “(+2 days)” in an English report
 
 
 def _key(code, card: Optional[int] = None):

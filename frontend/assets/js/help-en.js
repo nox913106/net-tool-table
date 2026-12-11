@@ -53,7 +53,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'Favorites and recent', b: 'Click ☆ on a link card to add or remove a favorite. Links you opened recently appear in “Recent”. Both are yours only.' },
       { h: 'Personal area: your own links', b: `<ul>
-        <li>Click ＋ next to “Personal” in the sidebar to add a link or folder that only you see.</li>
+        <li>Click + next to “Personal” in the sidebar to add a link or folder that only you see.</li>
         <li><b>Drag to add</b>: drag the address bar, a link on a page or a bookmark onto the page; the title and site icon are filled in. Drop it on a folder to put it there.</li>
       </ul>` },
       { h: 'Public area', b: 'Maintained by administrators and shared by everyone. Some folders may be limited to certain departments or people; folders you cannot see do not appear in the sidebar, Home or search.' },

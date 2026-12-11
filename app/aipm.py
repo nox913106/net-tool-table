@@ -82,6 +82,16 @@ VERSION = re.compile(r"(?<![\w.])v(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?!\.?\d)", re.
 LOG_CHARS, LOG_ROW, LOG_LATEST = 12000, 3000, 15
 
 
+def shown(item: Dict) -> Dict:
+    """A change 賈維斯 proposed or made, as the reader sees it: its title (「A1 日期改為 …」) is built by the server from
+    a fixed pattern, so it is shown in the reader's language; the AI's own words (questions, reasons) stay as written."""
+    if item.get("kind", "proposal") == "proposal" and isinstance(item.get("title"), str):
+        item["title"] = i18n.translate(item["title"])
+        if item.get("source") == "autostart":
+            item["detail"] = i18n.translate(item.get("detail"))
+    return item
+
+
 def sys_request():
     return SimpleNamespace(state=SimpleNamespace(user=SYSTEM), headers={}, client=None)
 
@@ -513,7 +523,7 @@ async def apply_action(act: Dict, request) -> Dict:
         old = r[0] or ""
         limit = 4000 if sub else 5000
         # 賈維斯's note is plain text (as shown when proposed): stored as Markdown that shows it as written
-        new = (old.rstrip() + "\n\n" if old.strip() else "") + f"{NOTE_MARK}{datetime.now():%m/%d}\n{richtext.from_plain(act['text'])}"
+        new = (old.rstrip() + "\n\n" if old.strip() else "") + f"{i18n.tr(NOTE_MARK)}{datetime.now():%m/%d}\n{richtext.from_plain(act['text'])}"
         if not richtext.fits(new, limit):                       # the same limit as the board (the text people read)
             raise ValueError("說明已經太長，請整理後再補充")
         if sub:
@@ -526,7 +536,7 @@ async def apply_action(act: Dict, request) -> Dict:
                                                        due_at=act.get("due")), request)
         new_id = r["id"]
         if act.get("text"):
-            await T.edit_comment(card, new_id, T.CommentEdit(body=richtext.from_plain(f"{act['text']}\n\n（由賈維斯建議新增）")), request)
+            await T.edit_comment(card, new_id, T.CommentEdit(body=richtext.from_plain(i18n.tr("{0}\n\n（由賈維斯建議新增）", act["text"]))), request)
         if act.get("start"):
             try:
                 await T.update_subtask(card, new_id, T.SubtaskIn(start_at=act["start"]), request)
@@ -567,7 +577,7 @@ async def undo_action(act: Dict, undo: Dict, request):
     elif a == "add_subtask":
         await T.delete_comment(card, undo["created"], request)
     elif a == "set_blocked":
-        await T.set_blocked(card, T.BlockedIn(blocked=False, reason="復原賈維斯的變更"), request)
+        await T.set_blocked(card, T.BlockedIn(blocked=False, reason=i18n.tr("復原賈維斯的變更")), request)
     else:
         old = undo.get("old")
         if a == "set_dates":
@@ -697,8 +707,8 @@ async def review(card_id: int, request, source: str = "chat", message: Optional[
                           [x for x in recent if x["kind"] == "question" and x["status"] in ("answered", "dismissed")],
                           ASK.get(kind or source, 1))
     loop = asyncio.get_running_loop()
-    res = await loop.run_in_executor(None, lambda: ai.ask(prompt, SYSTEM_PROMPT, "fallback", None, f"aipm_{source}", user.get("id"),
-                                                          images=images or None))
+    res = await loop.run_in_executor(None, i18n.carry(lambda: ai.ask(prompt, SYSTEM_PROMPT, "fallback", None, f"aipm_{source}", user.get("id"),
+                                                                     images=images or None)))
     ans = res["answer"]
     if not ans:
         errs = "；".join(f"{r['name']}：{r['error']}" for r in res["results"] if r.get("error"))
@@ -996,7 +1006,7 @@ async def tick():
     today = now.date().isoformat()
     db = await get_db()
     try:
-        projects = await _rows(db, """SELECT t.id, t.title, r.last_at, r.seen_update, r.patrol_day,
+        projects = await _rows(db, """SELECT t.id, t.title, t.owner_id, r.last_at, r.seen_update, r.patrol_day,
                                              (SELECT MAX(x.updated_at) FROM tasks x WHERE x.id = t.id OR x.project_id = t.id) AS changed
                                       FROM tasks t LEFT JOIN aipm_runs r ON r.card_id = t.id
                                       WHERE t.kind = 'project' AND t.status NOT IN ('complete', 'canceled', 'onhold')""")
@@ -1017,11 +1027,19 @@ async def tick():
             continue
         if not source:
             continue
+        db = await get_db()
+        try:                                   # a project's review is read by its members: in its owner's language
+            L = await i18n.person_lang(db, p["owner_id"])
+        finally:
+            await db.close()
+        token = i18n.LANG.set(L)
         try:
             await review(p["id"], sys_request(), source)
         except Exception as e:  # noqa: BLE001
             log.warning("賈維斯 %s %s: %s", source, p["id"], e)
             await _mark(p["id"], error=str(e)[:300], seen=p["changed"])
+        finally:
+            i18n.LANG.reset(token)
         if source == "patrol":
             await _mark(p["id"], patrol=today)
 

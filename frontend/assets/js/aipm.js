@@ -28,7 +28,7 @@
   async function open(cardId, { target = null, onClose = null } = {}) {
     close();
     const wrap = el('div', { class: 'modal aipm-wrap' });
-    const box = el('div', { class: 'aipm', role: 'dialog', 'aria-modal': 'true', 'aria-label': '賈維斯' },
+    const box = el('div', { class: 'aipm', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('賈維斯') },
       el('div', { class: 'aipm-wait', html: svg('sparkles') + esc(_t('賈維斯正在讀取專案…')) }));
     wrap.append(box);
     const onKey = e => { if (e.key === 'Escape' && TT.topModal() === wrap && !TT.popupOpen(e.key)) { e.stopImmediatePropagation(); close(); } };
@@ -48,7 +48,7 @@
     x.addEventListener('click', close);
     const meta = st ? el('div', { class: 'aipm-sub' },
       el('span', { text: st.root.kind === 'project' ? _t('專案') : _t('卡片') }),
-      el('span', { text: st.can_approve ? _t('你可以核准賈維斯的變更') : _t('變更由 {0} 核准', st.approvers.join('、') || _t('專案負責人或看板管理人')) }),
+      el('span', { text: st.can_approve ? _t('你可以核准賈維斯的變更') : _t('變更由 {0} 核准', st.approvers.join(_t('、')) || _t('專案負責人或看板管理人')) }),
       el('span', { text: st.vision ? _t('可以看截圖') : _t('看不到截圖（只依文字）') }),
       el('span', { text: _t('每日巡檢 {0}', st.patrol) }),
       st.run?.last_at ? el('span', { text: _t('上次檢視 {0}', st.run.last_at.slice(5, 16)) }) : null,
@@ -57,7 +57,7 @@
     review?.addEventListener('click', () => run(review, () => api(`/api/aipm/${st.root.id}/review`, { method: 'POST' }), _t('賈維斯正在檢視整個專案…')));
     return el('div', { class: 'aipm-head' },
       el('div', { class: 'aipm-title' }, el('span', { class: 'aipm-logo', html: svg('sparkles') }),
-        el('div', {}, el('h2', {}, el('b', { text: '賈維斯' }), st ? el('span', { text: ' · ' + st.root.title }) : null), meta)),
+        el('div', {}, el('h2', {}, el('b', { text: _t('賈維斯') }), st ? el('span', { text: ' · ' + st.root.title }) : null), meta)),
       el('span', { class: 'spacer' }), review, x);
   }
 
@@ -217,16 +217,16 @@
       el('summary', {}, el('i', { html: svg(icon) }), el('b', { text: title }), n != null ? el('span', { class: 'aipm-n', text: String(n) }) : null), body);
     const empty = t => el('p', { class: 'hint', text: t });
     return el('section', { class: 'aipm-board' },
-      el('div', { class: 'ai-chips aipm-chips' }, ...[[_t('項目'), c.items], [_t('完成'), `${c.done ?? 0}（${c.pct ?? 0}%）`], [_t('逾期'), c.overdue], [_t('卡住'), c.blocked]]
+      el('div', { class: 'ai-chips aipm-chips' }, ...[[_t('項目'), c.items], [_t('完成'), _t('{0}（{1}）', c.done ?? 0, (c.pct ?? 0) + '%')], [_t('逾期'), c.overdue], [_t('卡住'), c.blocked]]
         .map(([k, v]) => el('span', { class: 'ai-chip' }, el('small', { text: k }), el('b', { text: String(v ?? 0) })))),
       sec('message', _t('賈維斯的問題'), qs.length, qs.length ? questions(qs) : empty(_t('目前沒有問題。'))),
       sec('edit', _t('建議的變更（待核准）'), props.length, el('div', {},
-        el('p', { class: 'hint aipm-rule', text: st.can_approve ? _t('你是這個專案的核准人：按「核准採用」才會變更。') : _t('只有專案負責人或看板管理人可以核准（{0}）。', st.approvers.join('、') || '—') }),
+        el('p', { class: 'hint aipm-rule', text: st.can_approve ? _t('你是這個專案的核准人：按「核准採用」才會變更。') : _t('只有專案負責人或看板管理人可以核准（{0}）。', st.approvers.join(_t('、')) || '—') }),
         ...(props.length ? props.map(proposal) : [empty(_t('目前沒有待核准的變更。'))]))),
       applied.length && st.can_approve ? sec('check', _t('已核准的變更（可復原）'), applied.length, el('div', {}, ...applied.slice(0, 12).map(proposal)), false) : null,
       sec('flag', _t('待追蹤事項'), track.length, track.length ? el('div', {}, ...track.map(tracking)) : empty(_t('目前沒有要追蹤的事。'))),
       sec('zap', _t('系統偵測到的狀況'), st.signals.length, st.signals.length ? el('ul', { class: 'aipm-sig' }, ...st.signals.slice(0, 40).map(s =>
-        el('li', { class: 'sev-' + s.severity }, el('code', { text: s.code }), el('span', { text: `${s.title}：${s.text}` })))) : empty(_t('沒有偵測到問題。')), st.signals.some(s => s.severity === 'high')),
+        el('li', { class: 'sev-' + s.severity }, el('code', { text: s.code }), el('span', { text: _t('{0}：{1}', s.title, s.text) })))) : empty(_t('沒有偵測到問題。')), st.signals.some(s => s.severity === 'high')),
       done.length ? sec('clock', _t('已處理'), done.length, el('ul', { class: 'aipm-done' }, ...done.slice(0, 30).map(i => el('li', {},
         el('span', { class: 'aipm-st st-' + i.status, text: { applied: _t('已採用'), dismissed: _t('已略過'), undone: _t('已復原'), resolved: _t('已完成'), answered: _t('已回答') }[i.status] || i.status }),
         el('span', { text: i.title }), i.answer ? el('small', { class: 'hint', text: ' → ' + i.answer }) : null,
@@ -371,7 +371,7 @@
   /** A button for the project page / card editors. */
   function button(cardId, opts = {}, cls = 'btn') {
     if (!window.TTAI?.on) return null;
-    const b = el('button', { class: cls, type: 'button', title: _t('賈維斯：AI 專案經理（截圖、對話、預估、補齊專案內容）'), html: svg('sparkles') + '賈維斯' });
+    const b = el('button', { class: cls, type: 'button', title: _t('賈維斯：AI 專案經理（截圖、對話、預估、補齊專案內容）'), html: svg('sparkles') + _t('賈維斯') });
     b.addEventListener('click', () => open(cardId, opts));
     return b;
   }

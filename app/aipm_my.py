@@ -25,7 +25,7 @@ from typing import Dict, List, Optional
 
 from fastapi import HTTPException
 
-from . import ai, aipm, richtext, sysconfig
+from . import ai, aipm, i18n, richtext, sysconfig
 from . import ai_assist as A
 from .database import get_db
 
@@ -406,7 +406,7 @@ async def chat(request, text: str, upload_ids: List[int]) -> Dict:
               + f"\n\n## 最近的對話\n{convo}\n\n## 他剛剛說\n{text or '（沒有文字）'}"
               + (f"\n（附了 {len(pics)} 張截圖；看得到的話先說你從圖中看到的重點）" if pics else "") + f"\n\n{MY_SCHEMA}")
     loop = asyncio.get_running_loop()
-    out, model, seen = await loop.run_in_executor(None, _ask, prompt, MY_SYSTEM, user, "aipm_my", pics)
+    out, model, seen = await loop.run_in_executor(None, i18n.carry(_ask), prompt, MY_SYSTEM, user, "aipm_my", pics)
     try:
         raw = A.parse_json(out)
     except ValueError:
@@ -439,7 +439,7 @@ async def meeting(request, title: str, held_on: Optional[str], text: str, projec
               f"\n\n## 相關的工作與卡片（[代號]｜名稱｜狀態｜…）\n{_lines(snap)}"
               f"\n\n## 可能相關的過去紀錄\n" + ("\n".join(hits) or "（無）") + f"\n\n## 會議內容\n{text[:30000]}\n\n{MEETING_SCHEMA}")
     loop = asyncio.get_running_loop()
-    out, model, _ = await loop.run_in_executor(None, _ask, prompt, MY_SYSTEM, user, "aipm_meeting", None)
+    out, model, _ = await loop.run_in_executor(None, i18n.carry(_ask), prompt, MY_SYSTEM, user, "aipm_meeting", None)
     raw = A.parse_json(out)
     codes = {it["code"]: it for it in snap["items"]}
     s = lambda v, n: " ".join(str(v or "").split())[:n]
@@ -493,59 +493,61 @@ DAILY_MAX = 30                                      # lines in one message; the 
 WEEKDAY = "一二三四五六日"
 
 
-def daily_text(items: list, d0: date) -> tuple:
+def daily_text(items: list, d0: date, lang: str = "zh-TW") -> tuple:
     """The morning message: what is late or stuck, then today, what is under way, the next 7 days and the 7 after,
     each grouped by project / card so the name is not repeated on every line. Only work dated in the next DAILY_DAYS
-    days (start or due), work under way now, and anything late or stuck. Returns (text, items, need attention)."""
+    days (start or due), work under way now, and anything late or stuck. Returns (text, items, need attention).
+    lang: the person's language (it is stored as written)."""
+    T = lambda zh, *a: i18n.tr(zh, *a, lang=lang)
+    wd = (lambda d: d.strftime("%a")) if lang == "en" else (lambda d: WEEKDAY[d.weekday()])
     end = d0 + timedelta(days=DAILY_DAYS)
     groups = {"attn": [], "today": [], "doing": [], "week": [], "next": []}
     for x in items:
         due, start = A._d(x.get("due_at")), A._d(x.get("start_at"))
         if x.get("blocked_reason"):
-            groups["attn"].append((due or d0, x, f"⛔ 卡住：{x['blocked_reason']}"))
+            groups["attn"].append((due or d0, x, T("⛔ 卡住：{0}", x['blocked_reason'])))
             continue
         if due and due < d0:
-            groups["attn"].append((due, x, f"⚠ 逾期 {(d0 - due).days} 天"))
+            groups["attn"].append((due, x, T("⚠ 逾期 {0} 天", (d0 - due).days)))
             continue
         when = due if due and due <= end else (start if start and d0 <= start <= end else None)
         if not when:
             if x.get("status") == "ongoing" and (not start or start <= d0):    # under way now, due later
-                groups["doing"].append((due or end, x, f"進行中，{due.month}/{due.day} 到期" if due else "進行中"))
+                groups["doing"].append((due or end, x, T("進行中，{0} 到期", f"{due.month}/{due.day}") if due else T("進行中")))
             continue                                     # later than two weeks, or no date
-        what = "到期" if when == due else "開始"
+        due_ = when == due
         if when == d0:
-            groups["today"].append((when, x, f"今天{what}"))
-        elif (when - d0).days <= 7:
-            groups["week"].append((when, x, f"{when.month}/{when.day}（{WEEKDAY[when.weekday()]}）{what}"))
+            groups["today"].append((when, x, T("今天到期") if due_ else T("今天開始")))
         else:
-            groups["next"].append((when, x, f"{when.month}/{when.day}（{WEEKDAY[when.weekday()]}）{what}"))
+            label = T("{0}（{1}）到期" if due_ else "{0}（{1}）開始", f"{when.month}/{when.day}", wd(when))
+            groups["week" if (when - d0).days <= 7 else "next"].append((when, x, label))
     total = sum(len(v) for v in groups.values())
     urgent = len(groups["attn"]) + len(groups["today"])
     if not total:
         return "", 0, 0
-    titles = {"attn": "⚠ 要先處理", "today": "📌 今天", "doing": "🔄 進行中", "week": "🗓 7 天內", "next": f"🗓 8–{DAILY_DAYS} 天"}
-    out = [f"早安！未來 **{DAILY_DAYS} 天**你有 **{total}** 項工作" + (f"，**{urgent}** 項今天就要注意" if urgent else "") + "。"]
+    titles = {"attn": T("⚠ 要先處理"), "today": T("📌 今天"), "doing": T("🔄 進行中"), "week": T("🗓 7 天內"), "next": T("🗓 8–{0} 天", DAILY_DAYS)}
+    out = [T("早安！未來 **{0} 天**你有 **{1}** 項工作", DAILY_DAYS, total) + (T("，**{0}** 項今天就要注意", urgent) if urgent else "") + T("。")]
     shown = 0
     for key in ("attn", "today", "doing", "week", "next"):
         rows = sorted(groups[key], key=lambda r: (r[0], r[1].get("where") or "", r[1]["title"]))
         if not rows:
             continue
-        out.append(f"\n### {titles[key]}（{len(rows)}）")
+        out.append(T("\n### {0}（{1}）", titles[key], len(rows)))
         last_where = None
         for when, x, label in rows:
             if shown >= DAILY_MAX:
                 break
-            where = x.get("where") or "一般工作"
+            where = x.get("where") or T("一般工作")
             if where != last_where:
                 out.append(f"\n**{where}**")
                 last_where = where
-            st = A.ZH.get(x["status"], x["status"])
+            st = T(A.ZH.get(x["status"], x["status"]))
             mark = "◆ " if x.get("milestone") else ""
-            out.append(f"- {label} · {mark}{x['title']}" + ("" if key == "doing" else f"（{st}）"))
+            out.append(f"- {label} · {mark}{x['title']}" + ("" if key == "doing" else T("（{0}）", st)))
             shown += 1
     if shown < total:
-        out.append(f"\n…另外 {total - shown} 項，到「我的工作」看全部。")
-    out.append("\n回覆我就好：**昨天做到哪？今天要做什麼？有沒有卡住或需要誰幫忙？**（可以貼截圖，我會記到對應的項目）")
+        out.append(T("\n…另外 {0} 項，到「我的工作」看全部。", total - shown))
+    out.append(T("\n回覆我就好：**昨天做到哪？今天要做什麼？有沒有卡住或需要誰幫忙？**（可以貼截圖，我會記到對應的項目）"))
     return "\n".join(out), total, urgent
 
 
@@ -582,7 +584,7 @@ async def daily(force: bool = False) -> int:
                 continue
             items = [*({**c, "where": c.get("project_title") or ""} for c in cards),
                      *({**c, "where": " › ".join(x for x in (c.get("project_title"), c["card_title"]) if x)} for c in subs)]
-            text, total, urgent = daily_text(items, date.today())
+            text, total, urgent = daily_text(items, date.today(), await i18n.person_lang(db, u["id"]))
             if not total:
                 continue                                 # nothing in the next 14 days, nothing late or stuck: no message
             await db.execute("INSERT INTO aipm_personal (user_id, role, kind, text, payload) VALUES (?, 'aipm', 'daily', ?, ?)",

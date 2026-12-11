@@ -779,7 +779,7 @@
         .concat(view === 'own' ? team.map(p => [`user:${p.id}`, _t("下級：{0}", p.name)]) : [])
         .concat(view !== 'own' ? depts.map(d => [`dept:${d}`, _t("部門：{0}", d)]) : [])
         .concat(view !== 'own' ? [...people.values()].sort((a, b) => TT.nameOf(a).localeCompare(TT.nameOf(b), 'zh-Hant'))
-          .map(p => [`user:${p.id}`, `${TT.nameOf(p)}${p.department ? '（' + p.department + '）' : ''}`]) : []);
+          .map(p => [`user:${p.id}`, p.department ? _t('{0}（{1}）', TT.nameOf(p), p.department) : TT.nameOf(p)]) : []);
       who.replaceChildren(...opts.map(([v, l]) => el('option', { value: v, text: l })));
       who.value = opts.some(o => o[0] === filter) ? filter : 'all';
     };
@@ -809,7 +809,7 @@
       strip.replaceChildren(...[el('span', { class: 'board-strip-l', text: _t('專案') }), el('span', { text: _t("{0} 個進行中", live.length) }),
         late.length ? link(_t("{0} 個落後（最多 {1} 天）", late.length, Math.max(...late.map(p => p.slip))), '#/projects') : null,
         bad.length ? link(_t("{0} 個有問題", bad.length), '#/projects') : null,
-        week.length ? el('span', {}, _t('本週里程碑：'), ...week.flatMap((p, i) => [i ? '、' : '', link(`${p.next.title} ${p.next.due.slice(5).replace('-', '/')}`, `#/project/${p.id}`)])) : null].filter(Boolean));
+        week.length ? el('span', {}, _t('本週里程碑：'), ...week.flatMap((p, i) => [i ? _t('、') : '', link(`${p.next.title} ${p.next.due.slice(5).replace('-', '/')}`, `#/project/${p.id}`)])) : null].filter(Boolean));
       strip.hidden = false;
     };
     document.addEventListener('tt:analysis', paintStrip);

@@ -77,7 +77,7 @@
     if (shown.length) paint();
     box.currentText = () => (shown[cur] && shown[cur].ok ? shown[cur].text : '');
     box.append(tabs, pane);
-    if (failedBefore.length) box.append(el('p', { class: 'hint', text: _t('已略過無法回覆的服務：{0}', failedBefore.map(r => `${r.name}（${r.error}）`).join('；')) }));
+    if (failedBefore.length) box.append(el('p', { class: 'hint', text: _t('已略過無法回覆的服務：{0}', failedBefore.map(r => _t('{0}（{1}）', r.name, r.error)).join(_t('；'))) }));
     return box;
   }
 
@@ -223,7 +223,7 @@
         location.hash = '#/aipm';
       };
     const L = r.lists, c = L.counts;
-    const chips = el('div', { class: 'ai-chips' }, ...[[_t('項目'), c.items], [_t('完成'), `${c.done}（${c.pct}%）`], [_t('逾期'), c.overdue], [_t('卡住'), c.blocked],
+    const chips = el('div', { class: 'ai-chips' }, ...[[_t('項目'), c.items], [_t('完成'), _t('{0}（{1}）', c.done, c.pct + '%')], [_t('逾期'), c.overdue], [_t('卡住'), c.blocked],
       [_t('本週完成'), c.done_week], [_t('本週未完成'), c.undone_week]].map(([k, v]) => el('span', { class: 'ai-chip' }, el('small', { text: k }), el('b', { text: String(v) }))));
     const lists = el('div', { class: 'ai-lists' },
       itemList(_t('本週已完成（{0}～{1}）', L.week[0].slice(5), L.week[1].slice(5)), L.done_week),
@@ -266,7 +266,7 @@
     const box = el('div', { class: 'ai-drafts' });
     const failed = drafts.filter(d => !d.ok);
     if (!ok.length) {
-      box.append(el('p', { class: 'ai-err', text: _t('沒有可用的規劃：{0}', failed.map(d => `${d.name}（${d.error}）`).join('；')) }));
+      box.append(el('p', { class: 'ai-err', text: _t('沒有可用的規劃：{0}', failed.map(d => _t('{0}（{1}）', d.name, d.error)).join(_t('；'))) }));
       return box;
     }
     let cur = 0;
@@ -279,7 +279,7 @@
     };
     paint();
     box.append(tabs, pane);
-    if (failed.length) box.append(el('p', { class: 'hint', text: _t('無法產生規劃的服務：{0}', failed.map(d => `${d.name}（${d.error}）`).join('；')) }));
+    if (failed.length) box.append(el('p', { class: 'hint', text: _t('無法產生規劃的服務：{0}', failed.map(d => _t('{0}（{1}）', d.name, d.error)).join(_t('；'))) }));
     return box;
   }
 
@@ -295,7 +295,7 @@
       chk.addEventListener('change', () => { t.keep = chk.checked; row.classList.toggle('off', !chk.checked); kids.querySelectorAll('input[type=checkbox]').forEach(x => { x.disabled = !chk.checked; }); });
       const info = el('details', { class: 'ai-plan-info' }, el('summary', {},
         el('code', { text: code }), ' ', el('b', { text: t.title }), t.milestone ? ' ◆' : '',
-        el('small', { class: 'hint', text: ` · ${t.milestone ? day(t.start_day) : `${day(t.start_day)}–${day(t.start_day + Math.max(0, t.days - 1))}（${t.days} ${_t('天')}）`}` })),
+        el('small', { class: 'hint', text: ` · ${t.milestone ? day(t.start_day) : _t('{0}–{1}（{2} 天）', day(t.start_day), day(t.start_day + Math.max(0, t.days - 1)), t.days)}` })),
         t.description ? el('p', { text: t.description }) : null,
         t.flow.length ? el('div', {}, el('small', { class: 'ai-sub', text: _t('執行流程') }), el('ol', {}, ...t.flow.map(x => el('li', { text: x })))) : null,
         t.screenshots.length ? el('div', {}, el('small', { class: 'ai-sub', text: _t('紀錄所需截圖') }), el('ul', {}, ...t.screenshots.map(x => el('li', { text: '📷 ' + x })))) : null);

@@ -16,6 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from .config import ENABLE_DOCS, ICON_DIR, PROJECT_ROOT
 from .database import init_db
 from . import auth as auth_mod
+from . import i18n
+from .i18n import tr
 from .routes import auth as auth_routes, auth_links, dashboard, local, nodes, search, settings, system, tasks
 from .routes import sync as sync_routes
 from .routes import ai as ai_routes
@@ -319,8 +321,8 @@ async def web_manifest():
         "id": "/",
         "name": title,
         "short_name": title[:12],
-        "description": (s.get("site_subtitle") or "常用工具與系統入口")[:120],
-        "lang": "zh-Hant-TW",
+        "description": (s.get("site_subtitle") or tr("常用工具與系統入口"))[:120],
+        "lang": "en" if i18n.lang() == "en" else "zh-Hant-TW",
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
@@ -332,8 +334,8 @@ async def web_manifest():
             {"src": icon + "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
         ],
         "shortcuts": [
-            {"name": "搜尋", "url": "/#search", "icons": [{"src": icon + "icon-192.png", "sizes": "192x192"}]},
-            {"name": "管理後台", "url": "/admin", "icons": [{"src": icon + "icon-192.png", "sizes": "192x192"}]},
+            {"name": tr("搜尋"), "url": "/#search", "icons": [{"src": icon + "icon-192.png", "sizes": "192x192"}]},
+            {"name": tr("管理後台"), "url": "/admin", "icons": [{"src": icon + "icon-192.png", "sizes": "192x192"}]},
         ],
     }, media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
 

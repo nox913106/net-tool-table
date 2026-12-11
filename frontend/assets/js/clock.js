@@ -146,7 +146,7 @@ const TTClock = (() => {
       try {
         const w = await TT.api('/api/whoami');
         const title = w.local
-          ? _t("這台電腦的 IP（{0}）", w.host || '') + ((w.all || []).length > 1 ? _t('\n全部：') + w.all.join('、') : '')
+          ? _t("這台電腦的 IP（{0}）", w.host || '') + ((w.all || []).length > 1 ? _t('\n全部：') + w.all.join(_t('、')) : '')
           : _t('你的 IP（本伺服器看到的位址）');
         if (w.ip) {
           const chip = TT.el('span', { class: 'net-chip', title }, TT.el('span', { class: 'net-dot' }), w.ip);

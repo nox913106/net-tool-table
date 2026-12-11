@@ -33,7 +33,7 @@ const TT = (() => {
     if (!res.ok) {
       const detail = data && data.detail;
       const msg = typeof detail === 'string' ? detail
-        : Array.isArray(detail) ? detail.map(d => d.msg).join('；')
+        : Array.isArray(detail) ? detail.map(d => d.msg).join(_t('；'))
         : detail && typeof detail.msg === 'string' ? detail.msg           // e.g. 409 {msg, field, current}
         : `HTTP ${res.status}`;
       const err = new Error(msg);
@@ -468,7 +468,7 @@ const TT = (() => {
         el('div', { class: 'user-pop-head' }, avatar(u, 40),
           el('div', {}, el('strong', { text: nameOf(u) }), el('small', { text: [u.username, u.department].filter(Boolean).join(' · ') }),
             el('span', { class: `role-badge role-${u.role}`, text: roleText(u) }),
-            ['dept_admin', 'dept_viewer'].includes(u.role) && info.board?.depts?.length ? el('small', { text: _t('管理部門：') + info.board.depts.join('、') }) : null)),
+            ['dept_admin', 'dept_viewer'].includes(u.role) && info.board?.depts?.length ? el('small', { text: _t('管理部門：') + info.board.depts.join(_t('、')) }) : null)),
         info.is_admin && location.pathname !== '/admin' ? item('settings', _t('管理後台'), null, '/admin') : null,
         location.pathname !== '/' ? item('home', _t('回到入口'), null, '/') : null,
         item('layout', _t('公開進度看板'), null, '/dashboard'),
@@ -850,9 +850,12 @@ const TT = (() => {
    * Text for reading (descriptions, comments): Markdown with clickable links and name bubbles for mentions.
    * inline: one flowing line (the description on a board card, clamped by CSS). cls: classes of the box.
    */
+  // comments the server writes start with a fixed mark (⛔ 卡住：reason, ✅ 解除卡住, 【結案摘要】): shown in the reader's language
+  const SYS_MARKS = [['⛔ 卡住：', '⛔ 卡住：'], ['✅ 解除卡住：', '✅ 解除卡住：'], ['✅ 解除卡住', '✅ 已解除卡住'], ['【結案摘要】', '【結案摘要】']];
+  const sysMark = s => { if (TT_LANG === 'en') for (const [m, k] of SYS_MARKS) if (s.startsWith(m)) return _t(k) + s.slice(m.length); return s; };
   function richText(md, people, { inline = false, cls = '' } = {}) {
     for (const p of people || []) if (p && p.username && !peopleCache.has(p.username.toLowerCase())) peopleCache.set(p.username.toLowerCase(), p);
-    const text = String(md || '').replace(/\r\n?/g, '\n');
+    const text = sysMark(String(md || '').replace(/\r\n?/g, '\n'));
     const box = el('div', { class: `rich${inline ? ' rich-inline' : ''}${cls ? ' ' + cls : ''}` });
     const html = RT() && RICHY.test(text) ? mdHtml(text) : null;
     if (html === null) {                                    // plain text: paragraphs, line breaks and mentions
@@ -1138,7 +1141,7 @@ const TT = (() => {
       box.replaceChildren(...items.map((p, i) => {
         const row = el('div', { class: 'mention-item' + (i === index ? ' active' : ''), role: 'option' },
           avatar(p, 24), el('span', { class: 'mention-text' }, el('strong', { text: nameOf(p) }), el('small', { text: `@${p.username}` + (p.department ? ` · ${p.department}` : '') })),
-          p.relation ? el('em', { class: `mention-rel rel-${{ 上級: 'up', 下級: 'down', 同級: 'peer' }[p.relation] || 'x'}`, text: p.relation }) : null);
+          p.relation ? el('em', { class: `mention-rel rel-${{ 上級: 'up', 下級: 'down', 同級: 'peer' }[p.relation] || 'x'}`, text: _t(p.relation) }) : null);
         row.addEventListener('mousedown', e => { e.preventDefault(); pick(i); });
         return row;
       }));

@@ -20,7 +20,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, field_validator
 
-from .. import ai, aipm, richtext
+from .. import ai, aipm, i18n, richtext
 from ..auth import current_user
 from ..database import get_db
 
@@ -99,6 +99,10 @@ async def state(root: dict, request: Request) -> dict:
     for i in items:
         i["assignee"] = names.get(i.get("assignee_id"))
         i["done_by_name"] = names.get(i.get("done_by"))
+        aipm.shown(i)
+    for m in msgs:                              # the changes a reply proposed, as the server titled them
+        for x in ((m["payload"] or {}).get("proposals") or []) if isinstance(m["payload"], dict) else []:
+            aipm.shown(x)
     s = ai.settings()
     pool = ai.usable() if s["enabled"] else []
     return {"root": {k: root[k] for k in ("id", "title", "kind", "status")}, "history": root.get("history", False),
@@ -333,7 +337,7 @@ async def _record_answer(it: dict, root: dict, user: dict, answer: str, request:
     from .tasks import CommentIn, add_comment
     await _check_answer(it, root, user)
     await aipm._set(it["id"], status="answered", answer=answer, done_by=user.get("id"))
-    text = f"回覆賈維斯的問題「{it['title']}」：{answer}"
+    text = i18n.tr("回覆賈維斯的問題「{0}」：{1}", it["title"], answer)
     if not root["history"]:
         try:                                          # the comment is Markdown: the question and the typed answer shown as written
             await add_comment(it["target_card"] or root["id"],
@@ -393,5 +397,5 @@ async def answer_many(card_id: int, body: AnswersIn, request: Request):
     for it, text in items:
         lines.append(await _record_answer(it, root, user, text, request))
         codes.add(it["code"])
-    head = f"一次回覆了賈維斯的 {len(lines)} 個問題，請一起考慮後再調整：" if len(lines) > 1 else ""
+    head = i18n.tr("一次回覆了賈維斯的 {0} 個問題，請一起考慮後再調整：", len(lines)) if len(lines) > 1 else ""
     return await _review_answers(root, request, ([head] if head else []) + lines, codes.pop() if len(codes) == 1 else None)

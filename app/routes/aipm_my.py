@@ -15,7 +15,7 @@ from typing import Dict, List, Optional
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, field_validator
 
-from .. import ai, aipm, richtext
+from .. import ai, aipm, i18n, richtext
 from .. import aipm_my as M
 from ..auth import current_user
 from ..database import get_db
@@ -85,6 +85,8 @@ async def overview(request: Request):
     for m in msgs:
         m["payload"] = json.loads(m["payload"]) if m.get("payload") else None
         m["uploads"] = json.loads(m["uploads"]) if m.get("uploads") else []
+        for x in ((m["payload"] or {}).get("sent") or []) if isinstance(m["payload"], dict) else []:
+            aipm.shown(x)
     s = ai.settings()
     pool = ai.usable() if s["enabled"] else []
     targets = []
@@ -103,7 +105,7 @@ async def overview(request: Request):
             for it in today][:80]
     work.sort(key=lambda w: (not w["blocked"], not w["late"], w["due"] or "9999"))
     return {"enabled": aipm.enabled() and bool(pool), "vision": any(ai.sees_images(p, s) for p in pool), "me": me,
-            "name": user.get("display_name") or user.get("username"), "messages": msgs, "meetings": meetings,
+            "name": i18n.seeded_name(user.get("display_name")) or user.get("username"), "messages": msgs, "meetings": meetings,
             "closures": closures, "targets": targets, "work": work}
 
 
@@ -278,7 +280,7 @@ async def draft_closure(cid: int, request: Request):
               f"做了什麼、結果、是否達到完成條件、留下了哪些紀錄、遺留事項或後續注意。不知道的不要編造，缺的寫「待補」。\n\n"
               f"檢查：{'；'.join(('✓' if x['ok'] else '✗') + x['text'] for x in checks)}\n\n說明與紀錄：\n{notes[:12000] or '（沒有）'}")
     try:
-        text, model, _ = await asyncio.get_running_loop().run_in_executor(None, M._ask, prompt, M.MY_SYSTEM, user, "aipm_close", None)
+        text, model, _ = await asyncio.get_running_loop().run_in_executor(None, i18n.carry(M._ask), prompt, M.MY_SYSTEM, user, "aipm_close", None)
     except (ValueError, RuntimeError) as e:
         _bad(e)
     return {"text": text.strip()[:3000], "model": model}
@@ -309,7 +311,7 @@ async def align_closure(cid: int, body: AlignIn, request: Request):
     finally:
         await db.close()
     if not hist:
-        await add_comment(c["card_id"], CommentIn(body=richtext.from_plain(f"【結案摘要】\n{body.summary}"), parent_id=c["sub_id"]), request)
+        await add_comment(c["card_id"], CommentIn(body=richtext.from_plain(i18n.tr("【結案摘要】\n{0}", body.summary)), parent_id=c["sub_id"]), request)
     db = await get_db()
     try:
         await db.execute("UPDATE aipm_closures SET aligned = 1, summary = ?, aligned_by = ?, aligned_at = ? WHERE id = ?",
