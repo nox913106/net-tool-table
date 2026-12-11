@@ -593,9 +593,9 @@ body.link-dragging .quick-admin { outline: 2px dashed var(--accent-line); outlin
   .tm-table td { border-bottom: 0; overflow-wrap: anywhere; }
   .tm-table td:last-child { grid-column: 1 / -1; padding-top: 0; border-bottom: 1px solid var(--border); }
   /* the other wide tables scroll in their own box, but no text column is squeezed to a few letters */
-  .adm-scroll > .adm-table td:not(.nowrap) { min-width: 7em; }
-  .adm-scroll > .adm-table td.hint { min-width: 14em; }
-  .ai-table td:nth-child(2), .ai-table td:nth-child(4), .ai-table td:nth-child(7) { min-width: 11em; }
+  .adm-scroll > .adm-table td:not(.nowrap) { min-width: 7em; width: 7em; }   /* width too: Safari's table layout reads a cell's width as its minimum, not min-width */
+  .adm-scroll > .adm-table td.hint { min-width: 14em; width: 14em; }
+  .ai-table td:nth-child(2), .ai-table td:nth-child(4), .ai-table td:nth-child(7) { min-width: 11em; width: 11em; }
   .adm-table .tm-lv { overflow-wrap: normal; white-space: nowrap; }   /* 'Warning', not 'Warn / ing' */
   /* accounts: a long name or department wraps in its own column instead of running under the next one */
   .users-row > span, .users-who strong { min-width: 0; overflow-wrap: anywhere; }

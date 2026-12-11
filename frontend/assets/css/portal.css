@@ -2198,7 +2198,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
   .pj-win { grid-template-columns: minmax(0, 1fr); }
   .pj-load-row { flex-direction: column; align-items: flex-start; gap: 2px; }
   .pj-load-row > span { max-width: 100%; overflow-wrap: anywhere; }
-  .pj-over .pj-table td:nth-child(2) { min-width: 10em; }   /* the project name, not 2 characters a line (the table scrolls sideways) */
+  .pj-over .pj-table td:nth-child(2) { min-width: 10em; width: 10em; }   /* the project name, not 2 characters a line (the table scrolls sideways) */
   /* history: the title wraps in a column of 10-18em, the person's name stays on one line (not 本/機/管/理/員); the table scrolls sideways */
   .hist-table td:first-child > * { display: block; min-width: 10em; max-width: 18em; overflow-wrap: anywhere; }
   .hist-table td:nth-child(2) { white-space: nowrap; }
@@ -2332,7 +2332,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .ai-md-table table { border-collapse: collapse; font-size: 13px; min-width: 100%; }
 .ai-md-table th, .ai-md-table td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; vertical-align: top; }
 .ai-md-table th { background: var(--surface-2); }
-@media (max-width: 720px) { .ai-md-table th, .ai-md-table td { min-width: 6em; } }   /* the table scrolls sideways instead of squeezing its columns to a letter or two */
+@media (max-width: 720px) { .ai-md-table th, .ai-md-table td { min-width: 6em; width: 6em; } }   /* the table scrolls sideways instead of squeezing its columns to a letter or two */
 .ai-lists { display: grid; gap: 6px; margin-top: 8px; }
 .ai-list summary { cursor: pointer; font-weight: 650; font-size: 13px; }
 .ai-list ul { margin: 6px 0 6px 18px; font-size: 13px; line-height: 1.7; }
