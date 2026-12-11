@@ -400,7 +400,7 @@
       const all = [...new Set([...names, ...Object.keys(colors)].map(n => n.toLowerCase()))];
       const label = n => names.find(x => x.toLowerCase() === n) || n;
       list.replaceChildren(...(all.length ? all.map(n => {
-        const holder = el('span', { class: 'tagc-chip' }, preview(label(n), colors[n]));
+        const holder = el('span', { class: 'tagc-chip', title: label(n) }, preview(label(n), colors[n]));   // a long name ends in …
         const pick = el('input', { type: 'color', class: 'tagc-color', value: colors[n] || '#6366f1', title: _t('選擇顏色') });
         const auto = el('button', { class: 'btn btn-sm btn-ghost tagc-auto' + (colors[n] ? '' : ' on'), type: 'button', text: _t('自動'), title: _t('依名稱自動配色') });
         const apply = c => {
@@ -730,6 +730,8 @@
     document.querySelectorAll('.arow.selected').forEach(r => r.classList.remove('selected'));
     document.querySelector(`.arow[data-id="${id}"]`)?.classList.add('selected');
     paintEditor();
+    // stacked layout (phone, tablet): the editor is below the whole tree, so bring it into view
+    if (matchMedia('(max-width: 1100px)').matches) $('editor').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   // Who sees a public folder / link (server edition): everyone, or only some departments / people.
@@ -1528,7 +1530,7 @@
           _t('連線的單機版第一次產出時會自動從伺服器取得範本。'),
         ].map(t => el('li', { text: t }))),
         el('div', { class: 'rpt-actions' }, up, dl, del, file),
-        info.exists ? tagsBox(info.tags || []) : null);
+        info.exists ? tagsBox(info.tags || []) : '');   // not null: replaceChildren prints it as 'null'
     };
     // which cards use the template: one or more tags (on the card or its project); none = every card
     const tagsBox = tags => {
@@ -2219,7 +2221,7 @@
             el('td', {}, el('span', { text: it.detail }), it.hint ? el('small', { class: 'adm-hint', text: '→ ' + it.hint }) : null)))]))),
         el('p', { class: 'hint', text: _t('每小時自動檢查一次；有失敗項目時後台每一頁上方都會提醒。硬體與服務告警另外依「發送與通知」的設定送到 Teams。') }));
       jobsCard.replaceChildren(el('h3', { class: 'settings-card-title', html: svg('history') + _t('最近的維護工作') }),
-        (r.jobs || []).length ? el('table', { class: 'adm-table' }, el('tbody', {}, ...r.jobs.map(j => el('tr', {},
+        (r.jobs || []).length ? el('table', { class: 'adm-table jobs' }, el('tbody', {}, ...r.jobs.map(j => el('tr', {},
           el('td', { class: 'nowrap', text: j.at }), el('td', {}, lvBadge(j.ok === false ? 'fail' : 'ok')), el('td', { class: 'nowrap', text: j.what }), el('td', { class: 'mono-sm', text: j.detail || '' })))))
           : el('p', { class: 'hint', text: _t('還沒有維護紀錄') }),
         el('p', { class: 'hint', text: _t('備份、憑證／連線埠套用與升級的結果；詳細內容在「備份還原」「HTTPS 憑證」「版本紀錄」。') }));

@@ -30,9 +30,9 @@
       el('option', { value: '', text: _t('完成與取消') }), el('option', { value: 'complete', text: _t('只看完成') }), el('option', { value: 'canceled', text: _t('只看取消') }));
     const yearSel = el('select', { class: 'select', 'aria-label': _t('結案年份') }, el('option', { value: '', text: _t('所有年份') }));
     const xls = el('button', { class: 'btn', type: 'button', html: svg('download') + _t('匯出 Excel') });
-    const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title' },
+    const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' },
       el('span', { class: 'page-icon', html: svg('archive') }),
-      el('div', {}, el('h1', { text: _t('歷史區') }),
+      el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('歷史區') }),
         el('p', { class: 'page-desc', text: _t("主卡結案（完成或取消）超過 {0} 就移到這裡：子任務、留言、工時、附件、甘特圖都保留，只能檢視，不能修改。", TTBoard.historyText()) }))));
     const tabs = el('div', { class: 'pj-tabs', role: 'tablist' });
     const tools = el('div', { class: 'hist-tools' }, q, stSel, yearSel, el('span', { class: 'spacer' }), xls);
@@ -138,9 +138,9 @@
   }
 
   async function renderMine(view) {
-    const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title' },
+    const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' },
       el('span', { class: 'page-icon', html: svg('user') }),
-      el('div', {}, el('h1', { text: _t('我的工作') }), el('p', { class: 'page-desc', text: _t('指派給你的所有項目：不分一般卡或專案，也不分在第幾層，依到期日排序。') }))));
+      el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('我的工作') }), el('p', { class: 'page-desc', text: _t('指派給你的所有項目：不分一般卡或專案，也不分在第幾層，依到期日排序。') }))));
     const body = el('div', { class: 'pj-mine' }, el('p', { class: 'hint', text: _t('載入中…') }));
     view.replaceChildren(head, body);
     await TTBoard.load().catch(() => {});
@@ -178,9 +178,9 @@
     add.addEventListener('click', () => TTBoard.openEditor(null, { kind: 'project' }));
     const imp = el('button', { class: 'btn', type: 'button', title: _t('匯入 Excel 工作進度報告（類型為「專案」的列會建立專案），先預覽再套用'), html: svg('upload') + _t('匯入 Excel') });
     imp.addEventListener('click', () => TTBoard.importXlsx());
-    const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title' },
+    const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' },
       el('span', { class: 'page-icon', html: svg('layout') }),
-      el('div', {}, el('h1', { text: _t('專案總覽') }), el('p', { class: 'page-desc', text: _t('所有專案一列一個，依主管排序；一般（維運）卡片不會混進來。') }))),
+      el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('專案總覽') }), el('p', { class: 'page-desc', text: _t('所有專案一列一個，依主管排序；一般（維運）卡片不會混進來。') }))),
       el('div', { class: 'board-tools' }, imp, add));
     const body = el('div', { class: 'pj-over' }, el('p', { class: 'hint', text: _t('載入中…') }));
     let tab = TT.store.get('projects-tab', 'list');

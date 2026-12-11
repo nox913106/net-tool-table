@@ -148,7 +148,7 @@
         draggable: as === 'acting' ? 'false' : 'true', title: [p.name, p.username, boss ? _t('上級：{0}', boss) : _t('沒有上級'), p.ad_department ? _t('AD 部門：{0}', p.ad_department) : ''].filter(Boolean).join('\n') },
         TT.avatar({ username: p.username, name: p.name }, 22), el('span', { class: 'org-pname', text: p.name }), ...tags);
       if (as !== 'acting') c.addEventListener('dragstart', e => { e.stopPropagation(); startDrag(e, { kind: 'person', id: p.id, from, as }); });
-      c.addEventListener('click', e => { e.stopPropagation(); sel = { kind: 'person', id: p.id }; paint(); });
+      c.addEventListener('click', e => { e.stopPropagation(); sel = { kind: 'person', id: p.id }; paint(); reveal(); });
       return c;
     }
     function count(uid) {                                  // people in the department and below
@@ -184,7 +184,7 @@
         el('small', { class: 'org-count', title: _t('含下層部門的人數'), text: count(u.id) }),
         headSlot, ...actChips.filter(Boolean), add);
       row.addEventListener('dragstart', e => { if (e.target !== row) return; startDrag(e, { kind: 'unit', id: u.id }); });
-      row.addEventListener('click', () => { sel = { kind: 'unit', id: u.id }; paint(); });
+      row.addEventListener('click', () => { sel = { kind: 'unit', id: u.id }; paint(); reveal(); });
       unitDropZone(row, u);
       const box = el('div', { class: 'org-node' }, row);
       if (!shut) {
@@ -296,6 +296,8 @@
         home == null ? el('p', { class: 'hint', text: _t('還沒放進組織架構：上級與部門依 AD。') }) : null,
         el('div', { class: 'org-pane-foot' }, auto, p.unit_id ? out : null)].filter(Boolean);
     }
+    // stacked layout (phone, tablet): the detail pane is below the whole tree, so bring it into view after a tap
+    function reveal() { if (matchMedia('(max-width: 960px)').matches) detail.closest('.org-pane').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     function paintDetail() {
       const u = sel?.kind === 'unit' ? uById(sel.id) : null;
       const p = sel?.kind === 'person' ? pById(sel.id) : null;

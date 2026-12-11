@@ -22,7 +22,7 @@
 .dash-rotor-row { display: flex; align-items: center; gap: 6px; padding: 6px 10px; flex-wrap: wrap; }
 .dash-rotor-row .icon-btn { width: 32px; height: 32px; }
 .dash-rotor-pages { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; min-width: 0; margin-left: 6px; }
-.dash-rotor-dot { border: 1px solid var(--border); background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.dash-rotor-dot { max-width: 100%; border: 1px solid var(--border); background: transparent; color: var(--text-2); font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; cursor: pointer; overflow-wrap: anywhere; }
 .dash-rotor-dot.on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast, #fff); font-weight: 700; }
 .dash-rotor-left { font-size: 12.5px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -82,7 +82,7 @@
 .dash-progress i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, transparent), var(--accent)); }
 .dash-progress span { position: relative; display: block; text-align: right; padding-right: 6px; font-size: 11px; font-weight: 800; line-height: 14px; font-variant-numeric: tabular-nums; }
 .dash-project-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); }
-.dash-project-depts { color: var(--text-3); }
+.dash-project-depts { color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }   /* a long department name wraps instead of widening the page */
 .dash-chip { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; border: 1px solid var(--border); color: var(--text-2); }
 .dash-chip.bad { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 10%, transparent); }
 .dash-chip.good { color: var(--success); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
@@ -95,6 +95,7 @@
 .dash-dept > header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .dash-dept h2 { font-size: 18px; font-weight: 750; margin-right: auto; min-width: 0; overflow-wrap: anywhere; }
 .dash-dept .dash-lock { width: 30px; height: 30px; }
+.dash-dept > header .badge { flex: none; white-space: nowrap; }   /* the long name gives way, not 「n 人 · n 張」 */
 .dash-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); margin-bottom: 10px; }
 .dash-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .dash-legend i { width: 9px; height: 9px; border-radius: 2px; background: var(--st); }
@@ -153,6 +154,8 @@ html.dash-idle, html.dash-idle * { cursor: none !important; }
   .dash-due-big { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-person, .dash-dept.is-wide .dash-person { grid-template-columns: minmax(90px, 9em) minmax(0, 1fr) 2em; }
   .dash-person > :last-child { display: none; }
+  .dash-rotor-pages { flex-basis: 100%; margin-left: 0; }   /* department chips get their own line under the buttons */
+  .dash-rotor-left { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 }
 
 /* ---- war room: scope, picking and links ---- */
@@ -191,5 +194,6 @@ html.dash-idle, html.dash-idle * { cursor: none !important; }
 .dash-drawer-weeks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .dash-drawer-weeks span { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border-radius: 8px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .dash-drawer-weeks small { font-size: 10.5px; font-weight: 500; opacity: .75; }
+.dash-drawer-weeks .dash-heat { height: auto; }   /* label and number: the heat cell's fixed 30px drew the number below the box */
 .dash-drawer footer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 html.dash-tv .dash-go { display: none; }

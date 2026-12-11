@@ -15,3 +15,8 @@ body { margin: 0; background: #fff; }
 .swagger-ui .info .title small pre { display: inline; }
 .swagger-ui .opblock-tag { font-size: 18px; }
 .swagger-ui .opblock .opblock-summary-description { font-size: 13.5px; color: #333; }
+/* a phone: a tag's description goes under its name instead of a column of a few letters beside it */
+@media (max-width: 640px) {
+  .swagger-ui .opblock-tag { flex-wrap: wrap; }
+  .swagger-ui .opblock-tag small { flex: 1 1 100%; order: 3; padding: 4px 0 0; }
+}
