@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>IPMS</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="部門入口網站、待辦看板、多專案管理與戰情室，一套系統。自架在內網，AD／Entra ID 登入，Excel 與 MS Project 匯出，Windows 連線版（開發中）離線可用。">
+<meta name="description" content="部門入口網站、待辦看板、多專案管理、戰情室與 AI 專案經理（賈維斯），一套系統。自架在內網，AD／Entra ID 登入，AI 可只用地端，Excel 與 MS Project 匯出，Windows 連線版（開發中）離線可用。">
 <meta property="og:title" content="IPMS">
-<meta property="og:description" content="部門入口網站、待辦看板與多專案管理，一套系統。">
-<meta property="og:image" content="img/hero.jpg">
+<meta property="og:description" content="部門入口網站、待辦看板、多專案管理與 AI 專案經理，一套系統。">
+<meta property="og:image" content="https://nox913106.github.io/net-tool-table/img/hero.jpg">
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -90,8 +90,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .hero .frame { border-bottom: 0; box-shadow: 0 -30px 80px -40px color-mix(in srgb, var(--accent) 45%, transparent); }
 .hero .frame::after { display: none; }
 .tag { position: absolute; font: 700 11px var(--mono); letter-spacing: .08em; padding: 4px 8px; background: var(--bg); border: 1px solid var(--accent); color: var(--accent-2); white-space: nowrap; }
-.tag.t1 { right: 14%; bottom: 46%; }
-.tag.t2 { left: 29%; top: 31%; }
+.tag.t1 { right: 3%; bottom: 35%; }
+.tag.t2 { left: 33%; top: 27.5%; }
 @media (prefers-reduced-motion: no-preference) {
   .hero h1, .hero .lede, .hero .cta, .hero .facts { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
   .hero .lede { animation-delay: .06s; } .hero .cta { animation-delay: .12s; } .hero .facts { animation-delay: .18s; }
@@ -133,6 +133,10 @@ section.s.alt { background: var(--bg-2); }
 .tabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .pane { display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 32px; align-items: start; }
 .pane .copy h3 { font-size: 21px; }
+.split.side { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
+.split.side > .frame { justify-self: center; width: 100%; max-width: 260px; }
+.trio.phones .frame { width: 100%; max-width: 300px; justify-self: center; }
+.trio.phones figcaption { max-width: 300px; justify-self: center; width: 100%; }
 
 /* two up */
 .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
@@ -165,7 +169,7 @@ footer a { color: var(--ink-2); }
 @media (max-width: 900px) {
   .nav nav { display: none; }
   .nav .w { justify-content: space-between; }
-  .split, .split.rev, .pane, .duo, .install, .trio { grid-template-columns: minmax(0, 1fr); }
+  .split, .split.rev, .split.side, .pane, .duo, .install, .trio { grid-template-columns: minmax(0, 1fr); }
   .split.rev > .copy { order: 0; }
   section.s { padding-block: 64px; }
   .tag { display: none; }
@@ -227,10 +231,12 @@ footer a { color: var(--ink-2); }
     <a class="brand" href="#top"><span class="logo">IP</span>IPMS</a>
     <nav aria-label="頁面導覽">
       <a href="#idea">理念</a>
+      <a href="#ai">AI</a>
       <a href="#projects">專案</a>
       <a href="#board">看板</a>
       <a href="#warroom">戰情室</a>
       <a href="#export">匯出</a>
+      <a href="#anywhere">手機</a>
       <a href="#portal">入口</a>
       <a href="#accounts">帳號</a>
       <a href="#offline">單機版<span class="dev">開發中</span></a>
@@ -246,18 +252,18 @@ footer a { color: var(--ink-2); }
 <main id="top">
   <section class="hero">
     <div class="w">
-      <div class="label">部門入口 · 待辦看板 · 多專案管理</div>
+      <div class="label">部門入口 · 待辦看板 · 多專案管理 · AI 專案經理</div>
       <h1>維運工作和每個專案，<br><em>一個畫面</em>看完。</h1>
-      <p class="lede">IPMS 把部門的連結入口、每天的維運待辦、跨好幾個月的專案放在同一套系統。專案和維運分開管理，但落後、卡住、互相搶時段的地方，一打開就看得到。</p>
+      <p class="lede">IPMS 把部門的連結入口、每天的維運待辦、跨好幾個月的專案放在同一套系統。專案和維運分開管理，但落後、卡住、互相搶時段的地方，一打開就看得到。接上地端或雲端的 AI 之後，賈維斯會幫每個專案追進度、補紀錄、提醒該做的事；它建議的變更一律要負責人核准。</p>
       <div class="cta">
         <a class="btn primary" href="#install">在伺服器安裝</a>
         <a class="btn" href="#offline">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
           Windows 連線版<span class="dev">開發中</span></a>
       </div>
-      <div class="facts"><span><b>AD</b>／Entra ID 登入</span><span>子任務<b>不限</b>層數</span><span>公用連結<b>依部門</b>可見</span><span><b>154</b> 個 API</span><span>繁中／<b>EN</b></span><span>戰情室<b>免登入</b></span><span>MIT 授權</span></div>
+      <div class="facts"><span><b>AD</b>／Entra ID 登入</span><span>子任務<b>不限</b>層數</span><span>AI 可只用<b>地端</b></span><span><b>223</b> 個 API</span><span>繁中／<b>EN</b></span><span>手機<b>直式</b>可用</span><span>戰情室<b>免登入</b></span><span>MIT 授權</span></div>
       <div class="shot-wrap">
-        <div class="frame"><img src="img/hero.jpg" width="1440" height="900" alt="IPMS 首頁：待辦看板與右下角的任務雷達"></div>
+        <div class="frame"><img src="img/hero.jpg" width="1440" height="900" alt="IPMS 首頁：側欄、待辦看板與右下角的任務雷達"></div>
         <span class="tag t1">◆ 任務雷達：只畫有問題的項目</span>
         <span class="tag t2">待辦看板：週期、逾期、進行中…</span>
       </div>
@@ -275,9 +281,9 @@ footer a { color: var(--ink-2); }
         <div class="feat"><h3>一個畫面看完</h3><p>連結入口、維運待辦、專案進度放在同一套系統，不用在三四個工具之間切換、對資料。</p></div>
         <div class="feat"><h3>只畫要處理的</h3><p>雷達、警示清單、戰情室只突顯逾期、卡住、衝突、超載；正常的合成一個數字，畫面不會被淹沒。</p></div>
         <div class="feat"><h3>分開管理，但不漏看</h3><p>專案和維運分開檢視，專案的警示卻永遠留在看板上方；同一套「問題」定義，雷達、報表、通知講的是同一件事。</p></div>
-        <div class="feat"><h3>資料留在公司裡</h3><p>自架在內網，字型、Swagger、圖示都隨程式附帶，不連外部網站也能運作；AD／Entra ID 只讀取，從不寫回。</p></div>
-        <div class="feat"><h3>簡單到自己維護得動</h3><p>Python＋SQLite，前端原生 JavaScript，沒有框架、沒有建置步驟；安裝、升級、健檢、備份都是同一支腳本。</p></div>
-        <div class="feat"><h3>權限以伺服器為準</h3><p>每一個 API、每一次同步都由伺服器檢查權限；看不到的卡片連搜尋都找不到，歷史案件誰都改不了。</p></div>
+        <div class="feat"><h3>資料留在公司裡</h3><p>自架在內網，字型、Swagger、圖示、文字編輯器都隨程式附帶；AI 預設只用地端服務，雲端要管理員另外允許；AD／Entra ID 只讀取，從不寫回。</p></div>
+        <div class="feat"><h3>簡單到自己維護得動</h3><p>Python＋SQLite，前端原生 JavaScript，沒有框架，伺服器上沒有建置步驟；安裝、升級、健檢、備份都是同一支腳本。</p></div>
+        <div class="feat"><h3>權限以伺服器為準</h3><p>每一個 API、每一次同步都由伺服器檢查權限；看不到的卡片連搜尋都找不到，歷史案件誰都改不了。AI 與賈維斯也只讀得到你看得到的卡片。</p></div>
       </div>
     </div>
   </section>
@@ -294,8 +300,8 @@ footer a { color: var(--ink-2); }
           <li><span><b>我的工作</b>：所有專案與一般卡裡指派給我的項目，依逾期、今天、3 天內、本週分組</span></li>
         </ul>
       </div>
-      <div><div class="frame"><img src="img/board.jpg" width="1440" height="900" alt="待辦看板：上方的專案摘要列與人員專注列" loading="lazy"></div>
-        <p class="cap">待辦看板 · 專案摘要列：3 個進行中、3 個有問題、本週里程碑 採購核准 11/27</p></div>
+      <div><div class="frame"><img src="img/board.jpg" width="1440" height="900" alt="待辦看板：匯入 Excel、專案摘要列、人員專注列與卡片" loading="lazy"></div>
+        <p class="cap">待辦看板 · 專案摘要列：5 個進行中、3 個落後（最多 7 天）、5 個有問題；下方點人員專注（下級 2 人）</p></div>
     </div>
   </section>
 
@@ -324,7 +330,68 @@ footer a { color: var(--ink-2); }
     </div>
   </section>
 
-  <section class="s alt" id="projects">
+  <section class="s alt" id="ai">
+    <div class="w">
+      <div class="head">
+        <div class="label">AI 與賈維斯</div>
+        <h2>AI 幫你追進度、補紀錄，改什麼都要人核准</h2>
+        <p>管理員在後台接上 AI 服務後，系統多三個幫手：AI 助理寫報告、賈維斯當每個專案的 PM、我的賈維斯當每個人的工作秘書。只會送出你本來就看得到的資料；沒啟用 AI 時，這些按鈕都不會出現。</p>
+      </div>
+      <div class="split rev">
+        <div class="copy">
+          <h3>賈維斯：每個專案的 AI 專案經理</h3>
+          <ul class="points">
+            <li><span>成員貼截圖、說一兩句，選好項目（A、A1、A1-1…）就送出，同時存成那個項目的留言；賈維斯回覆「我的理解」、判斷與「預估與風險」（高／中／低，標明是預估）</span></li>
+            <li><span><b>建議的變更一律要核准</b>：補說明、新增工作、改日期／狀態／負責人／優先、標記卡住，都列在「待核准」，只有專案負責人或看板管理人能核准，事後也能復原；已完成或取消的項目不會被改</span></li>
+            <li><span>唯一的例外是<b>開始日自動開工</b>：開始時間到了還是「新建」的工作改成「進行中」，不需要 AI；可在後台關閉，每一筆都能復原</span></li>
+            <li><span><b>系統偵測到的狀況</b>由系統直接算，不靠 AI：逾期、快到期還沒開始、卡住、7 天內的里程碑、5 天沒更新、缺負責人／日期／工時／說明、完成卻沒留下截圖或檔案</span></li>
+            <li><span><b>不問個沒完</b>：跟它說話時最多問 2 題、每日巡檢最多 1 題，同一個項目 7 天只問一次，7 天沒人回答自動略過；多題可以一起回答</span></li>
+            <li><span>每天巡檢（預設 08:30），專案有變動後也會主動檢視；通知只給被問的人與核准人，而且對方要看得到那張卡片</span></li>
+            <li><span>截圖只送給標示「可看圖片」的地端服務；要送雲端，管理員得另外允許</span></li>
+          </ul>
+        </div>
+        <div class="frame"><img src="img/jarvis.jpg" width="1440" height="900" alt="賈維斯面板：成員的訊息、賈維斯的理解與風險預估、賈維斯的問題與待核准的變更" loading="lazy"></div>
+      </div>
+      <div class="duo" style="margin-top:48px">
+        <div class="card">
+          <div class="frame"><img src="img/ai-report.jpg" width="1440" height="900" alt="AI 助理：專案進度摘要、追問後修正的回答與系統算出的核對清單" loading="lazy"></div>
+          <h3>AI 助理：報告與追問</h3>
+          <ul class="points">
+            <li><span>範圍選我的工作、一個專案或我看得到的全部；產生進度摘要、卡住或逾期的處理建議、週進度、下週排程建議（依優先度排序）</span></li>
+            <li><span>每份報告下方附<b>系統算出的核對清單</b>，不是 AI 產生的，可以拿來對照</span></li>
+            <li><span>每份回答都能追問或補充，AI 每次重新讀你看得到的資料再修正；「交給賈維斯」把對話變成待核准的行動</span></li>
+            <li><span>「生成專案」：輸入需求，AI 規劃各層工作、時程、執行流程與截圖清單，勾選後建立；卡片與子任務也有「AI 建議」</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="frame"><img src="img/my-jarvis.jpg" width="1440" height="900" alt="我的賈維斯：一段話分成兩筆項目紀錄，右邊是今天的工作" loading="lazy"></div>
+          <h3>我的賈維斯：每個人的工作秘書</h3>
+          <ul class="points">
+            <li><span>跨專案說一段話（可附截圖），它分好各屬哪個項目，你確認後以<b>你的名義</b>記成留言</span></li>
+            <li><span>問以前的事，它附上來源回答，只找你看得到的卡片</span></li>
+            <li><span><b>每日對齊</b>：每天私訊你未來 14 天的工作，依「要先處理 → 今天 → 進行中 → 7 天內 → 8–14 天」分組；這一則由系統產生，不呼叫 AI</span></li>
+            <li><span><b>會議</b>：貼上筆記，整理成摘要、決議與待辦，待辦成為待核准的新工作（不錄音）</span></li>
+            <li><span><b>結案對齊</b>：項目完成後確認完成條件與紀錄、留下結案摘要（可以請它代擬），不擋結案</span></li>
+          </ul>
+        </div>
+      </div>
+      <div class="split" style="margin-top:48px">
+        <div class="copy">
+          <h3>AI 服務：地端、雲端都能接</h3>
+          <ul class="points">
+            <li><span>雲端與地端的多個服務同時接入，依優先順序<b>備援</b>，或<b>並行</b>比較各自的回答</span></li>
+            <li><span>地端可接 Ollama、vLLM、LM Studio 或公司 AI 閘道等 OpenAI 相容服務；雲端另有 Azure OpenAI、AWS Bedrock 等，共五種呼叫協定</span></li>
+            <li><span>「允許使用雲端服務」沒打開時只用地端，資料不離開公司</span></li>
+            <li><span>按量、包月、自建三種計費，可設預算或 token 額度；金鑰加密保存；每次呼叫記錄用量與費用；測試台可以並排比較</span></li>
+            <li><span>使用英文介面的人，得到的 AI 回覆也是英文</span></li>
+          </ul>
+        </div>
+        <div class="frame"><img src="img/ai-admin.jpg" width="1112" height="778" alt="後台 AI 接入點：兩個地端示範服務與最近的呼叫紀錄" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="s" id="projects">
     <div class="w">
       <div class="head">
         <div class="label">多專案並行</div>
@@ -344,23 +411,38 @@ footer a { color: var(--ink-2); }
     </div>
   </section>
 
-  <section class="s" id="gantt">
-    <div class="w split rev">
-      <div class="copy">
-        <div class="label">甘特圖</div>
-        <h2>里程碑、前置任務、基準線</h2>
-        <p>看板可以切成甘特圖，或上面看板、下面甘特。開「與看板連動」時跟著看板的篩選；關掉就是獨立的甘特圖。</p>
-        <ul class="points">
-          <li><span><b>拖曳長條</b>改日期、拖兩端改開始或到期；有後續工作時會詢問是否一起順延</span></li>
-          <li><span><b>基準線</b>：存下原定日期，之後每一項都看得到延誤或提前幾天</span></li>
-          <li><span>有子任務的項目，日期自動等於底下的範圍；比前置任務早開始會標成排程衝突</span></li>
-        </ul>
+  <section class="s alt" id="gantt">
+    <div class="w">
+      <div class="split rev">
+        <div class="copy">
+          <div class="label">甘特圖</div>
+          <h2>左邊是表格，右邊是時間軸</h2>
+          <p>參照 OpenProject 的呈現：表格列出編號、類型、名稱、狀態與日期，時間軸畫出長條、里程碑與相依。點一列，右邊打開詳情面板直接改。</p>
+          <ul class="points">
+            <li><span><b>類型一眼看出</b>：專案紫色、摘要任務橘色括號、工作藍色、里程碑綠色菱形；今天是紅色虛線</span></li>
+            <li><span><b>詳情面板直接編輯</b>名稱、狀態、負責、起訖日期、里程碑、優先與說明，改了就存；有下層的項目由下層推算</span></li>
+            <li><span><b>項目編號</b>：階段 A、B、C…，往下 A1 → A1-1 → A1-1.1；甘特圖、Excel 報告、MS Project 用同一套。畫面上也可改用數字大綱、中文公文等階層前綴</span></li>
+            <li><span>看板可以切成甘特圖，或上面看板、下面甘特；開「與看板連動」時跟著看板的篩選，關掉就是獨立的甘特圖</span></li>
+          </ul>
+        </div>
+        <div class="frame"><img src="img/gantt.jpg" width="1440" height="900" alt="甘特圖：左邊的編號、類型、名稱、狀態表格，時間軸上的長條與今天線，右邊的詳情面板" loading="lazy"></div>
       </div>
-      <div><div class="frame"><img src="img/gantt.jpg" width="1440" height="900" alt="甘特圖：卡片與子任務的長條、今天線與逾期標示" loading="lazy"></div></div>
+      <div class="split side" style="margin-top:48px">
+        <div class="frame"><img src="img/gantt-columns.jpg" width="244" height="478" alt="甘特圖的欄位選單：勾選欄位、拖曳 ⋮⋮ 調整順序" loading="lazy"></div>
+        <div class="copy">
+          <h3>欄位、拖曳排程與基準線</h3>
+          <ul class="points">
+            <li><span><b>欄位自己選</b>：編號、類型、狀態、負責、優先、起訖日期、時長、完成度，拖曳 ⋮⋮ 調整順序，跟著帳號保存；「編號」是流水號（專案 0，往下 1、2、3…）</span></li>
+            <li><span><b>拖曳長條</b>改日期、拖兩端改開始或到期；有後續工作時會詢問是否一起順延</span></li>
+            <li><span><b>基準線</b>：存下原定日期，之後每一項都看得到延誤或提前幾天</span></li>
+            <li><span>有子任務的項目，日期自動等於底下的範圍；比前置任務早開始會標成排程衝突</span></li>
+          </ul>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="s alt" id="board">
+  <section class="s" id="board">
     <div class="w">
       <div class="head">
         <div class="label">待辦看板</div>
@@ -369,22 +451,35 @@ footer a { color: var(--ink-2); }
       </div>
       <div class="split rev">
         <div class="copy">
-          <h3>任務視窗：由左至右一層一層展開</h3>
+          <h3>任務視窗：上一層、這一層、選中的項目</h3>
           <ul class="points">
-            <li><span>主卡 L1，往下 L2、L3、L4…不限層數；點一個子任務就在右邊展開，名稱、狀態、負責人、日期、預估工時直接改</span></li>
-            <li><span>每一層都能<b>計時</b>（▶／■，停止時問「做了什麼」）或手動記工時，也都能留言與回覆</span></li>
+            <li><span>三欄並排；最上方搜尋編號或名稱直接跳過去，鍵盤 ↑ ↓ ← → 移動、/ 搜尋</span></li>
+            <li><span>選中的項目就地改狀態、負責、日期、優先、預估，<b>計時</b>（▶／■，停止時問「做了什麼」）與留言，改了就存</span></li>
+            <li><span>「複製連結」的網址可直接打開到那個子任務</span></li>
             <li><span>子任務負責人管得到自己整個分支：新增、指派、記工時、刪除下層</span></li>
-            <li><span>主卡顯示完成百分比：已完成的子任務＋已勾完成的協作人</span></li>
           </ul>
         </div>
-        <div class="frame"><img src="img/navigator.jpg" width="1440" height="900" alt="任務視窗：主卡、L2、L3 由左至右展開" loading="lazy"></div>
+        <div class="frame"><img src="img/navigator.jpg" width="1440" height="900" alt="任務視窗：上一層、這一層與選中子任務的欄位、工時、排程與留言" loading="lazy"></div>
+      </div>
+      <div class="split" style="margin-top:48px">
+        <div class="copy">
+          <h3>卡片編輯視窗：改了就存</h3>
+          <ul class="points">
+            <li><span>沒有儲存鈕，每個欄位改了就存；別人剛改過同一個欄位，會問要用誰的</span></li>
+            <li><span>「內容／留言／附件／活動紀錄」四個分頁；子任務有完成、逾期、工時、期間統計與「全部／未完成／逾期／我負責」篩選，拖曳或 Alt+↑/↓ 排序</span></li>
+            <li><span><b>活動紀錄</b>列出每次修改：誰、何時、從什麼改成什麼（說明與留言只記有改，不記內容）</span></li>
+            <li><span>子任務可以<b>移到其他主項</b>或<b>轉成卡片</b>，下層、工時、留言、附件一起走，編號跟著改</span></li>
+            <li><span><b>刪除要確認</b>：預設停在「取消」，按 Enter 或 Esc 不會刪；有子任務或是專案時，要輸入「刪除」才按得下去</span></li>
+          </ul>
+        </div>
+        <div class="frame"><img src="img/card-editor.jpg" width="1440" height="900" alt="卡片編輯視窗：格式化的說明與 @ 姓名泡泡、屬性、子任務統計與篩選" loading="lazy"></div>
       </div>
       <div class="feats" style="margin-top:48px">
         <div class="feat"><h3>週期工作</h3><p>每天、每個工作日、每週幾、每月、每年，或每 N 天／週。到期時問你是否結案並排下一次，整棵子任務樹與附件一起複製。</p></div>
         <div class="feat"><h3>過期未結案</h3><p>過了到期日還沒結案，自動移到「過期未結案」欄，每天早上提醒，直到結案或延後。</p></div>
-        <div class="feat"><h3>專注模式與上下級</h3><p>看板上方列出每個人與他的工作量；點一個人只看他的卡片。上級看得到所有下級（可多層，從 AD 的 manager 帶入）。</p></div>
+        <div class="feat"><h3>專注模式與上下級</h3><p>看板上方列出每個人與他的工作量；點一個人只看他的卡片。上級看得到所有下級（可多層），上下級由組織架構的部門主管推算；沒放進組織架構的人用 AD 的 manager。</p></div>
         <div class="feat"><h3>卡住標記</h3><p>⛔ 寫下卡在哪裡、在等誰，自動通知卡片的人與主責人的上級；卡片紅框顯示卡了幾天。</p></div>
-        <div class="feat"><h3>@ 協作與留言串</h3><p>說明或留言裡 @ 同事（自動提示 AD 裡的人），被 @ 的人看得到卡片並收到通知；回覆會通知整串的人。</p></div>
+        <div class="feat"><h3>文字編輯器與 @ 提及</h3><p>說明與留言有粗體、清單、命名連結（Ctrl+K），網址自動變連結。@ 同事顯示成姓名泡泡、整塊刪除，被 @ 的人看得到卡片並收到通知；回覆會通知整串的人。</p></div>
         <div class="feat"><h3>附件</h3><p>圖片、PDF、Word、Excel、PowerPoint、文字檔，貼上或拖曳就上傳；每個檔案都檢查內容，只有看得到卡片的人能開。</p></div>
         <div class="feat"><h3>自訂標籤</h3><p>#客戶A、#資安、#2026Q4；同名同色，點一下就篩選，搜尋與 Excel 報告都看得懂。</p></div>
         <div class="feat"><h3>工作量門檻</h3><p>每欄卡片超過門檻時標「高負荷」「超量」；人員負載以預估工時計，超過每週上限就算超載。</p></div>
@@ -396,7 +491,7 @@ footer a { color: var(--ink-2); }
     </div>
   </section>
 
-  <section class="s" id="history">
+  <section class="s alt" id="history">
     <div class="w split">
       <div class="copy">
         <div class="label">歷史區</div>
@@ -413,7 +508,7 @@ footer a { color: var(--ink-2); }
     </div>
   </section>
 
-  <section class="s alt" id="export">
+  <section class="s" id="export">
     <div class="w">
       <div class="head">
         <div class="label">匯出成品</div>
@@ -422,14 +517,14 @@ footer a { color: var(--ink-2); }
       </div>
       <div class="duo">
         <div class="card">
-          <div class="frame"><img src="img/export-report.jpg" width="1229" height="814" alt="匯出的 Excel 工作進度報告：樹狀編號、狀態、前置任務、工時與最新進度" loading="lazy"></div>
+          <div class="frame"><img src="img/export-report.jpg" width="1229" height="799" alt="匯出的 Excel 工作進度報告：A、A1、A1-1 樹狀編號、狀態、前置任務、工時與最新進度" loading="lazy"></div>
           <h3>Excel 工作進度報告</h3>
-          <p>一張樹狀表，編號 1、1.1、1.1.1… 可以逐層折疊；狀態上色，逾期標紅，附工時紀錄與最新留言。另有「專案總覽」「人員負載」「問題清單」分頁，頁首頁尾與列印範圍都設好了，直接列印或轉 PDF 就能交出去。</p>
+          <p>一張樹狀表，編號 A、A1、A1-1…（專案本身不編號），可以逐層折疊；狀態上色，逾期標紅，附工時紀錄與最新留言。另有「專案總覽」「人員負載」「問題清單」分頁；A4 橫向、寬度縮成一頁、每頁重複表頭、頁尾頁碼都設好了，直接列印或轉 PDF 就能交出去。</p>
         </div>
         <div class="card">
-          <div class="frame"><img src="img/export-gantt.jpg" width="1373" height="878" alt="匯出的 Excel 甘特圖分頁：狀態色長條、里程碑、基準線與今天標示" loading="lazy"></div>
+          <div class="frame"><img src="img/export-gantt.jpg" width="1373" height="858" alt="匯出的 Excel 甘特圖分頁：狀態色長條、里程碑、基準線與今天標示" loading="lazy"></div>
           <h3>報告＋甘特圖（Excel）</h3>
-          <p>多一個「甘特圖」分頁：依狀態上色的長條、◆ 里程碑、灰色基準線、紅框標出今天，刻度依專案長度自動選日、週或月。A3 橫向列印，每頁重複表頭與項目欄。</p>
+          <p>多一個「甘特圖」分頁：依狀態上色的長條、◆ 里程碑、灰色基準線、紅框標出今天；刻度可選自動（依期間長短）、日、週或月。A3 橫向列印，每頁重複表頭與項目欄。</p>
         </div>
       </div>
       <div class="split" style="margin-top:48px">
@@ -439,7 +534,8 @@ footer a { color: var(--ink-2); }
           <ul class="points">
             <li><span><b>MS Project（XML）</b>：Microsoft Project、ProjectLibre 直接開啟，保留階層、前置任務（含間隔天數）、里程碑、基準線、負責人與完成度</span></li>
             <li><span><b>依人員匯出</b>：選人或整個部門、狀態、一般或專案，只匯出他們參與的部分，週會、考核直接用</span></li>
-            <li><span><b>改完匯回</b>：在 Excel 修改狀態、日期、負責人或新增項目後匯入，先預覽每一列會怎麼變再套用</span></li>
+            <li><span><b>改完匯回</b>：看板與專案總覽上方的「匯入 Excel」；在 Excel 改狀態、日期、負責人或插入新列，先預覽每一列會怎麼變再套用</span></li>
+            <li><span><b>日報</b>：可依部門既有的那一份固定格式 Excel 日報範本產出（範本由管理員在後台上傳，只存在伺服器，不在程式碼裡；不是任何範本都能套用）</span></li>
             <li><span>歷史區的案件也能匯出，結案的專案照樣產生完整報告</span></li>
           </ul>
         </div>
@@ -447,7 +543,7 @@ footer a { color: var(--ink-2); }
     </div>
   </section>
 
-  <section class="s" id="warroom">
+  <section class="s alt" id="warroom">
     <div class="w">
       <div class="head">
         <div class="label">戰情室</div>
@@ -475,23 +571,23 @@ footer a { color: var(--ink-2); }
     </div>
   </section>
 
-  <section class="s alt" id="notify">
+  <section class="s" id="notify">
     <div class="w">
       <div class="head">
         <div class="label">通知</div>
         <h2>該做的事會自己找上門</h2>
-        <p>🔔 列出被指派、被 @、新留言與到期提醒；我的工作把所有來源的待辦排好；重要的事也能送到 Microsoft Teams。</p>
+        <p>🔔 列出被指派、被 @、新留言與到期提醒；我的工作把所有來源的待辦排好；重要的事也能送到 Microsoft Teams。賈維斯的問題、等你核准的變更與每日對齊也出現在 🔔，只送給相關的人。</p>
       </div>
       <div class="duo">
         <div class="card">
-          <div class="frame"><img src="img/mine.jpg" width="1440" height="900" alt="我的工作：依到期分組" loading="lazy"></div>
+          <div class="frame"><img src="img/mine.jpg" width="1440" height="900" alt="我的工作：依逾期、今天、本週、之後分組，標出專案與項目編號" loading="lazy"></div>
           <h3>我的工作</h3>
-          <p>跨所有專案與一般卡，指派給我的項目依逾期、今天、3 天內、本週、之後排好。每一項標出來自哪個專案、在第幾層。</p>
+          <p>跨所有專案與一般卡，指派給我的項目依逾期、今天、3 天內、本週、之後排好。每一項標出來自哪個專案、項目編號。</p>
         </div>
         <div class="card">
-          <div class="frame"><img src="img/bell.jpg" width="1440" height="900" alt="通知：每日的專案通知" loading="lazy"></div>
+          <div class="frame"><img src="img/bell.jpg" width="1440" height="900" alt="通知：落後基準線、賈維斯每日對齊、等你核准的變更與賈維斯的問題" loading="lazy"></div>
           <h3>專案通知</h3>
-          <p>每個專案自己選：全部、只跟我有關、每日摘要或關閉。每天送出落後基準線、跨專案前置延誤、時段衝突、3 天內到期的里程碑；同一件事只通知一次。</p>
+          <p>每個專案自己選：全部、只跟我有關、每日摘要或關閉。每天送出落後基準線、跨專案前置延誤、時段衝突、3 天內到期的里程碑；同一件事只通知一次。賈維斯的每日對齊、問題與「變更等你核准」也在這裡。</p>
         </div>
       </div>
       <div class="split rev" style="margin-top:48px">
@@ -510,6 +606,43 @@ footer a { color: var(--ink-2); }
     </div>
   </section>
 
+  <section class="s alt" id="anywhere">
+    <div class="w">
+      <div class="head">
+        <div class="label">手機與英文介面</div>
+        <h2>在機房用手機，給外籍同事用英文</h2>
+        <p>每個頁面都在 iPhone 直式（390／360 寬）逐頁檢查過：不必左右捲動，按鈕都按得到。整個介面也有完整的英文版。</p>
+      </div>
+      <div class="trio phones">
+        <figure>
+          <div class="frame"><img src="img/phone-board.jpg" width="390" height="844" alt="手機上的待辦看板：版面切換、匯入 Excel、專案摘要與人員專注列" loading="lazy"></div>
+          <figcaption><h3>看板</h3><p>版面切換、人員列都在螢幕內；依人員看板的人員改在上方一列。</p></figcaption>
+        </figure>
+        <figure>
+          <div class="frame"><img src="img/phone-card.jpg" width="390" height="844" alt="手機上的卡片編輯視窗：全螢幕、單欄" loading="lazy"></div>
+          <figcaption><h3>卡片編輯視窗</h3><p>手機上全螢幕、單欄，說明的格式與 @ 姓名泡泡照常顯示。</p></figcaption>
+        </figure>
+        <figure>
+          <div class="frame"><img src="img/phone-gantt.jpg" width="390" height="844" alt="手機上的甘特圖：較窄的名稱表與較寬的時間軸" loading="lazy"></div>
+          <figcaption><h3>甘特圖</h3><p>名稱表只佔約四成寬，時間軸變寬，打開就看得到今天。</p></figcaption>
+        </figure>
+      </div>
+      <div class="split rev" style="margin-top:48px">
+        <div class="copy">
+          <h3>完整的英文介面</h3>
+          <ul class="points">
+            <li><span>頁首「EN／中」切換，記在帳號</span></li>
+            <li><span>伺服器產生的訊息、通知、健康檢查、Excel 與 MS Project 匯出、版本紀錄都有英文；數量分單複數（1 card、2 cards）</span></li>
+            <li><span>使用英文介面的人，得到的 AI 回覆也是英文</span></li>
+            <li><span>英文 Excel 報表也能再匯入</span></li>
+          </ul>
+        </div>
+        <div><div class="frame"><img src="img/en-gantt.jpg" width="1440" height="900" alt="英文介面的專案甘特圖：英文欄位、Day／Week／Month 刻度與詳情面板" loading="lazy"></div>
+          <p class="cap">英文介面 · 介面文字切成英文，卡片內容照輸入的樣子顯示（這個示範專案是用英文建立的）</p></div>
+      </div>
+    </div>
+  </section>
+
   <section class="s" id="portal">
     <div class="w">
       <div class="head">
@@ -524,7 +657,7 @@ footer a { color: var(--ink-2); }
           <p>比對名稱、說明、網址、路徑與圖示，也搜尋看板卡片的標題、說明、留言與人員；鍵盤上下選、Enter 開啟。</p>
         </div>
         <div class="card">
-          <div class="frame"><img src="img/admin.jpg" width="1440" height="900" alt="管理後台：資料夾與連結的編輯、可見範圍" loading="lazy"></div>
+          <div class="frame"><img src="img/admin.jpg" width="1440" height="900" alt="管理後台：入口網站與系統設定兩組分頁，資料夾與連結的編輯、可見範圍" loading="lazy"></div>
           <h3>管理後台</h3>
           <p>樹狀編輯，拖曳排序、拖進資料夾；名稱、網址、說明、圖示、顏色、開新分頁、啟用與否、<b>可見範圍</b>（所有人或指定部門／人員）。</p>
         </div>
@@ -536,8 +669,8 @@ footer a { color: var(--ink-2); }
         <div class="feat"><h3>個人設定跟著帳號</h3><p>我的最愛、最近使用、主題、側欄、檢視選擇、語言存在伺服器，換電腦、換瀏覽器都一樣。</p></div>
         <div class="feat"><h3>快速連結與快速篩選</h3><p>可分群組的捷徑按鈕（例如各區上網驗證）；依圖示列出同類設備的連結。</p></div>
         <div class="feat"><h3>軍規戰術外觀</h3><p>深色黑曜軍灰／淺色北約粉筆白／跟隨系統；戰術時鐘、掃描線，省資源模式一鍵關閉動畫。</p></div>
-        <div class="feat"><h3>繁體中文／英文</h3><p>頁首「中／EN」切換並記在帳號；錯誤訊息、通知、Excel 報告、API 文件都跟著語言。</p></div>
-        <div class="feat"><h3>手機與安裝成 App</h3><p>手機、平板、桌機都能用；Chrome／Edge 可安裝成獨立視窗的應用程式，手機可加到主畫面。</p></div>
+        <div class="feat"><h3>繁體中文／英文</h3><p>頁首「中／EN」切換並記在帳號；詳見上方「手機與英文介面」。</p></div>
+        <div class="feat"><h3>安裝成 App</h3><p>Chrome／Edge 可安裝成獨立視窗的應用程式，手機可加到主畫面。</p></div>
         <div class="feat"><h3>本機程式（單機版）</h3><p>把捷徑或 exe 拖進來，點卡片就在這台電腦上啟動；只對本機開放，其他網站無法呼叫。</p></div>
       </div>
     </div>
@@ -548,31 +681,53 @@ footer a { color: var(--ink-2); }
       <div class="head">
         <div class="label">帳號、權限與安全</div>
         <h2>AD 帳號登入，誰看得到什麼由伺服器決定</h2>
-        <p>伺服器版整站需要登入。AD（LDAP／LDAPS）與 Microsoft Entra ID 可以同時使用，混合式環境同一個人就是同一個帳號；姓名、部門、上級只讀取，從不寫回。</p>
+        <p>伺服器版整站需要登入。AD（LDAP／LDAPS）與 Microsoft Entra ID 可以同時使用，混合式環境同一個人就是同一個帳號；姓名、部門、上級只讀取，從不寫回。組織架構在後台拖曳建立；帳號資料定期從 AD 重新讀取。</p>
       </div>
       <div class="split">
-        <div class="frame"><img src="img/users.jpg" width="1440" height="1000" alt="帳號管理：部門、上級、權限等級" loading="lazy"></div>
+        <div class="frame"><img src="img/users.jpg" width="1440" height="1000" alt="帳號管理：示範帳號的部門、上級、權限等級與＋系統管理" loading="lazy"></div>
         <div class="copy">
           <div class="tblwrap"><table class="tbl">
             <thead><tr><th>權限</th><th>看得到</th><th>可以改</th></tr></thead>
             <tbody>
               <tr><td>看板總管理者 RW／RO</td><td>所有卡片</td><td>RW 全部；RO 只有自己的，其他可留言</td></tr>
               <tr><td>部門看板管理者 RW／RO</td><td>管理部門＋自己的</td><td>RW 管理部門；RO 只有自己的</td></tr>
-              <tr><td>使用者</td><td>自己建立、被指派、被 @ 的</td><td>同左（不能指派）</td></tr>
+              <tr><td>使用者</td><td>自己建立、被指派、被 @ 的</td><td>同左；自己建立的卡片可以指派給任何人</td></tr>
               <tr><td>訪客（新帳號預設）</td><td>只有公用連結</td><td>無，提示聯絡系統管理員開通</td></tr>
               <tr><td>＋系統管理（附加）</td><td>後台設定與查詢；看板依原本的等級</td><td>看板不增加權限</td></tr>
             </tbody>
           </table></div>
           <ul class="points">
-            <li><span><b>上級</b>看得到所有下級的卡片（可多層）；權限可設可編輯或只看＋留言</span></li>
-            <li><span>登入頁自動帶入 AD 網域後綴；Entra ID 用 OIDC＋PKCE，支援多重要素驗證，可限定群組</span></li>
+            <li><span><b>上級</b>由組織架構推算：成員 → 部門主管 → 上一層主管；主管出缺時接到再上一層；看得到所有下級的卡片（可多層），權限可設可編輯或只看＋留言</span></li>
             <li><span>本機管理員只在緊急時用；「系統管理」是附加身分，使用者以上都可賦予；系統要求至少保留一位 AD 帳號有系統管理</span></li>
           </ul>
         </div>
       </div>
+      <div class="split rev" style="margin-top:48px">
+        <div class="copy">
+          <h3>組織架構：拖曳就生效</h3>
+          <ul class="points">
+            <li><span>部門樹狀、層數不限；拖部門改上下層、拖人換部門、Ctrl＋拖＝兼任、拖到主管格＝設主管</span></li>
+            <li><span><b>代理主管</b>可設期間，期間內等同主管</span></li>
+            <li><span>可一鍵從 AD 部門建立；新人第一次登入，放進與 AD 部門同名的部門</span></li>
+            <li><span><b>定期從 AD 更新</b>姓名、信箱、部門與上級（每 15 分鐘到每天，預設每小時，可關閉）；可依 OU 決定部門。只讀取不寫回，AD 找不到的帳號只計數、不停用</span></li>
+          </ul>
+        </div>
+        <div class="frame"><img src="img/org.jpg" width="1440" height="900" alt="後台組織架構：示範部門的樹狀圖、主管、代理主管與兼任" loading="lazy"></div>
+      </div>
+      <div class="split" style="margin-top:48px">
+        <div class="copy">
+          <h3>登入頁</h3>
+          <ul class="points">
+            <li><span>左邊是系統介紹，右邊是登入卡片；手機上改成上下排列</span></li>
+            <li><span>帳號只要打名稱，自動帶入 AD 網域後綴；Entra ID 用 OIDC＋PKCE，支援多重要素驗證，可限定群組</span></li>
+            <li><span>從 <span class="mono">/admin</span> 進來是後台登入，可以切換 AD 或本機帳號</span></li>
+          </ul>
+        </div>
+        <div class="frame"><img src="img/login.jpg" width="1440" height="900" alt="登入頁：左邊的系統介紹與工作流程，右邊的登入卡片" loading="lazy"></div>
+      </div>
       <div class="feats" style="margin-top:48px">
         <div class="feat"><h3>只走 HTTPS</h3><p>對外只有 443，80 自動轉 HTTPS；應用程式只綁 127.0.0.1，由 nginx 反向代理。</p></div>
-        <div class="feat"><h3>敏感設定加密</h3><p>AD 服務帳號密碼、Entra 密鑰、Teams 網址以 AES-256-GCM 加密保存，金鑰只有服務帳號讀得到。</p></div>
+        <div class="feat"><h3>敏感設定加密</h3><p>AD 服務帳號密碼、Entra 密鑰、Teams 網址、AI 服務金鑰以 AES-256-GCM 加密保存，金鑰只有服務帳號讀得到。</p></div>
         <div class="feat"><h3>防偽造請求</h3><p>所有修改資料的呼叫都要帶專屬標頭，其他網站無法替你送出；登入有頻率限制與鎖定。</p></div>
         <div class="feat"><h3>附件不只看副檔名</h3><p>上傳時檢查檔案內容，文件以 nosniff 與沙箱 CSP 提供；只有看得到卡片的人能開。</p></div>
       </div>
@@ -623,7 +778,7 @@ footer a { color: var(--ink-2); }
       <div class="head">
         <div class="label">維運與管理</div>
         <h2>裝好之後，不用再登入伺服器</h2>
-        <p>AD 登入（含測試）、登入安全、HTTPS 憑證、連線埠、備份與還原、Teams 通知，全部在網頁後台完成。</p>
+        <p>AD 登入（含測試）、組織架構、AI 服務、登入安全、HTTPS 憑證、連線埠、備份與還原、Teams 通知、版本升級，全部在網頁後台完成。</p>
       </div>
       <div class="split">
         <div class="frame"><img src="img/backup.jpg" width="1112" height="867" alt="自動備份：完整與增量排程、檢查結果" loading="lazy"></div>
@@ -651,35 +806,37 @@ footer a { color: var(--ink-2); }
       <div class="head">
         <div class="label">架構</div>
         <h2>一台 Linux 主機就夠，沒有外部相依</h2>
-        <p>瀏覽器只連 nginx；應用程式與資料都在同一台主機。AD、Entra ID、Teams 都是選用的外部連線。</p>
+        <p>瀏覽器只連 nginx；應用程式與資料都在同一台主機。AD、Entra ID、Teams、AI 服務都是選用的外部連線。</p>
       </div>
       <div class="frame arch-wrap">
-        <svg class="arch" viewBox="0 0 1000 430" role="img" aria-label="IPMS 架構：瀏覽器與單機版經 nginx 連到應用程式，應用程式連 SQLite、檔案與 AD／Entra ID／Teams">
+        <svg class="arch" viewBox="0 0 1000 430" role="img" aria-label="IPMS 架構：瀏覽器與單機版經 nginx 連到應用程式，應用程式連 SQLite、檔案，以及選用的 AD／Entra ID／Teams／AI 服務">
           <rect class="box" x="20" y="40" width="200" height="96"/><text class="t" x="120" y="74" text-anchor="middle">瀏覽器</text>
           <text x="120" y="98" text-anchor="middle">入口 · 看板 · 後台</text><text x="120" y="118" text-anchor="middle">戰情室 /dashboard</text>
           <rect class="box" x="20" y="186" width="200" height="96"/><text class="t" x="120" y="220" text-anchor="middle">Windows 單機版</text>
           <text x="120" y="244" text-anchor="middle">內嵌 Python · SQLite</text><text x="120" y="264" text-anchor="middle">離線可用 · 自動更新</text>
           <rect class="box srv" x="300" y="100" width="170" height="120"/><text class="t" x="385" y="140" text-anchor="middle">nginx</text>
           <text x="385" y="164" text-anchor="middle">HTTPS 443</text><text x="385" y="184" text-anchor="middle">80 → 443</text><text x="385" y="204" text-anchor="middle">登入頻率限制</text>
-          <rect class="box srv" x="540" y="80" width="200" height="160"/><text class="t" x="640" y="114" text-anchor="middle">IPMS 應用程式</text>
-          <text x="640" y="138" text-anchor="middle">FastAPI · uvicorn</text><text x="640" y="158" text-anchor="middle">127.0.0.1:8080</text>
-          <text x="640" y="178" text-anchor="middle">154 個 API · Swagger</text><text x="640" y="198" text-anchor="middle">排程：備份 · 通知</text><text x="640" y="218" text-anchor="middle">監控 · 專案分析</text>
-          <rect class="box" x="540" y="300" width="200" height="100"/><text class="t" x="640" y="334" text-anchor="middle">資料</text>
-          <text x="640" y="358" text-anchor="middle">SQLite 單一檔案</text><text x="640" y="378" text-anchor="middle">附件 · 圖示 · 備份</text>
-          <rect class="box opt" x="800" y="40" width="180" height="70"/><text class="t" x="890" y="70" text-anchor="middle">AD（LDAP/S）</text><text x="890" y="92" text-anchor="middle">只讀取</text>
-          <rect class="box opt" x="800" y="130" width="180" height="70"/><text class="t" x="890" y="160" text-anchor="middle">Entra ID</text><text x="890" y="182" text-anchor="middle">OIDC · Graph 只讀</text>
-          <rect class="box opt" x="800" y="220" width="180" height="70"/><text class="t" x="890" y="250" text-anchor="middle">Teams</text><text x="890" y="272" text-anchor="middle">webhook 送出</text>
+          <rect class="box srv" x="540" y="50" width="200" height="210"/><text class="t" x="640" y="82" text-anchor="middle">IPMS 應用程式</text>
+          <text x="640" y="106" text-anchor="middle">FastAPI · uvicorn</text><text x="640" y="126" text-anchor="middle">127.0.0.1:8080</text>
+          <text x="640" y="146" text-anchor="middle">223 個 API · Swagger</text><text x="640" y="166" text-anchor="middle">排程：備份 · 通知</text>
+          <text x="640" y="186" text-anchor="middle">賈維斯巡檢</text><text x="640" y="206" text-anchor="middle">AD 帳號更新</text><text x="640" y="226" text-anchor="middle">監控 · 專案分析</text>
+          <rect class="box" x="540" y="310" width="200" height="100"/><text class="t" x="640" y="344" text-anchor="middle">資料</text>
+          <text x="640" y="368" text-anchor="middle">SQLite 單一檔案</text><text x="640" y="388" text-anchor="middle">附件 · 圖示 · 備份</text>
+          <rect class="box opt" x="800" y="30" width="180" height="70"/><text class="t" x="890" y="60" text-anchor="middle">AD（LDAP/S）</text><text x="890" y="82" text-anchor="middle">只讀取</text>
+          <rect class="box opt" x="800" y="120" width="180" height="70"/><text class="t" x="890" y="150" text-anchor="middle">Entra ID</text><text x="890" y="172" text-anchor="middle">OIDC · Graph 只讀</text>
+          <rect class="box opt" x="800" y="210" width="180" height="70"/><text class="t" x="890" y="240" text-anchor="middle">Teams</text><text x="890" y="262" text-anchor="middle">webhook 送出</text>
+          <rect class="box opt" x="800" y="300" width="180" height="70"/><text class="t" x="890" y="330" text-anchor="middle">AI 服務</text><text x="890" y="352" text-anchor="middle">地端 · 雲端（選用）</text>
           <path class="ln" d="M220 88 L300 140"/><path class="ln dash" d="M220 234 L300 180"/>
-          <path class="ln" d="M470 160 L540 160"/><path class="ln" d="M640 240 L640 300"/>
-          <path class="ln" d="M740 120 L800 75"/><path class="ln" d="M740 160 L800 165"/><path class="ln" d="M740 200 L800 255"/>
+          <path class="ln" d="M470 160 L540 160"/><path class="ln" d="M640 260 L640 310"/>
+          <path class="ln" d="M740 90 L800 65"/><path class="ln" d="M740 140 L800 155"/><path class="ln" d="M740 190 L800 245"/><path class="ln" d="M740 240 L800 335"/>
           <text x="232" y="300">↖ 同步（裝置權杖）</text>
         </svg>
       </div>
       <div class="feats" style="margin-top:40px">
-        <div class="feat"><h3>後端</h3><p>Python 3.10+、FastAPI、aiosqlite；openpyxl 產生 Excel，MS Project XML 直接產生；ldap3、cryptography。</p></div>
-        <div class="feat"><h3>前端</h3><p>原生 JavaScript 與 CSS，沒有框架、沒有建置步驟；字型、Swagger UI 隨程式附帶，離線可用。</p></div>
+        <div class="feat"><h3>後端</h3><p>Python 3.10+、FastAPI、aiosqlite；openpyxl 產生 Excel，MS Project XML 直接產生；ldap3、cryptography；AI 服務走 OpenAI 相容、Azure OpenAI、AWS Bedrock 等五種呼叫協定。</p></div>
+        <div class="feat"><h3>前端</h3><p>原生 JavaScript 與 CSS，沒有框架；文字編輯器（Tiptap）預先打包成單一檔案，伺服器不需建置；字型、Swagger UI 隨程式附帶，離線可用。</p></div>
         <div class="feat"><h3>同步引擎</h3><p>每列全域 id、逐欄位修改時間（毫秒、校正時鐘差）、刪除記號；兩邊改同一欄位時兩個版本都保留。</p></div>
-        <div class="feat"><h3>部署</h3><p>systemd 服務、nginx 反向代理、自簽或正式憑證；Debian 12/13、Ubuntu 22.04/24.04。</p></div>
+        <div class="feat"><h3>部署</h3><p>systemd 服務、nginx 反向代理、自簽或正式憑證；Debian 12/13、Ubuntu 22.04/24.04/26.04（x86_64 或 arm64）。</p></div>
         <div class="feat"><h3>Windows 用戶端</h3><p>python.org 官方簽章的內嵌 Python＋Inno Setup，沒有自製 exe；GitHub Actions 每次自動打包並實際啟動測試。</p></div>
         <div class="feat"><h3>API</h3><p>所有功能都有 API，依功能分組、中文說明，Swagger UI 可以直接試；權限與網頁相同。</p></div>
       </div>
@@ -688,7 +845,7 @@ footer a { color: var(--ink-2); }
           <h3>API 文件</h3>
           <p>開 <span class="mono">https://&lt;主機&gt;/docs</span>（管理後台左下角也有按鈕）。「Try it out」以你目前登入的身分執行；原始 OpenAPI 在 <span class="mono">/openapi.json</span>，可匯入 Postman。</p>
         </div>
-        <div class="frame"><img src="img/api.jpg" width="1440" height="900" alt="API 文件：Swagger UI" loading="lazy"></div>
+        <div class="frame"><img src="img/api.jpg" width="1440" height="900" alt="API 文件：Swagger UI，依功能分組" loading="lazy"></div>
       </div>
     </div>
   </section>
@@ -702,7 +859,7 @@ footer a { color: var(--ink-2); }
       <div class="install">
         <div class="box">
           <h3>伺服器版</h3>
-          <p>全新的 Debian 12/13 或 Ubuntu 22.04/24.04，一行指令裝好 nginx、HTTPS、systemd 服務與每日備份。</p>
+          <p>全新的 Debian 12/13 或 Ubuntu 22.04/24.04/26.04，一行指令裝好 nginx、HTTPS、systemd 服務與每日備份。</p>
           <pre id="cmd-srv">curl -fsSL https://raw.githubusercontent.com/nox913106/net-tool-table/main/scripts/bootstrap.sh | sudo bash</pre>
           <button class="copybtn" type="button" data-copy="cmd-srv">複製指令</button>
           <p>裝好後用瀏覽器開 <span class="mono">https://&lt;主機&gt;</span>，在後台設定 AD。詳細步驟見 <a href="https://github.com/nox913106/net-tool-table/blob/main/docs/INSTALL.md">INSTALL.md</a>。</p>
@@ -716,7 +873,7 @@ footer a { color: var(--ink-2); }
         </div>
       </div>
       <div class="feats" style="margin-top:32px">
-        <div class="feat"><h3>系統需求</h3><p>伺服器：全新的 Debian 12/13 或 Ubuntu 22.04/24.04，能連 PyPI 安裝套件。用戶端：Windows 10/11 x64，不需系統管理員權限。</p></div>
+        <div class="feat"><h3>系統需求</h3><p>伺服器：全新的 Debian 12/13 或 Ubuntu 22.04/24.04/26.04（x86_64 或 arm64），安裝時要能連到 GitHub 與 apt／PyPI 套件來源。用戶端：Windows 10/11 x64，不需系統管理員權限。</p></div>
         <div class="feat"><h3>連接埠</h3><p>對外只開 443（HTTPS）與 80（轉 HTTPS）；應用程式只聽本機。</p></div>
         <div class="feat"><h3>本機開發</h3><p>Python 3.10+，<span class="mono">./run.sh</span>（Windows 用 run.bat），開在 http://127.0.0.1:8080，後台在 /admin。</p></div>
       </div>
@@ -728,7 +885,7 @@ footer a { color: var(--ink-2); }
         <div class="box"><h3>備份與還原</h3>
           <pre>sudo bash /opt/tool-table/scripts/tool-table.sh backup</pre>
           <pre>sudo bash /opt/tool-table/scripts/tool-table.sh restore &lt;備份檔&gt;</pre>
-          <p>平常在後台的「備份與匯入」就能完成；完整步驟見 <a href="https://github.com/nox913106/net-tool-table/blob/main/docs/INSTALL.md">INSTALL.md</a>。</p></div>
+          <p>平常在後台的「備份還原」就能完成；完整步驟見 <a href="https://github.com/nox913106/net-tool-table/blob/main/docs/INSTALL.md">INSTALL.md</a>。</p></div>
       </div>
     </div>
   </section>
@@ -745,13 +902,13 @@ footer a { color: var(--ink-2); }
 <script>
 const PANES = [
   { img: 'projects', h: '專案總覽', p: '依主管排序列出每個專案，一般（維運）卡不會混進來。',
-    l: ['完成度、相對基準線落後幾天、下個里程碑、各類問題數與迷你甘特', '看板管理員與部門管理員可以用 ▲▼ 調整排序', '「看起來像專案的一般卡」會被列出來，建議改成專案'] },
+    l: ['完成度、相對基準線落後幾天、下個里程碑、各類問題數與迷你甘特', '「顯示：全部專案」勾選要看的專案（可搜尋、只看這個），選擇記在帳號', '看板管理員與部門管理員可以用 ▲▼ 調整排序', '「看起來像專案的一般卡」會被列出來，建議改成專案'] },
   { img: 'load', h: '人員負載', p: '人 × 週的熱圖，每格是當週到期的未完成工作的預估工時合計，跨所有專案與一般卡。',
     l: ['超過每週上限（預設 40 小時）變紅', '沒填預估的項目以預設 4 小時計，並標出數量提醒補上', '點一格就看到是哪幾個專案疊在同一週'] },
   { img: 'links', h: '時段與跨專案', p: '停電、維護窗口、變更凍結期這類共用時段，誰在用、有沒有超過容量，一目了然。',
     l: ['超過「可容納幾個專案」就是時段衝突', '排進變更凍結期的工作都算衝突', '前置任務在別的專案延誤時，列成跨專案前置延誤並通知後續負責人'] },
-  { img: 'project', h: '專案頁', p: '每個專案有自己的甘特圖、專案看板與 WBS 清單，以及 Excel 報告。',
-    l: ['上方是完成度、相對基準線、下個里程碑與問題數', '右上角設定這個專案的通知', '提醒你在其他地方還有幾項今天到期或逾期'] },
+  { img: 'project', h: '專案頁', p: '每個專案有自己的甘特圖、專案看板與清單；標題旁的 ‹ › 直接切換到其他專案，停在同一個分頁。',
+    l: ['上方是完成度、相對基準線、下個里程碑與問題數', '「賈維斯」「AI 助理」直接帶入這個專案；右上角設定這個專案的通知', '「刪除專案」會先說明一併刪除的子任務、工時、留言與附件；歸屬的一般卡保留'] },
 ];
 const tabs = [...document.querySelectorAll('.tabs button')];
 function pick(k) {
