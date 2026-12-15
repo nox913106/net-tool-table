@@ -287,9 +287,10 @@ const TTBoard = window.TTBoard = (() => {
     const f = formatField();
     const go = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + _t('匯出') });
     const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
-    // a 時段 is on: the period report of these cards (時段摘要 first, then the report of the matching items only)
+    // a 時段 is on: the period report of these cards (時段摘要 first, then the report of the matching items only).
+    // Only where the range is shown (the board page and what opens from it): a project page's export is the full report
     let only = null, onlyRow = null;
-    if (range) {
+    if (range && document.querySelector('.kb-rg-tool.is-on')) {
       const n = rangeItems(ids);
       only = el('input', { type: 'checkbox', checked: n > 0, disabled: !n });
       onlyRow = el('label', { class: 'kb-exp-range' + (n ? '' : ' is-off') }, only,

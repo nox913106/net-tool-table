@@ -97,9 +97,12 @@ class Range:
         """The period of the same length right after this one (needs an end; an open start counts as one week)."""
         if not self.to:
             return None
-        end = date.fromisoformat(self.to)
-        n = (end - date.fromisoformat(self.frm)).days + 1 if self.frm else 7
-        return Range((end + timedelta(days=1)).isoformat(), (end + timedelta(days=n)).isoformat())
+        try:
+            end = date.fromisoformat(self.to)
+            n = (end - date.fromisoformat(self.frm)).days + 1 if self.frm else 7
+            return Range((end + timedelta(days=1)).isoformat(), (end + timedelta(days=n)).isoformat())
+        except (ValueError, OverflowError):            # not a real day, or past year 9999: no next period
+            return None
 
 
 def _get(x, k):

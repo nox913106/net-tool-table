@@ -603,7 +603,8 @@ def add_period_summary(wb, cards: List[dict], subtasks: Dict[int, list], times: 
     # the four groups of the matching items
     groups = {"done": [], "late": [], "open": [], "closed": []}
     for it in items:
-        done = next((w["d"] for w in it["why"] if w["k"] == "done"), None)
+        # completed in the range — and still complete (a reopened item is open work, as 只看未完成 has it)
+        done = next((w["d"] for w in it["why"] if w["k"] == "done"), None) if it["status"] == "complete" else None
         due = (str(it["due"])[:10] if it["due"] else None)
         if done:
             it["date"], g = done, "done"

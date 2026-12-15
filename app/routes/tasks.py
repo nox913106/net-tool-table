@@ -1155,6 +1155,21 @@ class RangeIn(BaseModel):
     to: Optional[str] = Field(None, max_length=40)                  # None = no end
     open: bool = False                                              # 只看未完成
 
+    @field_validator("frm", "to")
+    @classmethod
+    def _day(cls, v):
+        """'' / None: that end is open; anything else must be a real day (2026-02-30 would fail later)."""
+        if v is None or not str(v).strip():
+            return None
+        v = str(v).strip()
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                raise ValueError
+            date.fromisoformat(v)
+        except ValueError:
+            raise ValueError("日期格式應為 YYYY-MM-DD")
+        return v
+
 
 ExportIn.model_rebuild()
 
