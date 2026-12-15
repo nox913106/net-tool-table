@@ -83,6 +83,13 @@ window.TT_HELP_EN = [
         <li><b>Hide complete / canceled</b>: a toggle.</li>
         <li><b>Tags</b>: click a tag on a card to show only cards with it; click again or “Clear” to reset.</li>
       </ul>` },
+      { h: 'Search by dates', b: `Click “Dates” (the calendar icon) in the toolbar and pick <b>Today, This week, Next week, This month, Next month, Past 7 days</b> (weeks start on Monday), or type your own “From – To” (either box may stay empty = no limit; a “To” before “From” is pointed out, and “Done” swaps them); tick “Unfinished only” if you like. It finds work with any date in that period: <b>start, due, milestone, actual start, completion</b>, or a period running across the whole range (<b>period overlaps</b>), for cards and subtasks at every level. A summary item with items below it (a project card too) takes its period from them, so only its own actual start and completion count, to avoid repeats.
+        <ul>
+          <li>The <b>board</b> keeps the cards that match themselves or through a subtask at any level, together with the other filters (whose cards, type, tags, focus, hide done); “N matches” on a card counts its matching subtasks.</li>
+          <li>The <b>Gantt</b> lists only the matching items and those above them, scrolls to the start of the range and shades it.</li>
+          <li>The list <b>“Work in these dates”</b> above the board is sorted by the earliest matching date; each row shows the matching dates and why, the number, name, path, owner and status. Click a row to open the card or the task window. Its heading folds the list.</li>
+          <li>The toolbar then reads “Dates 12/16 – 12/31 ✕”; ✕ clears it. The range stays when you switch layouts or leave the board and come back, and is cleared when the page reloads.</li>
+        </ul>` },
       { h: 'Layouts', b: `<ul>
         <li><b>Board</b>: one column per status.</li>
         <li><b>By person</b>: one row per person with status columns; drag to change status, click the row\'s “Add” to create a card assigned to them.</li>

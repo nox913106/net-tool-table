@@ -813,15 +813,19 @@
       strip.hidden = false;
     };
     document.addEventListener('tt:analysis', paintStrip);
+    // 時段: find the work in a date range (filters the board and the Gantt, lists what matches); kept across layouts
+    let board = null;
+    const rg = TTBoard.rangeTools(() => board);
     frag.append(pageHead({
       tileNode: el('span', { class: 'page-icon', html: svg('kanban') }),
       title: _t('待辦看板'),
       desc: _t('拖曳卡片換狀態；設定開始日與到期日，時間到會在右上角 🔔 提醒。'),
       meta: ' ',
-      tools: el('div', { class: 'board-tools' }, auth ? who : null, kindSeg, layout, toggle, pick, imp, add),
+      tools: el('div', { class: 'board-tools' }, auth ? who : null, kindSeg, rg.button, layout, toggle, pick, imp, add),
     }));
     const box = el('div');
-    const board = TTBoard.mount(box, { hideClosed: params.get('status') ? false : hideClosed, full: true, filter, lanes, kind: kindF });
+    board = TTBoard.mount(box, { hideClosed: params.get('status') ? false : hideClosed, full: true, filter, lanes, kind: kindF });
+    box.addEventListener('kb:view', rg.follow);
     if (params.get('status')) TTBoard.load().then(() => setTimeout(() => board.showStatus(params.get('status')), 50)).catch(() => {});
     toggle.querySelector('input').addEventListener('change', e => { hideClosed = e.target.checked; store.set('board-hide-closed', hideClosed); board.setHideClosed(hideClosed); });
     const gbox = el('div', { class: 'board-gantt' });
@@ -843,7 +847,7 @@
       paintFrom();
       TTBoard.load().then(paintFrom).catch(() => {});
     }
-    const page = el('div', { class: 'board-page' }, frag, from, strip, box, gbox);
+    const page = el('div', { class: 'board-page' }, frag, from, strip, rg.panel, box, gbox);
     setTimeout(paintStrip, 0);
     function applyMode() {
       paintLayout();

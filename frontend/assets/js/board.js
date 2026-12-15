@@ -478,8 +478,11 @@ const TTBoard = window.TTBoard = (() => {
   const isProject = t => (t.kind || 'ops') === 'project';
   function changed() {
     anaCache.at = 0; ganttCache.at = 0;
+    rangeMemo = null;                                         // 時段搜尋: a card saved in place keeps the same list
     setTimeout(() => projectAnalysis(true).catch(() => {}), 300);
     boards.forEach(f => f());
+    // 時段搜尋 looks at every subtask: fetch them again, then the boards follow
+    if (range) ganttRows(true).then(() => boards.forEach(f => f())).catch(() => {});
     refreshAlerts();
     document.dispatchEvent(new Event('tt:tasks'));            // e.g. the home page radar
   }
@@ -967,6 +970,315 @@ const TTBoard = window.TTBoard = (() => {
   function historyText() { const h = historyHours(); return h % 24 === 0 && h >= 48 ? _tc('span', '{0} 天', h / 24) : _t("{0} 小時", h); }
   function all() { return [...tasks, ...[...extra.values()].filter(t => !tasks.some(x => x.id === t.id))]; }
 
+  // ------------------------------------------------------------------ 時段搜尋 (work in a date range)
+  // One range for the board page, kept while the app is open: across the layouts (看板, 依人員, 甘特圖, 看板＋甘特)
+  // and when coming back to the board. Not in the URL and not in the profile (the board keeps neither for filters).
+  // An item — a card or a subtask at any depth — matches when one of its dates falls in the range (start, due,
+  // milestone, actual start, completion) or its planned period runs across the whole range. A summary item (a
+  // subtask with dated items below it, a project card with dated subtasks) has its planned dates worked out from
+  // below (rollup_dates): those would only repeat the items below, so only its own actual start / completion count.
+  // The data is what the board and the Gantt already load: the cards (GET /api/tasks) and every subtask of them
+  // (GET /api/tasks/gantt), so the server's visibility rules apply and both editions behave the same.
+  let range = null;                          // { from, to: 'YYYY-MM-DD' local (either may be null), open: only unfinished, preset }
+  let rangeOpenPref = false;                 // 只看未完成, remembered while no range is on
+  const RANGE_WHY = { period: _t('期間重疊'), start: _t('開始'), due: _t('到期'), ms: _t('里程碑'), started: _t('實際開始'), done: _t('完成') };
+  const dayOf = v => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? String(v).slice(0, 10) : null);
+  /** completed_at is a UTC time stamp (CURRENT_TIMESTAMP): the local day it falls on */
+  const doneDay = v => {
+    const s = v ? String(v) : '';
+    if (s.length <= 10) return dayOf(s);
+    const d = new Date(s.replace(' ', 'T') + (/(Z|[+-]\d\d:?\d\d)$/i.test(s) ? '' : 'Z'));
+    return isNaN(d) ? dayOf(s) : isoDate(d);
+  };
+  /** Why item x (a card, or a subtask row of GET /api/tasks/gantt) is in the range: { why: [{ k, d, d2 }], at } or null.
+   *  derived: its planned dates come from the items below it (not counted). */
+  function rangeMatch(x, derived) {
+    const { from, to } = range;
+    const inR = d => !!d && (!from || d >= from) && (!to || d <= to);
+    const why = [];
+    if (!derived) {
+      const e = dayOf(x.due_at);
+      if (x.milestone) { if (inR(e)) why.push({ k: 'ms', d: e }); }
+      else {
+        const s = dayOf(x.start_at);
+        if (inR(s)) why.push({ k: 'start', d: s });
+        if (inR(e)) why.push({ k: 'due', d: e });
+        // neither end inside, but the period runs across the range
+        if (s && e && s < e && !inR(s) && !inR(e) && (!to || s <= to) && (!from || e >= from)) why.push({ k: 'period', d: s, d2: e });
+      }
+    }
+    const sa = dayOf(x.started_at), dn = doneDay(x.completed_at);
+    if (inR(sa)) why.push({ k: 'started', d: sa });
+    if (inR(dn)) why.push({ k: 'done', d: dn });
+    if (!why.length) return null;
+    // earliest first (a period across the range counts from the range's first day); the item sorts by that day
+    const dayIn = w => (w.k === 'period' ? from : w.d);
+    why.sort((a, b) => (dayIn(a) < dayIn(b) ? -1 : dayIn(a) > dayIn(b) ? 1 : 0));
+    return { why, at: dayIn(why[0]) };
+  }
+  let rangeMemo = null;
+  /** card id → { self: match of the card | null, subs: [{ row, m }], ids: Set of matching subtask ids, rows } (matching cards only) */
+  function rangeIndex() {
+    if (!range) return null;
+    if (!ganttCache.rows && !ganttCache.wait) ganttRows().then(() => boards.forEach(f => f())).catch(() => {});
+    const key = [tasks, ganttCache.rows, range];
+    if (rangeMemo && rangeMemo.key.every((v, i) => v === key[i])) return rangeMemo.idx;
+    const byCard = new Map();
+    (ganttCache.rows || []).forEach(r => { if (!byCard.has(r.card)) byCard.set(r.card, []); byCard.get(r.card).push(r); });
+    const live = x => !range.open || !CLOSED.has(x.status || 'new');
+    const dated = r => r.status !== 'canceled' && !!(r.start_at || r.due_at);
+    const idx = new Map();
+    for (const t of tasks) {
+      const rows = byCard.get(t.id) || [];
+      const spans = new Set(rows.filter(r => r.parent && dated(r)).map(r => r.parent));   // parents that span dated items
+      let self = rangeMatch(t, isProject(t) && rows.some(r => !r.parent && dated(r)));
+      if (self && !live(t)) self = null;
+      const subs = [];
+      rows.forEach(r => { const m = live(r) && rangeMatch(r, spans.has(r.id)); if (m) subs.push({ row: r, m }); });
+      if (self || subs.length) idx.set(t.id, { self, subs, ids: new Set(subs.map(s => s.row.id)), rows });
+    }
+    rangeMemo = { key, idx };
+    return idx;
+  }
+  const rangeOf = id => (range ? rangeIndex().get(id) || null : null);
+  /** Turn the range on (r: { from, to, open, preset }) or off (null); boards, the Gantt and the list follow. */
+  async function setRange(r) {
+    if (r && r.from && r.to && r.to < r.from) r = { ...r, from: r.to, to: r.from };
+    range = r && (r.from || r.to) ? { from: r.from || null, to: r.to || null, open: !!r.open, preset: r.preset || null } : null;
+    if (range) rangeOpenPref = range.open;
+    if (range && !ganttCache.rows) await ganttRows().catch(() => {});
+    boards.forEach(f => f());
+    document.dispatchEvent(new CustomEvent('tt:range'));
+  }
+  /** 12/16, or 2027/1/5 outside this year */
+  const rangeDay = d => { const [y, m, dd] = d.split('-').map(Number); return y === now().getFullYear() ? `${m}/${dd}` : `${y}/${m}/${dd}`; };
+  function rangeText(r = range) {
+    if (!r) return '';
+    if (r.from && r.to) return r.from === r.to ? rangeDay(r.from) : _t('{0}～{1}', rangeDay(r.from), rangeDay(r.to));
+    return r.from ? _t('{0}～', rangeDay(r.from)) : _t('～{0}', rangeDay(r.to));
+  }
+  /** The quick choices; weeks start on Monday (ISO weeks, as the Gantt's week numbers). */
+  const RANGE_PRESETS = [['today', _t('今天')], ['week', _t('本週')], ['nextweek', _t('下週')], ['month', _t('本月')], ['nextmonth', _t('下個月')], ['past7', _t('過去 7 天')]];
+  function presetRange(k, at = now()) {
+    const d = dayOnly(at), add = (x, n) => new Date(x.getFullYear(), x.getMonth(), x.getDate() + n);
+    const mon = add(d, -((d.getDay() + 6) % 7));
+    const r = { today: [d, d], week: [mon, add(mon, 6)], nextweek: [add(mon, 7), add(mon, 13)], past7: [add(d, -6), d],
+      month: [new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth() + 1, 0)],
+      nextmonth: [new Date(d.getFullYear(), d.getMonth() + 1, 1), new Date(d.getFullYear(), d.getMonth() + 2, 0)] }[k];
+    return { from: isoDate(r[0]), to: isoDate(r[1]), preset: k };
+  }
+  /** "12/17 到期" groups: the reasons of one item, those on the same day together. */
+  function rangeWhyNodes(m) {
+    const groups = [];
+    m.why.forEach(w => {
+      const label = w.k === 'period' ? _t('{0}～{1}', rangeDay(w.d), rangeDay(w.d2)) : rangeDay(w.d);
+      const g = groups.find(x => x.label === label);
+      if (g) g.ks.push(w.k); else groups.push({ label, ks: [w.k] });
+    });
+    return groups.map(g => el('span', { class: 'kb-rg-date' }, el('b', { text: g.label }),
+      ...g.ks.map(k => el('span', { class: `kb-rg-why why-${k}`, text: RANGE_WHY[k] }))));
+  }
+  /** The chip on a card face: why the card itself matches, and how many of its items do. */
+  function rangeChip(e) {
+    const parts = [e.self ? e.self.why.map(w => RANGE_WHY[w.k]).join(DOT) : null, e.subs.length ? _t('{0} 項符合', e.subs.length) : null].filter(Boolean);
+    const tip = [_t('時段 {0}', rangeText()), e.self ? _t('卡片：{0}', e.self.why.map(w => `${RANGE_WHY[w.k]} ${w.k === 'period' ? _t('{0}～{1}', rangeDay(w.d), rangeDay(w.d2)) : rangeDay(w.d)}`).join(SEP)) : null,
+      ...e.subs.slice(0, 8).map(s => `· ${s.row.title}（${s.m.why.map(w => RANGE_WHY[w.k]).join(SEP)}）`), e.subs.length > 8 ? _t('…還有 {0} 項', e.subs.length - 8) : null].filter(Boolean).join('\n');
+    return el('span', { class: 'kb-chip kb-chip-range', title: tip, html: svg('calendar') + `<span>${TT.esc(parts.join(DOT))}</span>` });
+  }
+
+  /**
+   * The board page's「時段」tool: a button in the toolbar (a chip「時段 12/16～12/31 ✕」while a range is on) that
+   * opens the choices, and the list「時段內的工作」(the matching items of the cards the board shows).
+   * boardOf() → the mounted board (filters, focus, hidden closed: the list follows what the board shows).
+   */
+  function rangeTools(boardOf) {
+    const tool = el('span', { class: 'kb-rg-tool' });
+    const listId = `kb-rg-list-${Math.random().toString(36).slice(2, 8)}`;
+    const panel = el('section', { class: 'kb-rg-panel', hidden: true, 'aria-label': _t('時段內的工作') });
+    let pop = null, shown = 150, openBtn = null;
+    let listOpen = TT.store.get('kb-range-list', true) !== false;
+
+    function paintTool() {
+      openBtn = el('button', { class: 'btn kb-rg-btn' + (range ? ' is-on' : ''), type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': String(!!pop),
+        title: range ? _t('時段 {0}{1}：點一下修改', rangeText(), range.open ? _t('（只看未完成）') : '') : _t('依日期範圍找工作：開始、到期、實際開始、完成或里程碑落在這段時間的卡片與子任務'),
+        html: svg('calendar') + `<span>${TT.esc(_t('時段'))}</span>` + (range ? `<span class="kb-rg-btn-range">${TT.esc(rangeText())}</span>` : '') });
+      openBtn.addEventListener('click', () => (pop ? closePop() : openPop()));
+      const clear = range ? el('button', { class: 'kb-rg-x', type: 'button', title: _t('清除時段'), 'aria-label': _t('清除時段'), html: svg('x') }) : null;
+      clear?.addEventListener('click', () => { closePop(false); setRange(null); requestAnimationFrame(() => openBtn?.focus()); });
+      tool.classList.toggle('is-on', !!range);
+      tool.replaceChildren(openBtn, ...(clear ? [clear] : []));
+    }
+
+    function closePop(focus = true) {
+      if (!pop) return;
+      pop.remove(); pop = null;
+      document.removeEventListener('mousedown', outside, true);
+      openBtn?.setAttribute('aria-expanded', 'false');
+      if (focus) openBtn?.focus();
+    }
+    const outside = e => { if (pop && !pop.contains(e.target) && !tool.contains(e.target)) closePop(false); };
+    function openPop() {
+      const r = range || {};
+      const apply = next => setRange(next);
+      const presets = el('div', { class: 'kb-rg-presets', role: 'group', 'aria-label': _t('快速選擇') }, ...RANGE_PRESETS.map(([k, label]) => {
+        const b = el('button', { class: 'btn btn-sm', type: 'button', 'aria-pressed': String(r.preset === k), text: label });
+        b.addEventListener('click', () => { apply({ ...presetRange(k), open: openBox.checked }); closePop(); });
+        return b;
+      }));
+      const fromIn = el('input', { class: 'input input-sm', type: 'date', value: r.from || '', 'aria-label': _t('從（開始日期）') });
+      const toIn = el('input', { class: 'input input-sm', type: 'date', value: r.to || '', 'aria-label': _t('到（結束日期）') });
+      const note = el('p', { class: 'kb-rg-note', role: 'status', 'aria-live': 'polite' });
+      // typed dates apply when the typing is done (Enter, leaving the box, or a pause); an end before the start is not
+      // applied while editing (the other box may be next) — 完成 swaps the two and applies them
+      const commit = (final = false) => {
+        let a = fromIn.value || null, b = toIn.value || null;
+        note.textContent = '';
+        note.classList.remove('is-warn');
+        if (a && b && b < a) {
+          if (!final) {
+            note.textContent = _t('「到」早於「從」：請改其中一個日期，或按「完成」對調為 {0}', _t('{0}～{1}', rangeDay(b), rangeDay(a)));
+            note.classList.add('is-warn');
+            return;
+          }
+          [a, b] = [b, a]; fromIn.value = a; toIn.value = b;
+          toast(_t('結束日早於開始日，已對調為 {0}', _t('{0}～{1}', rangeDay(a), rangeDay(b))));
+        }
+        if (!a && !b) { if (range) apply(null); return; }
+        const open = openBox.checked;
+        if (range && range.from === a && range.to === b && range.open === open) return;
+        apply({ from: a, to: b, open, preset: range && range.from === a && range.to === b ? range.preset : null });
+      };
+      TT.onDateCommit(fromIn, () => commit());
+      TT.onDateCommit(toIn, () => commit());
+      const openBox = el('input', { type: 'checkbox', checked: range ? range.open : rangeOpenPref });
+      openBox.addEventListener('change', () => { rangeOpenPref = openBox.checked; if (range) apply({ ...range, open: openBox.checked }); });
+      const clear = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', disabled: !range, html: svg('x') + _t('清除') });
+      clear.addEventListener('click', () => { closePop(); setRange(null); });
+      const done = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('完成') });
+      done.addEventListener('click', () => { commit(true); closePop(); });
+      pop = el('div', { class: 'kb-rg-pop', role: 'dialog', 'aria-label': _t('時段搜尋') },
+        el('div', { class: 'kb-rg-pop-head' }, el('b', { text: _t('時段搜尋') }), el('span', { class: 'hint', text: _t('找出日期落在這段時間的卡片與子任務') })),
+        presets,
+        el('div', { class: 'kb-rg-custom' },
+          el('label', { class: 'kb-rg-field' }, el('span', { text: _t('從') }), fromIn),
+          el('span', { class: 'kb-rg-dash', 'aria-hidden': 'true', text: '～' }),
+          el('label', { class: 'kb-rg-field' }, el('span', { text: _t('到') }), toIn)),
+        el('p', { class: 'hint kb-rg-hint', text: _t('任一格可以留空＝不限（例如只填「從」就是這天以後）') }),
+        note,
+        el('label', { class: 'kb-rg-open' }, openBox, el('span', { text: _t('只看未完成') })),
+        el('div', { class: 'kb-rg-pop-foot' }, clear, el('span', { class: 'spacer' }), done));
+      pop.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); }
+      });
+      document.body.append(pop);
+      place();
+      new ResizeObserver(() => place()).observe(pop);        // a note appeared: still all on the screen
+      openBtn.setAttribute('aria-expanded', 'true');
+      document.addEventListener('mousedown', outside, true);
+      (pop.querySelector('.kb-rg-presets [aria-pressed="true"]') || pop.querySelector('.kb-rg-presets button')).focus();
+    }
+    function place() {
+      if (!pop || !openBtn) return;
+      const b = openBtn.getBoundingClientRect(), w = Math.min(360, innerWidth - 16);
+      pop.style.width = `${w}px`;
+      pop.style.left = `${Math.max(8, Math.min(b.left, innerWidth - w - 8))}px`;
+      const below = b.bottom + 6, h = pop.offsetHeight;
+      pop.style.top = `${below + h > innerHeight - 8 && b.top - h - 6 > 8 ? b.top - h - 6 : Math.max(8, Math.min(below, innerHeight - h - 8))}px`;
+    }
+    // the page went away (another page, or the board drawn again): the choices close and these listeners go
+    const onResize = () => { if (tool.isConnected) place(); else gone(); };
+    const gone = () => { closePop(false); removeEventListener('resize', onResize); removeEventListener('hashchange', gone); document.removeEventListener('tt:range', repaint); };
+    addEventListener('resize', onResize);
+    addEventListener('hashchange', gone);
+
+    // ---- the list (時段內的工作)
+    function hits() {
+      const board = boardOf();
+      const cards = board ? board.cards() : tasks.filter(t => rangeOf(t.id));
+      const out = [];
+      cards.forEach(t => {
+        const e = rangeOf(t.id);
+        if (!e) return;
+        if (e.self) out.push({ t, m: e.self });
+        if (!e.subs.length) return;
+        const style = TT.wbs.styleOf(t);
+        const paths = TT.wbs.paths(e.rows, r => r.parent);
+        const byId = new Map(e.rows.map(r => [r.id, r]));
+        e.subs.forEach(s => {
+          const up = [];
+          for (let p = byId.get(s.row.parent), n = 0; p && n < 50; p = byId.get(p.parent), n++) up.unshift(p.title);
+          out.push({ t, s: s.row, m: s.m, code: TT.wbs.label(style, paths.get(s.row.id)), path: [t.title, ...up] });
+        });
+      });
+      return out.sort((a, b) => (a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : 0) || a.t.sort_order - b.t.sort_order || a.t.id - b.t.id || (a.s ? 1 : 0) - (b.s ? 1 : 0));
+    }
+    function openHit(h) {
+      if (!h.s) {
+        if (isProject(h.t)) location.hash = `#/project/${h.t.id}`;
+        else openEditor(h.t);
+      } else openTaskWindow(h.t.id, h.s.id);
+    }
+    function row(h) {
+      const st = STATUS[h.s ? h.s.status : h.t.status] || STATUS.new;
+      const who = h.s ? h.s.assignee : leadOf(h.t);
+      const b = el('button', { class: 'kb-rg-row', type: 'button', title: h.s ? _t('開啟任務視窗') : isProject(h.t) ? _t('開啟專案頁') : _t('開啟卡片') },
+        el('span', { class: 'kb-rg-when' }, ...rangeWhyNodes(h.m)),
+        el('span', { class: 'kb-rg-main' },
+          el('span', { class: 'kb-rg-title' },
+            h.s ? (h.code ? el('span', { class: 'kb-rg-code', text: h.code }) : null)
+              : el('span', { class: 'kb-rg-kind' + (isProject(h.t) ? ' is-project' : ''), text: isProject(h.t) ? _t('專案') : _tc('rg', '卡片') }),
+            el('span', { class: 'kb-rg-name', text: h.s ? h.s.title : h.t.title })),
+          h.s ? el('span', { class: 'kb-rg-path', text: h.path.join(' › ') }) : null),
+        meInfo.people ? el('span', { class: 'kb-rg-who' }, who ? TT.avatar(who, 20) : null, el('span', { text: who ? TT.nameOf(who) : _t('未指派') })) : null,
+        el('span', { class: 'kb-rg-st', style: { '--c': st.color } }, el('i'), el('span', { text: st.zh })));
+      b.addEventListener('click', () => openHit(h));
+      return el('li', {}, b);
+    }
+    function paintPanel() {
+      panel.hidden = !range;
+      if (!range) { panel.replaceChildren(); shown = 150; return; }
+      const list = hits();
+      const nCards = list.filter(h => !h.s).length;
+      const toggle = el('button', { class: 'kb-rg-toggle', type: 'button', 'aria-expanded': String(listOpen), 'aria-controls': listId },
+        el('span', { class: 'kb-rg-caret', 'aria-hidden': 'true', text: listOpen ? '▾' : '▸' }),
+        el('b', { text: _t('時段內的工作') }), el('span', { class: 'kb-rg-span', text: rangeText() }));
+      toggle.addEventListener('click', () => { listOpen = !listOpen; TT.store.set('kb-range-list', listOpen); paintPanel(); panel.querySelector('.kb-rg-toggle')?.focus(); });
+      const clear = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', html: svg('x') + _t('清除時段') });
+      clear.addEventListener('click', () => { setRange(null); requestAnimationFrame(() => openBtn?.focus()); });
+      const bar = el('div', { class: 'kb-rg-bar' }, toggle,
+        el('span', { class: 'kb-rg-sum', text: _t('共 {0} 項（卡片 {1}、子任務 {2}）', list.length, nCards, list.length - nCards) }),
+        range.open ? el('span', { class: 'kb-rg-flag', text: _t('只看未完成') }) : null,
+        el('span', { class: 'spacer' }), clear);
+      const body = !listOpen ? null : list.length
+        ? el('ul', { class: 'kb-rg-list' + (meInfo.people ? '' : ' no-who'), id: listId }, ...list.slice(0, shown).map(row))
+        : el('p', { class: 'kb-rg-empty', id: listId, text: _t('這段時間沒有符合的工作（也套用看板目前的篩選）') });
+      const more = listOpen && list.length > shown ? el('button', { class: 'btn btn-sm kb-rg-more', type: 'button', text: _t('再顯示 {0} 項', list.length - shown) }) : null;
+      more?.addEventListener('click', () => { shown = Infinity; paintPanel(); });
+      panel.replaceChildren(bar, ...(body ? [body] : []), ...(more ? [more] : []));
+    }
+    function repaint() {
+      if (!tool.isConnected && tool.dataset.placed) { gone(); return; }
+      if (tool.isConnected) tool.dataset.placed = '1';
+      const focusClear = document.activeElement?.closest?.('.kb-rg-tool');
+      paintTool();
+      panelSoon(true);
+      if (focusClear && range) openBtn.focus();
+    }
+    document.addEventListener('tt:range', repaint);
+    // the list is drawn at most once a frame: the range changed (the boards draw again at the same moment), or
+    // the board's filters or data changed (kb:view)
+    let queued = false;
+    const panelSoon = (force = false) => {
+      if (queued || (!range && !force)) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; if (panel.isConnected) paintPanel(); });
+    };
+    const follow = () => panelSoon();
+    paintTool();
+    paintPanel();
+    return { button: tool, panel, follow };
+  }
+
   async function init(s) {
     settings = s || {};
     if (started) return;
@@ -993,7 +1305,9 @@ const TTBoard = window.TTBoard = (() => {
     let filter = opts.filter || 'all';                          // all | mine | user:<id>
     let kindFilter = opts.kind || 'all';                        // all | ops | project
     const teamIds = () => new Set([meInfo.user?.id, ...(meInfo.team || []).map(p => p.id)].filter(x => x != null));
-    const pass = t => !tagPass(t) || (kindFilter !== 'all' && (t.kind || 'ops') !== kindFilter) ? false : filter === 'all' ? true : filter === 'mine' ? t.mine !== false
+    const useRange = !!opts.full;                               // the board page: 時段搜尋 applies (not the home page's board)
+    const pass = t => !tagPass(t) || (kindFilter !== 'all' && (t.kind || 'ops') !== kindFilter) || (useRange && range && !rangeOf(t.id)) ? false
+      : filter === 'all' ? true : filter === 'mine' ? t.mine !== false
       : filter === 'team' ? [t.owner, ...(t.assignees || [])].some(p => p && teamIds().has(p.id))
       : filter.startsWith('user:') ? [t.owner, ...(t.assignees || [])].some(p => p && String(p.id) === filter.slice(5))
       : filter.startsWith('dept:') ? (t.departments || []).includes(filter.slice(5)) : true;
@@ -1283,6 +1597,8 @@ const TTBoard = window.TTBoard = (() => {
         const rm = remindMoment(t);
         chips.push(el('span', { class: 'kb-chip remind', title: _t("提醒：{0}", fmtMoment(rm)), html: svg('bell') }));
       }
+      const rg = useRange && rangeOf(t.id);
+      if (rg) chips.unshift(rangeChip(rg));
       const sub = t.subtasks;
       if (sub?.total) {
         const counted = sub.total - sub.canceled;
@@ -5711,5 +6027,5 @@ const TTBoard = window.TTBoard = (() => {
     loadComments(true).then(() => { lastSig = sigOf(find(card.id)); });
   }
 
-  return { TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
+  return { rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
 })();

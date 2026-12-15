@@ -94,8 +94,10 @@
       if (opts.project) return TTBoard.all().filter(t => t.id === opts.project || (t.project_id === opts.project && (t.kind || 'ops') !== 'project'));
       if (linked && board) return board.cards();
       return TTBoard.tasks.filter(t => !(solo.hideClosed && CLOSED.has(t.status))
-        && (solo.who !== 'mine' || t.mine !== false));
+        && (solo.who !== 'mine' || t.mine !== false) && (!rangeOn() || TTBoard.rangeOf(t.id)));
     }
+    // 時段搜尋 (the board page's date range): only the matching items and the ones above them, all unfolded
+    const rangeOn = () => !!board && !!TTBoard.range;
     /** Flat list of items (cards and subtasks) with their tree, in display order. */
     function items() {
       const cards = cardsShown();
@@ -117,6 +119,12 @@
           base_due: r.base_due, started_at: r.started_at, who: r.assignee ? TT.nameOf(r.assignee) : '', canEdit: t.can_edit !== false || r.mine_edit, kids: [],
         }]));
         rows.forEach(r => (r.parent && nodes.get(r.parent) ? nodes.get(r.parent) : card).kids.push(nodes.get(r.id)));
+        if (rangeOn()) {
+          const hit = TTBoard.rangeOf(t.id);
+          if (!hit) return;
+          const prune = x => { x.all = x.kids; x.kids = x.kids.filter(k => { prune(k); return hit.ids.has(k.id) || k.kids.length; }); };
+          prune(card);
+        }
         const match = x => !q || x.title.toLowerCase().includes(q) || x.kids.some(match);
         if (!match(card)) return;
         const [a] = span(card);
@@ -140,22 +148,25 @@
         const walk = (x, depth, path) => {
           x.depth = depth; x.path = path;
           out.push(x);
-          if (open.has(x.key) || q) x.kids.forEach(k => walk(k, depth + 1, [...path, k.id]));
+          if (isOpen(x.key)) x.kids.forEach(k => walk(k, depth + 1, [...path, k.id]));
         };
         walk(card, 1, []);
       });
       return out;
     }
+    const isOpen = key => open.has(key) || (!linked ? !!solo.q : false) || rangeOn();
     // a parent without its own dates spans its children (drawn as a bracket)
     function span(x) {
       if (x.start || x.due) return [dayNum(x.start || x.due), dayNum(x.due || x.start), false];
-      const all = []; const rec = y => { y.kids.forEach(k => { if (k.start || k.due) all.push(dayNum(k.start || k.due), dayNum(k.due || k.start)); rec(k); }); };
+      // (the items a 時段 search left out still count: the bracket spans everything below)
+      const all = []; const rec = y => { (y.all || y.kids).forEach(k => { if (k.start || k.due) all.push(dayNum(k.start || k.due), dayNum(k.due || k.start)); rec(k); }); };
       rec(x);
       return all.length ? [Math.min(...all), Math.max(...all), true] : [null, null, false];
     }
     function pct(x) {
-      if (!x.kids.length) return DONE[x.status] || 0;
-      const k = x.kids.filter(c => c.status !== 'canceled');
+      const kids = x.all || x.kids;                        // the items a 時段 search left out still count
+      if (!kids.length) return DONE[x.status] || 0;
+      const k = kids.filter(c => c.status !== 'canceled');
       return k.length ? Math.round(k.reduce((s, c) => s + pct(c), 0) / k.length) : (DONE[x.status] || 0);
     }
     const late = (x, end) => !CLOSED.has(x.status) && end != null && end < todayNum();
@@ -248,7 +259,7 @@
       setTimeout(() => document.addEventListener('mousedown', off), 0);
     }
     const ymd = v => v ? v.slice(0, 10).replaceAll('-', '/') : '';
-    const typeOf = x => x.kind === 't' && (x.card?.kind === 'project') ? 'project' : x.milestone ? 'milestone' : x.kids.length ? 'summary' : 'task';
+    const typeOf = x => x.kind === 't' && (x.card?.kind === 'project') ? 'project' : x.milestone ? 'milestone' : (x.all || x.kids).length ? 'summary' : 'task';
     const TYPE_LABEL = { project: _t('專案'), summary: _t('摘要任務'), task: _t('工作'), milestone: _t('里程碑') };
 
     let range = null;
@@ -260,6 +271,9 @@
       // range: everything shown (and their baselines), today, a margin
       let lo = T - 14, hi = T + 45;
       list.forEach(x => { const [a, b] = span(x); [a, b, dayNum(x.base_start), dayNum(x.base_due), dayNum(x.started_at)].forEach(n => { if (n != null) { lo = Math.min(lo, n - 10); hi = Math.max(hi, n + 30); } }); });
+      const rg = rangeOn() ? TTBoard.range : null;
+      if (rg?.from) { lo = Math.min(lo, dayNum(rg.from) - 7); hi = Math.max(hi, dayNum(rg.from) + 14); }
+      if (rg?.to) { hi = Math.max(hi, dayNum(rg.to) + 14); lo = Math.min(lo, dayNum(rg.to) - 14); }
       if (zoom !== 'day') { lo -= (new Date(lo * 864e5).getUTCDay() + 6) % 7; }
       const center = keepCenter && range ? range.lo + (well.scrollLeft + (well.clientWidth - lw()) / 2) / range.dw : null;   // the day in the middle of the visible time line
       range = { lo, hi, dw };
@@ -284,7 +298,7 @@
           weeks.push({ n: 0, label: String(Math.ceil(((t - y0) / 864e5 + 1) / 7)).padStart(2, '0') });
         }
         weeks[weeks.length - 1].n++;
-        if (zoom === 'day') dcells.push(`<div class="${dow === 0 || dow === 6 ? 'we' : ''}${n === T ? ' now' : ''}" style="width:${dw}px">${+s.slice(8)}</div>`);
+        if (zoom === 'day') dcells.push(`<div class="${dow === 0 || dow === 6 ? 'we' : ''}${n === T ? ' now' : ''}${rg && (!rg.from || s >= rg.from) && (!rg.to || s <= rg.to) ? ' rg' : ''}" style="width:${dw}px">${+s.slice(8)}</div>`);
       }
       const scale = `<div class="gantt-scale" style="width:${W}px">
         <div class="gs-row gs-y">${years.map(m => `<div style="width:${m.n * dw}px">${m.label}</div>`).join('')}</div>
@@ -326,7 +340,7 @@
         const sa = dayNum(x.started_at);
         const started = sa != null ? _t("<span class=\"g-start\" style=\"left:{0}px\" title=\"實際開始 {1}\"></span>", (sa - lo) * dw, md(x.started_at)) : '';
         const caret = x.kids.length
-          ? `<button class="g-tog" type="button" data-toggle="${x.key}" aria-expanded="${open.has(x.key)}" aria-label="${open.has(x.key) ? _t('收合') : _t('展開')}">${open.has(x.key) ? '⌄' : '›'}</button>`
+          ? `<button class="g-tog" type="button" data-toggle="${x.key}" aria-expanded="${isOpen(x.key)}" aria-label="${isOpen(x.key) ? _t('收合') : _t('展開')}"${rg ? ' disabled' : ''}>${isOpen(x.key) ? '⌄' : '›'}</button>`
           : '<span class="g-tog"></span>';
         const cell = {
           code: `<span class="g-c-code" title="${esc(_t('第 {0} 層', x.depth))}">${esc(x.code ?? '')}</span>`,
@@ -347,7 +361,8 @@
       const unscheduled = list.filter(x => span(x)[0] == null).length;
       well.innerHTML = `<div class="gantt" style="--dw:${dw}px;--g-bg:${bg};--g-bgx:${bgOffset}px;--g-lw:${lwNow}px;--g-cols:${tmpl}">
         <div class="g-head"><div class="g-corner">${head}<span class="g-split" title="${esc(_t('拖曳調整表格寬度'))}"></span></div>${scale}</div>
-        <div class="g-body">${rows || `<p class="hint g-empty">${esc(_t('沒有可顯示的卡片'))}</p>`}
+        <div class="g-body">${rg ? `<span class="g-range" style="left:calc(var(--g-lw) + ${(Math.max(lo, rg.from ? dayNum(rg.from) : lo) - lo) * dw}px);width:${(Math.min(hi, rg.to ? dayNum(rg.to) : hi) - Math.max(lo, rg.from ? dayNum(rg.from) : lo) + 1) * dw}px"></span>` : ''}
+          ${rows || `<p class="hint g-empty">${esc(rg ? _t('這段時間沒有符合的工作') : _t('沒有可顯示的卡片'))}</p>`}
           <span class="g-today" style="left:calc(var(--g-lw) + ${(T - lo) * dw + dw / 2}px)"></span>
           <svg class="g-deps" width="${W}" height="${list.length * RH}"></svg></div></div>`;
       host.querySelector('.gantt-count')?.remove();
@@ -391,6 +406,14 @@
       svgEl.innerHTML = out.join('');
     }
 
+    /** the range's first day (or its last, when open at the start) near the left of the time line */
+    function scrollRange(smooth) {
+      const rg = rangeOn() ? TTBoard.range : null;
+      if (!range || !rg) return scrollToday(smooth);
+      const n = dayNum(rg.from || rg.to);
+      const x = (n - range.lo) * range.dw - (rg.from ? 2 * range.dw : (well.clientWidth - lw()) * .7);
+      well.scrollTo({ left: Math.max(0, x), behavior: smooth ? 'smooth' : 'auto' });
+    }
     function scrollToday(smooth) {
       if (!range) return;
       const x = (todayNum() - range.lo) * range.dw - (well.clientWidth - lw()) * .3;   // today a third into the time line, not under the table
@@ -710,8 +733,12 @@
     // list and the board several times a second.)
     const onTasks = () => { clearTimeout(pending); pending = setTimeout(() => { if (!host.isConnected) return cleanup(); refresh(false); }, 250); };
     const onView = () => { if (!host.isConnected) return cleanup(); if (linked) paint(true); };
-    const cleanup = () => { document.removeEventListener('tt:tasks', onTasks); board?.root.removeEventListener('kb:view', onView); };
+    // the 時段 was chosen, changed or cleared: draw again (linked: the board's kb:view just did) and bring its start into view
+    const onRange = () => { if (!host.isConnected) return cleanup(); if (!linked) paint(); if (!host.hidden && !host.closest('[hidden]')) scrollRange(true); else rangeMoved = true; };
+    let rangeMoved = false;
+    const cleanup = () => { document.removeEventListener('tt:tasks', onTasks); document.removeEventListener('tt:range', onRange); board?.root.removeEventListener('kb:view', onView); };
     document.addEventListener('tt:tasks', onTasks);
+    document.addEventListener('tt:range', onRange);
     board?.root.addEventListener('kb:view', onView);
     // the board points back: hovering a card lights up its rows
     board?.root.addEventListener('mouseover', e => {
@@ -728,8 +755,9 @@
       if (!host.isConnected || Math.abs(w - lastW) < 40) return;
       lastW = w;
       if (range) paint(true);
+      if (rangeMoved && w) { rangeMoved = false; scrollRange(false); }   // chosen while the Gantt was hidden
     }).observe(well);
-    TTBoard.load().catch(() => {}).then(async () => { await refresh(false); scrollToday(false); });
+    TTBoard.load().catch(() => {}).then(async () => { await refresh(false); if (rangeOn()) scrollRange(false); else scrollToday(false); });
     return {
       refresh: () => refresh(true),
       setLinked(v) { linked = !!v && !!board; if (linkSw) linkSw.querySelector('input').checked = linked; paintTools(); paint(); },
