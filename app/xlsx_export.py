@@ -740,7 +740,7 @@ def add_period_summary(wb, cards: List[dict], subtasks: Dict[int, list], times: 
     if groups["closed"]:
         sections.append(("其他已結案", groups["closed"]))
     if nxt:
-        sections.append((tr("下期預定（{0}）", range_label(nxt)), planned))
+        sections.append((tr("下期預定 {0}", range_label(nxt)), planned))
     for title, lst in sections:
         c = ws.cell(row=row, column=1, value=_txt(tr("{0}（{1}）", tr(title), len(lst))))
         c.font = Font(bold=True, size=12, color="1E3A8A")
@@ -1008,7 +1008,12 @@ def parse(data: bytes) -> List[dict]:
         item["person"] = person or None
         if kind == "card" and "標籤" in cols:                  # "#a #b", "a、b" or "a, b"
             raw = str(get(r, "標籤") or "")
-            item["tags"] = [x for x in re.split(r"[\s,，、;；]+", raw.replace("＃", "#")) if x.strip("#")]
+            raw = raw.replace("＃", "#")
+            if "#" in raw:                                  # "#TY Metro #b": a tag may hold spaces, each starts with #
+                parts = [y for x in re.split(r"(?:^|\s)#", raw) for y in re.split(r"[,，、;；]+", x)]
+                item["tags"] = ["#" + y.strip().lstrip("#") for y in parts if y.strip().strip("#")]
+            else:
+                item["tags"] = [x for x in re.split(r"[\s,，、;；]+", raw) if x.strip("#")]
         st = str(get(r, "狀態") or "").strip()
         if kind == "collab":
             item["done"] = None if not st else st in (COLLAB_DONE, "complete", "已完成")

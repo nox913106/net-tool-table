@@ -991,7 +991,6 @@
  "項目數": "Items",
  "工時(h)": "Time (h)",
  "合計": "Total",
- "下期預定（{0}）": "Next period ({0})",
  "{0}（{1}）": "{0} ({1})",
  "日期": "Date",
  "卡片／路徑": "Card / path",
@@ -999,5 +998,6 @@
  "實際開始": "Actual start",
  "期間重疊": "Period overlaps",
  "只含時段 {0}": "dates {0} only",
- "時段內工時 {0} 小時": "{0} {0|hour|hours} logged in the range"
+ "時段內工時 {0} 小時": "{0} {0|hour|hours} logged in the range",
+ "下期預定 {0}": "Next period {0}"
 }
