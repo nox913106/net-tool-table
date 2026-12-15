@@ -999,5 +999,8 @@
  "期間重疊": "Period overlaps",
  "只含時段 {0}": "dates {0} only",
  "時段內工時 {0} 小時": "{0} {0|hour|hours} logged in the range",
- "下期預定 {0}": "Next period {0}"
+ "下期預定 {0}": "Next period {0}",
+ "已排除 {0} 項": "{0} {0|item|items} left out",
+ "卡片 {0}、子任務 {1}；看板「時段內的工作」排除 {2} 項後的項目": "{0} {0|card|cards}, {1} {1|subtask|subtasks}; the board's “Work in these dates” without the {2} {2|item|items} left out",
+ "這段時間符合的工作都已排除，沒有可以匯出的內容": "All the work that matches these dates was left out; there is nothing to export"
 }

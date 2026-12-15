@@ -1147,6 +1147,16 @@ class ExportIn(BaseModel):
     tz: Optional[int] = None               # the browser's getTimezoneOffset() (minutes): completion → its local day
     tz_name: Optional[str] = None          # the browser's time zone name (exact across daylight saving when known here)
     scope_text: Optional[str] = None       # what the board was showing (its filters), written in the report
+    # 時段工作報告 only: work left out of it (the list's unticked rows, the cards ticked in 排除勾選的 mode); ignored without a range
+    exclude: Optional["ExcludeIn"] = None
+
+
+class ExcludeIn(BaseModel):
+    cards: List[int] = []                  # whole cards (every subtask with them)
+    items: List[int] = []                  # subtasks, each with everything below it
+
+
+EXCLUDE_CAP = 5000                         # ids looked at per list (more is not a list anyone ticked by hand)
 
 
 class RangeIn(BaseModel):
@@ -1172,6 +1182,32 @@ class RangeIn(BaseModel):
 
 
 ExportIn.model_rebuild()
+
+
+def _excluded_subtrees(cards: List[dict], subtasks: Dict[int, list], ex_cards: set, ex_items: set) -> Dict[int, set]:
+    """card id → the ids of its subtasks left out of the 時段工作報告: each excluded subtask and everything below it
+    (cards excluded whole are not listed; only these cards' own subtasks count, so other ids do nothing)."""
+    out = {}
+    if not ex_items:
+        return out
+    for c in cards:
+        if c["id"] in ex_cards:
+            continue
+        subs = subtasks.get(c["id"], [])
+        by_id = {x["id"]: x for x in subs}
+        if not ex_items.intersection(by_id):
+            continue
+        k = set()
+        for x in subs:
+            cid, n = x["id"], 0
+            while cid and n <= CHAIN_GUARD:
+                if cid in ex_items:
+                    k.add(x["id"])
+                    break
+                cid, n = (by_id[cid]["task_parent_id"] if cid in by_id else None), n + 1
+        if k:
+            out[c["id"]] = k
+    return out
 
 
 @router.post("/export")
@@ -1270,16 +1306,37 @@ async def export_xlsx(body: ExportIn, request: Request):
             found = [c["id"] for c in cards]
             marks = ",".join("?" * len(found))
         hits = keep = planned = sent = None
+        excluded = 0
         if rng:
             # the same items as the board's 時段搜尋 (app/period.py): cards that match themselves or through a subtask;
             # of a card only the matching subtasks and the ones above them are listed. 下期預定 looks at all the cards sent.
             hits = period.index(cards, subtasks, rng, zone)
+            # left out by the person (after visibility and matching; ids not in this export do nothing)
+            ex_cards = set((body.exclude.cards if body.exclude else [])[:EXCLUDE_CAP])
+            ex_items = set((body.exclude.items if body.exclude else [])[:EXCLUDE_CAP])
+            gone, excluded = _excluded_subtrees(cards, subtasks, ex_cards, ex_items), 0
+            for cid in list(hits):
+                h = hits[cid]
+                if cid in ex_cards:                    # the whole card, with all its subtasks
+                    excluded += (1 if h["self"] else 0) + len(h["subs"])
+                    del hits[cid]
+                elif cid in gone:                      # these subtasks and everything below them
+                    subs = [(r, m) for r, m in h["subs"] if r["id"] not in gone[cid]]
+                    excluded += len(h["subs"]) - len(subs)
+                    if h["self"] or subs:
+                        hits[cid] = {"self": h["self"], "subs": subs}
+                    else:                              # it matched only through them
+                        del hits[cid]
             nxt = rng.next()
             planned = period.planned(cards, subtasks, nxt) if nxt else None
+            if planned and (ex_cards or gone):         # 下期預定 leaves them out too
+                planned = [p for p in planned if p["card"]["id"] not in ex_cards
+                           and not (p["row"] is not None and p["row"]["id"] in gone.get(p["card"]["id"], ()))]
             sent = cards
             cards = [c for c in cards if c["id"] in hits]
             if not cards:
-                raise HTTPException(status_code=404, detail="這段時間沒有符合的工作")
+                raise HTTPException(status_code=404, detail="這段時間符合的工作都已排除，沒有可以匯出的內容" if excluded
+                                    else "這段時間沒有符合的工作")
             keep = {}
             for c in cards:
                 by_id = {x["id"]: x for x in subtasks.get(c["id"], [])}
@@ -1337,7 +1394,7 @@ async def export_xlsx(body: ExportIn, request: Request):
     if rng:
         scope = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", body.scope_text or "")).strip()[:160] or None
         per = {"range": rng, "zone": zone, "keep": keep, "hits": hits, "planned": planned, "scope": scope,
-               "label": xlsx_export.range_label(rng)}
+               "label": xlsx_export.range_label(rng), "excluded": excluded}
     import contextvars
     ctx = contextvars.copy_context()                   # the worker thread keeps the request's language
     data = await asyncio.get_running_loop().run_in_executor(

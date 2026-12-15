@@ -217,9 +217,17 @@ const TTBoard = window.TTBoard = (() => {
       });
       delSel.addEventListener('click', () => deleteSelected());
       done.addEventListener('click', () => setSelecting(false));
+      // a 時段 is on: what the ticked cards mean for the 時段工作報告 (only them, or every card shown but them)
+      const mode = el('select', { class: 'input input-sm', 'aria-label': _t('時段工作報告：勾選的卡片') },
+        el('option', { value: 'only', text: _t('只匯出勾選的') }), el('option', { value: 'exclude', text: _t('排除勾選的') }));
+      mode.addEventListener('change', () => { rangeSelMode = mode.value === 'exclude' ? 'exclude' : 'only'; noteSelection(); });
+      const rg = el('label', { class: 'kb-selbar-rg', title: _t('時段工作報告（「時段內的工作」的匯出報表，和這裡「匯出報告」勾「只含時段」時）要用勾選的卡片做什麼') },
+        el('span', { text: _t('時段報表') }), mode);
+      rg.mode = mode;
       selBar = el('div', { class: 'kb-selbar', role: 'toolbar', 'aria-label': _t('已選取的卡片') },
         el('span', { class: 'kb-selbar-text' }, count, el('span', { class: 'hint', text: _t('點卡片或欄位標題的方框勾選') })),
-        all, none, el('span', { class: 'spacer' }), delSel, imp, byPeople, dailySel, xls, done);
+        all, none, el('span', { class: 'spacer' }), rg, delSel, imp, byPeople, dailySel, xls, done);
+      selBar.rg = rg;
       // Tab onto a button half hidden at the edge of the sideways row (narrow screens) brings it into view. Only a Tab:
       // a mouse press, or focus coming back with the window, must not move the row from under the pointer
       selBar.addEventListener('focusin', e => { if (tabbing) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
@@ -227,7 +235,10 @@ const TTBoard = window.TTBoard = (() => {
       document.body.append(selBar);
     }
     selBar.count.textContent = _t("已選 {0} 張", selection.size);
+    selBar.rg.hidden = !(range && document.querySelector('.kb-rg-tool'));     // only where the 時段 tool is (the board page)
+    selBar.rg.mode.value = rangeSelMode;
   }
+  document.addEventListener('tt:range', () => { if (selBar) paintSelBar(); });
   // the 時段 tool's 匯出報表 follows the selection (「已選 N 張」); a microtask, so a 全選 of many cards announces once
   let selNote = false;
   const noteSelection = () => { if (selNote) return; selNote = true; queueMicrotask(() => { selNote = false; document.dispatchEvent(new CustomEvent('tt:selection')); }); };
@@ -289,21 +300,35 @@ const TTBoard = window.TTBoard = (() => {
     const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
     // a 時段 is on: the period report of these cards (時段摘要 first, then the report of the matching items only).
     // Only where the range is shown (the board page and what opens from it): a project page's export is the full report
-    let only = null, onlyRow = null;
+    let only = null, onlyRow = null, plan = null, modeNote = null;
+    const head = el('h3', { html: svg('download') + _t("匯出 {0} 張卡片", ids.length) });
     if (range && document.querySelector('.kb-rg-tool.is-on')) {
-      const n = rangeItems(ids);
+      // the board's 時段 tool: its list's left-out rows, and 排除勾選的 of the multi-select bar (this path only)
+      plan = rangeLive?.alive() ? rangeLive.plan() : null;
+      const n = plan ? plan.n : rangeItems(ids);
       only = el('input', { type: 'checkbox', checked: n > 0, disabled: !n });
+      const left = plan && (plan.exSel ? plan.other : plan.outN);
       onlyRow = el('label', { class: 'kb-exp-range' + (n ? '' : ' is-off') }, only,
         el('span', {}, el('strong', { text: _t('只含時段 {0}（時段工作報告）', rangeText()) }),
+          plan?.exSel ? el('small', { class: 'kb-exp-mode', text: _t('依多選列的「排除勾選的」：匯出看板目前顯示的卡片，不含已選的 {0} 張', ids.length) }) : null,
           el('small', { text: n ? _t('第一頁「時段摘要」：數量、人員、本期完成、逾期、進行中、下期預定；「工作報告」只列這段時間符合的 {0} 項和它們的上層', n)
-            : _t('已選的卡片在這段時間沒有符合的工作') })));
-      only.addEventListener('change', () => f.period(only.checked));
-      f.period(only.checked);
+            : plan?.outN ? _t('符合的工作都已排除：勾回要匯出的項目，或按「全部包含」')
+            : plan?.exSel ? _t('這段時間沒有符合的工作，沒有可以匯出的內容') : _t('已選的卡片在這段時間沒有符合的工作') }),
+          n && left ? el('small', { text: _t('「時段內的工作」取消勾選的 {0} 項不匯出', left) }) : null));
+      // the old report (box unticked) is always the ticked cards: 排除勾選的 is for the 時段工作報告 only
+      modeNote = plan?.exSel ? el('p', { class: 'hint kb-exp-modenote', text: _t('沒勾「只含時段」時是一般報告：匯出已選的 {0} 張卡片（「排除勾選的」只用於時段工作報告）', ids.length) }) : null;
+      const sync = () => {
+        f.period(only.checked);
+        if (modeNote) modeNote.hidden = only.checked;
+        head.innerHTML = svg('download') + TT.esc(only.checked && plan?.exSel ? _t('匯出看板顯示的卡片（不含已選的 {0} 張）', ids.length) : _t("匯出 {0} 張卡片", ids.length));
+      };
+      only.addEventListener('change', sync);
+      sync();
     }
     const wrap = el('div', { class: 'modal' },
       el('div', { class: 'modal-card kb-exp', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('匯出') },
-        el('div', { class: 'modal-head' }, el('h3', { html: svg('download') + _t("匯出 {0} 張卡片", ids.length) })),
-        el('div', { class: 'modal-body' }, onlyRow, f.el),
+        el('div', { class: 'modal-head' }, head),
+        el('div', { class: 'modal-body' }, onlyRow, modeNote, f.el),
         el('div', { class: 'modal-foot' }, cancel, go)));
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
     const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -311,7 +336,11 @@ const TTBoard = window.TTBoard = (() => {
     cancel.addEventListener('click', close);
     go.addEventListener('click', async () => {
       go.disabled = true;
-      try { await exportXlsx(ids, only?.checked && range ? periodBody(_t('已選 {0} 張卡片', ids.length), f.value()) : f.value()); close(); } finally { go.disabled = false; }
+      try {
+        if (only?.checked && range && plan) await exportXlsx(plan.ids, { ...periodBody(plan.text, f.value()), ...(plan.exclude ? { exclude: plan.exclude } : {}) });
+        else await exportXlsx(ids, only?.checked && range ? periodBody(_t('已選 {0} 張卡片', ids.length), f.value()) : f.value());
+        close();
+      } finally { go.disabled = false; }
     });
     document.body.append(wrap);
     go.focus();
@@ -1004,6 +1033,12 @@ const TTBoard = window.TTBoard = (() => {
   // (GET /api/tasks/gantt), so the server's visibility rules apply and both editions behave the same.
   let range = null;                          // { from, to: 'YYYY-MM-DD' local (either may be null), open: only unfinished, preset }
   let rangeOpenPref = false;                 // 只看未完成, remembered while no range is on
+  // 時段工作報告: the work left out of it — only the export (the board, the Gantt and the list's matching stay as they
+  // are). The list's unticked rows by id: kept while the range is on (another range or layout keeps them; an id that
+  // no longer has a row does nothing), cleared with the range or a reload.
+  const rangeOut = { cards: new Set(), items: new Set() };
+  let rangeSelMode = 'only';                 // multi-select's ticked cards in the period report: only (只匯出勾選的) | exclude (排除勾選的)
+  let rangeLive = null;                      // the board page's 時段 tool (rangeTools): { alive(), plan() }
   const RANGE_WHY = { period: _t('期間重疊'), start: _t('開始'), due: _t('到期'), ms: _t('里程碑'), started: _t('實際開始'), done: _t('完成') };
   const dayOf = v => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? String(v).slice(0, 10) : null);
   /** completed_at is a UTC time stamp (CURRENT_TIMESTAMP): the local day it falls on */
@@ -1069,6 +1104,7 @@ const TTBoard = window.TTBoard = (() => {
     if (r && r.from && r.to && r.to < r.from) r = { ...r, from: r.to, to: r.from };
     range = r && (r.from || r.to) ? { from: r.from || null, to: r.to || null, open: !!r.open, preset: r.preset || null } : null;
     if (range) rangeOpenPref = range.open;
+    else { rangeOut.cards.clear(); rangeOut.items.clear(); }
     if (range && !ganttCache.rows) await ganttRows().catch(() => {});
     boards.forEach(f => f());
     document.dispatchEvent(new CustomEvent('tt:range'));
@@ -1260,46 +1296,87 @@ const TTBoard = window.TTBoard = (() => {
         const paths = TT.wbs.paths(e.rows, r => r.parent);
         const byId = new Map(e.rows.map(r => [r.id, r]));
         e.subs.forEach(s => {
-          const up = [];
-          for (let p = byId.get(s.row.parent), n = 0; p && n < 50; p = byId.get(p.parent), n++) up.unshift(p.title);
-          out.push({ t, s: s.row, m: s.m, code: TT.wbs.label(style, paths.get(s.row.id)), path: [t.title, ...up] });
+          const up = [], ups = [];
+          for (let p = byId.get(s.row.parent), n = 0; p && n < 50; p = byId.get(p.parent), n++) { up.unshift(p.title); ups.push(p.id); }
+          out.push({ t, s: s.row, m: s.m, code: TT.wbs.label(style, paths.get(s.row.id)), path: [t.title, ...up], ups });
         });
       });
       return out.sort((a, b) => (a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : 0) || a.t.sort_order - b.t.sort_order || a.t.id - b.t.id || (a.s ? 1 : 0) - (b.s ? 1 : 0));
     }
-    // ---- 匯出報表 (時段工作報告): the selected cards (multi-select with a selection), else every card the board shows
-    function scope() {
-      if (selecting && selection.size) {
-        const ids = [...selection];
-        return { ids, n: rangeItems(ids), sel: ids.length, text: _t('已選 {0} 張卡片', ids.length) };
-      }
-      const board = boardOf();
-      return { ids: (board ? board.cards({ range: false }) : tasks).map(t => t.id), n: range ? hits().length : 0, sel: 0, text: board ? board.scopeText() : '' };
+    // ---- left out of the 時段工作報告 (only the export: the board, the Gantt and this list's matching stay as they are)
+    const selOut = () => selecting && selection.size > 0 && rangeSelMode === 'exclude';
+    const keyOf = h => (h.s ? `s${h.s.id}` : `c${h.t.id}`);
+    /** Why each list row is left out (its key → reason): 'self' its box is unticked, 'card' its card's row is,
+     *  'up' a row above it is, 'sel' its card is ticked in multi-select with 排除勾選的. Only rows count, so an id
+     *  unticked earlier that has no row now does nothing. */
+    function outOf(list) {
+      const subRows = new Set(list.filter(h => h.s).map(h => h.s.id));
+      const cardRows = new Set(list.filter(h => !h.s).map(h => h.t.id));
+      const sel = selOut(), why = new Map();
+      list.forEach(h => {
+        const w = sel && selection.has(h.t.id) ? 'sel'
+          : !h.s ? (rangeOut.cards.has(h.t.id) ? 'self' : null)
+          : rangeOut.cards.has(h.t.id) && cardRows.has(h.t.id) ? 'card'
+          : rangeOut.items.has(h.s.id) ? 'self'
+          : h.ups.some(id => rangeOut.items.has(id) && subRows.has(id)) ? 'up' : null;
+        if (w) why.set(keyOf(h), w);
+      });
+      return why;
     }
+    /** 匯出報表 (時段工作報告): the selected cards (multi-select with a selection, 只匯出勾選的), else every card the
+     *  board shows (排除勾選的: without the selected ones); less what the list leaves out. n = the items exported. */
+    function plan() {
+      const list = hits(), out = outOf(list), board = boardOf();
+      const sel = selecting && selection.size ? [...selection] : null, exSel = !!sel && selOut();
+      const only = sel && !exSel;
+      const inScope = h => !only || selection.has(h.t.id);
+      // what the server gets: the rows that start an exclusion (the ones under them follow on the server)
+      const cards = new Set(), items = [];
+      let outN = 0, selN = 0;
+      list.forEach(h => {
+        const w = out.get(keyOf(h));
+        if (!w || !inScope(h)) return;
+        outN++;
+        if (w === 'sel') { selN++; cards.add(h.t.id); } else if (w === 'self') { if (h.s) items.push(h.s.id); else cards.add(h.t.id); }
+      });
+      const total = only ? rangeItems(sel) : range ? list.length : 0;
+      const exclude = cards.size || items.length ? { cards: [...cards], items } : null;
+      return { list, out, ids: only ? sel : (board ? board.cards({ range: false }) : tasks).map(t => t.id),
+        n: Math.max(0, total - outN), total, outN, other: outN - selN, sel: sel ? sel.length : 0, exSel, exclude,
+        text: only ? _t('已選 {0} 張卡片', sel.length) : [board ? board.scopeText() : '', exSel ? _t('排除已選 {0} 張卡片', sel.length) : ''].filter(Boolean).join(SEP) };
+    }
+    rangeLive = { alive: () => tool.isConnected, plan };
+    const nothingLeft = p => (p.outN ? _t('符合的工作都已排除：勾回要匯出的項目，或按「全部包含」')
+      : p.sel && !p.exSel ? _t('已選的卡片在這段時間沒有符合的工作') : _t('這段時間沒有符合的工作，沒有可以匯出的內容'));
     /** One 匯出報表 button's label, state and tooltip (the list's header and the popover each have one). */
-    function paintExp(b) {
+    function paintExp(b, p = plan()) {
       if (!b) return;
-      const s = scope(), typed = b.typed ? b.typed() : false;
-      const off = !typed && (!range || !s.n);
-      b.innerHTML = svg('download') + `<span>${TT.esc(s.sel ? _t('匯出報表（已選 {0} 張）', s.sel) : _t('匯出報表'))}</span>`;
+      const typed = b.typed ? b.typed() : false;
+      const off = !typed && (!range || !p.n);
+      const label = p.exSel ? (p.other ? _t('匯出報表（排除已選 {0} 張、另 {1} 項）', p.sel, p.other) : _t('匯出報表（排除已選 {0} 張）', p.sel))
+        : p.sel ? (p.outN ? _t('匯出報表（已選 {0} 張，排除 {1} 項）', p.sel, p.outN) : _t('匯出報表（已選 {0} 張）', p.sel))
+        : p.outN ? _t('匯出報表（排除 {0} 項）', p.outN) : _t('匯出報表');
+      b.innerHTML = svg('download') + `<span>${TT.esc(label)}</span>`;
       b.classList.toggle('btn-primary', !off);
       b.setAttribute('aria-disabled', String(off));
       b.title = typed ? _t('先套用輸入的日期，再匯出這段時間的工作報表')
         : !range ? _t('先選擇時段，才能匯出這段時間的工作報表')
-        : !s.n ? (s.sel ? _t('已選的卡片在這段時間沒有符合的工作') : _t('這段時間沒有符合的工作，沒有可以匯出的內容'))
-        : s.sel ? _t('把已選 {0} 張卡片中，時段 {1} 內的 {2} 項工作匯出成 Excel（時段摘要＋工作報告）', s.sel, rangeText(), s.n)
-        : _t('把看板目前顯示、時段 {0} 內的 {1} 項工作匯出成 Excel（時段摘要＋工作報告）', rangeText(), s.n);
+        : !p.n ? nothingLeft(p)
+        : (p.exSel ? _t('把看板目前顯示、時段 {0} 內的 {1} 項工作（不含已選的 {2} 張卡片）匯出成 Excel（時段摘要＋工作報告）', rangeText(), p.n, p.sel)
+          : p.sel ? _t('把已選 {0} 張卡片中，時段 {1} 內的 {2} 項工作匯出成 Excel（時段摘要＋工作報告）', p.sel, rangeText(), p.n)
+          : _t('把看板目前顯示、時段 {0} 內的 {1} 項工作匯出成 Excel（時段摘要＋工作報告）', rangeText(), p.n))
+          + (p.exSel ? (p.other ? _t('；另排除 {0} 項', p.other) : '') : p.outN ? _t('；已排除 {0} 項', p.outN) : '');
     }
     let exporting = false;
     async function exportPeriod() {
-      const s = scope();
+      const p = plan();
       if (!range) { toast(_t('先選擇時段，才能匯出這段時間的工作報表'), true); return; }
-      if (!s.n) { toast(s.sel ? _t('已選的卡片在這段時間沒有符合的工作') : _t('這段時間沒有符合的工作，沒有可以匯出的內容'), true); return; }
+      if (!p.n) { toast(nothingLeft(p), true); return; }
       if (exporting) return;
       exporting = true;
-      try { await exportXlsx(s.ids, periodBody(s.text)); } finally { exporting = false; }
+      try { await exportXlsx(p.ids, { ...periodBody(p.text), ...(p.exclude ? { exclude: p.exclude } : {}) }); } finally { exporting = false; }
     }
-    const onSelection = () => { paintExp(popExp); paintExp(panel.querySelector('.kb-rg-exp')); };
+    const onSelection = () => { paintOut(); paintExp(popExp); };
     document.addEventListener('tt:selection', onSelection);
     function openHit(h) {
       if (!h.s) {
@@ -1317,11 +1394,53 @@ const TTBoard = window.TTBoard = (() => {
             h.s ? (h.code ? el('span', { class: 'kb-rg-code', text: h.code }) : null)
               : el('span', { class: 'kb-rg-kind' + (isProject(h.t) ? ' is-project' : ''), text: isProject(h.t) ? _t('專案') : _tc('rg', '卡片') }),
             el('span', { class: 'kb-rg-name', text: h.s ? h.s.title : h.t.title })),
-          h.s ? el('span', { class: 'kb-rg-path', text: h.path.join(' › ') }) : null),
+          h.s ? el('span', { class: 'kb-rg-path', text: h.path.join(' › ') }) : null,
+          el('span', { class: 'kb-rg-outnote', hidden: true })),
         meInfo.people ? el('span', { class: 'kb-rg-who' }, who ? TT.avatar(who, 20) : null, el('span', { text: who ? TT.nameOf(who) : _t('未指派') })) : null,
         el('span', { class: 'kb-rg-st', style: { '--c': st.color } }, el('i'), el('span', { text: st.zh })));
       b.addEventListener('click', () => openHit(h));
-      return el('li', {}, b);
+      // ticked: in the 時段工作報告; unticked leaves it out with everything under it (a card row: the whole card)
+      const name = h.s ? h.s.title : h.t.title;
+      const box = el('input', { type: 'checkbox', checked: true, 'aria-label': _t('匯出時包含：{0}', name) });
+      box.addEventListener('change', () => {
+        const set = h.s ? rangeOut.items : rangeOut.cards, id = h.s ? h.s.id : h.t.id;
+        if (box.checked) set.delete(id); else set.add(id);
+        paintOut();
+      });
+      const li = el('li', { class: 'kb-rg-li', dataset: { k: keyOf(h) } },
+        el('label', { class: 'kb-rg-inc', title: _t('匯出報表時包含這一項（取消勾選＝不匯出它和它下面的項目）') }, box), b);
+      return li;
+    }
+    const OUT_NOTE = { self: _t('不匯出'), card: _t('整張卡片已排除'), up: _t('上層已排除'), sel: _t('已在多選中排除') };
+    /** The left-out state of the rows drawn, the header's 已排除 count and its buttons, and the 匯出報表 buttons.
+     *  Changes in place (no list redraw: the scroll position and the focus stay). */
+    function paintOut() {
+      if (!range || panel.hidden) { paintExp(popExp); return; }
+      const p = plan();
+      panel.querySelectorAll('.kb-rg-li').forEach(li => {
+        const w = p.out.get(li.dataset.k) || null;
+        const box = li.querySelector('.kb-rg-inc input'), note = li.querySelector('.kb-rg-outnote');
+        li.classList.toggle('is-out', !!w);
+        box.checked = !w;
+        box.disabled = !!w && w !== 'self';
+        li.querySelector('.kb-rg-inc').title = w && w !== 'self' ? OUT_NOTE[w] : _t('匯出報表時包含這一項（取消勾選＝不匯出它和它下面的項目）');
+        note.hidden = !w;
+        note.textContent = w ? OUT_NOTE[w] : '';
+      });
+      const xs = panel.querySelector('.kb-rg-xs');
+      if (xs) {
+        const had = document.activeElement?.closest?.('.kb-rg-xs') ? document.activeElement.dataset.act : null;
+        const mine = [...p.out.values()].some(w => w !== 'sel');
+        const all = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', dataset: { act: 'all' }, text: _t('全部包含'), title: _t('勾回全部項目（多選中排除的卡片除外）') });
+        all.addEventListener('click', () => { rangeOut.cards.clear(); rangeOut.items.clear(); paintOut(); });
+        const none = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', dataset: { act: 'none' }, text: _t('全部排除'), title: _t('取消勾選全部項目，再勾回要匯出的') });
+        none.addEventListener('click', () => { p.list.forEach(h => (h.s ? rangeOut.items.add(h.s.id) : rangeOut.cards.add(h.t.id))); paintOut(); });
+        xs.replaceChildren(...[p.out.size ? el('span', { class: 'kb-rg-xn', text: _t('已排除 {0} 項', p.out.size) }) : null,
+          mine ? all : null, p.out.size < p.list.length ? none : null].filter(Boolean));
+        if (had) (xs.querySelector(`[data-act="${had}"]`) || xs.querySelector('button') || panel.querySelector('.kb-rg-toggle'))?.focus();
+      }
+      paintExp(panel.querySelector('.kb-rg-exp'), p);
+      paintExp(popExp, p);
     }
     function paintPanel() {
       panel.hidden = !range;
@@ -1336,9 +1455,9 @@ const TTBoard = window.TTBoard = (() => {
       clear.addEventListener('click', () => { setRange(null); requestAnimationFrame(() => openBtn?.focus()); });
       const exp = el('button', { class: 'btn btn-sm kb-rg-exp', type: 'button' });
       exp.addEventListener('click', () => { if (exp.getAttribute('aria-disabled') !== 'true') exportPeriod(); });
-      paintExp(exp);
       const bar = el('div', { class: 'kb-rg-bar' }, toggle,
         el('span', { class: 'kb-rg-sum', text: _t('共 {0} 項（卡片 {1}、子任務 {2}）', list.length, nCards, list.length - nCards) }),
+        el('span', { class: 'kb-rg-xs', role: 'group', 'aria-label': _t('匯出報表排除的項目') }),
         range.open ? el('span', { class: 'kb-rg-flag', text: _t('只看未完成') }) : null,
         el('span', { class: 'spacer' }), el('span', { class: 'kb-rg-acts' }, exp, clear));
       const body = !listOpen ? null : list.length
@@ -1347,6 +1466,7 @@ const TTBoard = window.TTBoard = (() => {
       const more = listOpen && list.length > shown ? el('button', { class: 'btn btn-sm kb-rg-more', type: 'button', text: _t('再顯示 {0} 項', list.length - shown) }) : null;
       more?.addEventListener('click', () => { shown = Infinity; paintPanel(); });
       panel.replaceChildren(bar, ...(body ? [body] : []), ...(more ? [more] : []));
+      paintOut();
     }
     function repaint() {
       if (!tool.isConnected && tool.dataset.placed) { gone(); return; }

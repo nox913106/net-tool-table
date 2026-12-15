@@ -646,7 +646,9 @@ def add_period_summary(wb, cards: List[dict], subtasks: Dict[int, list], times: 
     ws["A2"] = _txt(tr("匯出者：{0}　　匯出時間：{1}　　範圍：{2}", seeded_name(author) if author else "—", f"{now:%Y-%m-%d %H:%M}", scope))
     ws["A2"].font = Font(color="475569")
     # label + number (a 「本期完成 {0}」 text would be one more pattern i18n.translate tries on every message)
+    excluded = period.get("excluded") or 0           # matching items the person left out (not in this file)
     line = [tr("符合 {0} 項（卡片 {1}、子任務 {2}）", len(items), n_cards, len(items) - n_cards),
+            *([tr("已排除 {0} 項", excluded)] if excluded else []),
             f"{tr('本期完成')} {len(groups['done'])}", f"{tr('逾期未完成')} {len(groups['late'])}", f"{tr('進行中')} {len(groups['open'])}"]
     if groups["closed"]:
         line.append(f"{tr('其他已結案')} {len(groups['closed'])}")
@@ -697,7 +699,8 @@ def add_period_summary(wb, cards: List[dict], subtasks: Dict[int, list], times: 
 
     # ---- the counts
     head([(tr("統計"), 1, 2), (tr("數量"), 3, 3), (tr("說明"), 4, 7)])
-    counts = [(tr("符合項目"), len(items), tr("卡片 {0}、子任務 {1}；和看板「時段內的工作」相同", n_cards, len(items) - n_cards)),
+    counts = [(tr("符合項目"), len(items), tr("卡片 {0}、子任務 {1}；看板「時段內的工作」排除 {2} 項後的項目", n_cards, len(items) - n_cards, excluded)
+               if excluded else tr("卡片 {0}、子任務 {1}；和看板「時段內的工作」相同", n_cards, len(items) - n_cards)),
               (tr("本期完成"), len(groups["done"]), tr("完成日落在時段內")),
               (tr("逾期未完成"), len(groups["late"]), tr("未結案，到期日已過（不晚於時段結束）")),
               (tr("進行中"), len(groups["open"]), tr("其他未結案的符合項目")),
