@@ -203,7 +203,7 @@ const TTBoard = window.TTBoard = (() => {
       all.addEventListener('click', () => shownIds().forEach(i => toggleSelect(i, true)));
       none.addEventListener('click', () => [...selection].forEach(i => toggleSelect(i, false)));
       xls.addEventListener('click', async () => {
-        exportReport([...selection]);
+        exportReport([...selection], { sel: true });
       });
       imp.addEventListener('click', () => importXlsx());
       const delSel = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: _t('刪除選取的卡片（有刪除權限的）'), html: svg('trash') + _t('刪除') });
@@ -292,8 +292,9 @@ const TTBoard = window.TTBoard = (() => {
     return { el: box, value: () => ({ format: pick(), scale: scale.value }), period(on) { noMs = on; paint(); } };
   }
 
-  /** Ask for the format, then export these cards. */
-  function exportReport(ids) {
+  /** Ask for the format, then export these cards. opts.sel: the multi-select bar's ticked cards (the 時段 path then
+   *  follows the bar's 「時段報表」 choice and the list's left-out rows; other callers export exactly these ids). */
+  function exportReport(ids, opts = {}) {
     if (!ids.length) { toast(_t('先勾選要匯出的卡片'), true); return; }
     const f = formatField();
     const go = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + _t('匯出') });
@@ -304,7 +305,7 @@ const TTBoard = window.TTBoard = (() => {
     const head = el('h3', { html: svg('download') + _t("匯出 {0} 張卡片", ids.length) });
     if (range && document.querySelector('.kb-rg-tool.is-on')) {
       // the board's 時段 tool: its list's left-out rows, and 排除勾選的 of the multi-select bar (this path only)
-      plan = rangeLive?.alive() ? rangeLive.plan() : null;
+      plan = opts.sel && selecting && rangeLive?.alive() ? rangeLive.plan() : null;
       const n = plan ? plan.n : rangeItems(ids);
       only = el('input', { type: 'checkbox', checked: n > 0, disabled: !n });
       const left = plan && (plan.exSel ? plan.other : plan.outN);
@@ -1317,8 +1318,8 @@ const TTBoard = window.TTBoard = (() => {
         const w = sel && selection.has(h.t.id) ? 'sel'
           : !h.s ? (rangeOut.cards.has(h.t.id) ? 'self' : null)
           : rangeOut.cards.has(h.t.id) && cardRows.has(h.t.id) ? 'card'
-          : rangeOut.items.has(h.s.id) ? 'self'
-          : h.ups.some(id => rangeOut.items.has(id) && subRows.has(id)) ? 'up' : null;
+          : h.ups.some(id => rangeOut.items.has(id) && subRows.has(id)) ? 'up'      // above its own box: 上層已排除 wins
+          : rangeOut.items.has(h.s.id) ? 'self' : null;
         if (w) why.set(keyOf(h), w);
       });
       return why;

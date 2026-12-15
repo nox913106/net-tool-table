@@ -2332,6 +2332,9 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
   .kb-rg-inc input { width: 18px; height: 18px; }
   .kb-rg-acts { flex: 1 1 100%; justify-content: flex-start; }
   .kb-rg-acts .btn { flex: 0 1 auto; }
+  /* a long 匯出報表 label (排除已選 N 張、另 M 項) wraps instead of being cut: a phone has no tooltip to read it in */
+  .kb-rg-exp.btn-sm { height: auto; min-height: 30px; padding-top: 4px; padding-bottom: 4px; }
+  .kb-rg-exp > span { white-space: normal; text-align: left; line-height: 1.3; }
   .kb-rg-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kb-rg-presets .btn { height: 38px; }
   .kb-rg-field .input { height: 40px; font-size: 16px; padding: 0 8px; }   /* 16 px: iOS does not zoom into the box; narrow padding: an empty box's mm/dd/yyyy fits at 360 px */
