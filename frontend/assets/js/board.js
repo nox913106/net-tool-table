@@ -189,6 +189,7 @@ const TTBoard = window.TTBoard = (() => {
     box.indeterminate = n > 0 && n < ids.length;
   }
   function paintSelBar() {
+    noteSelection();
     if (!selecting) { selBar?.remove(); selBar = null; return; }
     if (!selBar) {
       const count = el('strong', { class: 'kb-selbar-count' });
@@ -227,6 +228,9 @@ const TTBoard = window.TTBoard = (() => {
     }
     selBar.count.textContent = _t("已選 {0} 張", selection.size);
   }
+  // the 時段 tool's 匯出報表 follows the selection (「已選 N 張」); a microtask, so a 全選 of many cards announces once
+  let selNote = false;
+  const noteSelection = () => { if (selNote) return; selNote = true; queueMicrotask(() => { selNote = false; document.dispatchEvent(new CustomEvent('tt:selection')); }); };
   document.addEventListener('keydown', e => { if (selecting && e.key === 'Escape' && !document.querySelector('.modal:not([hidden])')) setSelecting(false); });
   // the focus move is the Tab's default action, run before this timer
   document.addEventListener('keydown', e => { if (e.key === 'Tab' && selecting) { tabbing = true; setTimeout(() => { tabbing = false; }); } }, true);
@@ -264,14 +268,17 @@ const TTBoard = window.TTBoard = (() => {
         .map(([v, l]) => el('option', { value: v, text: l, selected: v === TT.store.get('export-scale', 'auto') })));
     scale.addEventListener('change', () => TT.store.set('export-scale', scale.value));
     const box = el('div', { class: 'kb-fmt', role: 'radiogroup', 'aria-label': _t('匯出格式') });
+    let noMs = false;                                   // 時段工作報告: no MS Project format
+    const pick = () => (noMs && fmt === 'mspdi' ? 'xlsx' : fmt);
     const paint = () => box.replaceChildren(...FORMATS.map(([v, l, h]) => {
-      const r = el('input', { type: 'radio', name: 'kb-fmt', value: v, checked: v === fmt });
+      const off = noMs && v === 'mspdi', on = v === pick();
+      const r = el('input', { type: 'radio', name: 'kb-fmt', value: v, checked: on, disabled: off });
       r.addEventListener('change', () => { fmt = v; TT.store.set('export-format', v); paint(); });
-      return el('label', { class: 'kb-fmt-opt' + (v === fmt ? ' is-on' : '') }, r,
-        el('span', {}, el('strong', { text: l }), el('small', { text: h }), v === 'gantt' && fmt === 'gantt' ? scale : null));
+      return el('label', { class: 'kb-fmt-opt' + (on ? ' is-on' : '') + (off ? ' is-off' : '') }, r,
+        el('span', {}, el('strong', { text: l }), el('small', { text: off ? _t('時段工作報告只有 Excel 格式') : h }), v === 'gantt' && on ? scale : null));
     }));
     paint();
-    return { el: box, value: () => ({ format: fmt, scale: scale.value }) };
+    return { el: box, value: () => ({ format: pick(), scale: scale.value }), period(on) { noMs = on; paint(); } };
   }
 
   /** Ask for the format, then export these cards. */
@@ -280,16 +287,31 @@ const TTBoard = window.TTBoard = (() => {
     const f = formatField();
     const go = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + _t('匯出') });
     const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
+    // a 時段 is on: the period report of these cards (時段摘要 first, then the report of the matching items only)
+    let only = null, onlyRow = null;
+    if (range) {
+      const n = rangeItems(ids);
+      only = el('input', { type: 'checkbox', checked: n > 0, disabled: !n });
+      onlyRow = el('label', { class: 'kb-exp-range' + (n ? '' : ' is-off') }, only,
+        el('span', {}, el('strong', { text: _t('只含時段 {0}（時段工作報告）', rangeText()) }),
+          el('small', { text: n ? _t('第一頁「時段摘要」：數量、人員、本期完成、逾期、進行中、下期預定；「工作報告」只列這段時間符合的 {0} 項和它們的上層', n)
+            : _t('已選的卡片在這段時間沒有符合的工作') })));
+      only.addEventListener('change', () => f.period(only.checked));
+      f.period(only.checked);
+    }
     const wrap = el('div', { class: 'modal' },
       el('div', { class: 'modal-card kb-exp', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('匯出') },
         el('div', { class: 'modal-head' }, el('h3', { html: svg('download') + _t("匯出 {0} 張卡片", ids.length) })),
-        el('div', { class: 'modal-body' }, f.el),
+        el('div', { class: 'modal-body' }, onlyRow, f.el),
         el('div', { class: 'modal-foot' }, cancel, go)));
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
     const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
     cancel.addEventListener('click', close);
-    go.addEventListener('click', async () => { go.disabled = true; try { await exportXlsx(ids, f.value()); close(); } finally { go.disabled = false; } });
+    go.addEventListener('click', async () => {
+      go.disabled = true;
+      try { await exportXlsx(ids, only?.checked && range ? periodBody(_t('已選 {0} 張卡片', ids.length), f.value()) : f.value()); close(); } finally { go.disabled = false; }
+    });
     document.body.append(wrap);
     go.focus();
   }
@@ -1086,6 +1108,16 @@ const TTBoard = window.TTBoard = (() => {
     return el('span', { class: 'kb-chip kb-chip-range', title: tip, html: svg('calendar') + `<span>${TT.esc(parts.join(DOT))}</span>` });
   }
 
+  /** The export request's 時段 part: the range, the browser's time zone (a completion counts on its local day, as on
+   *  the board) and what the board was showing. */
+  function periodBody(scopeText, extra = {}) {
+    let tzName = null;
+    try { tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { /* old browser */ }
+    return { format: 'xlsx', ...extra, range: { from: range.from, to: range.to, open: range.open }, tz: new Date().getTimezoneOffset(), tz_name: tzName, scope_text: scopeText || null };
+  }
+  /** How many items of these cards match the range (the list's count for them). */
+  const rangeItems = ids => ids.reduce((a, id) => { const e = rangeOf(id); return a + (e ? (e.self ? 1 : 0) + e.subs.length : 0); }, 0);
+
   /**
    * The board page's「時段」tool: a button in the toolbar (a chip「時段 12/16～12/31 ✕」while a range is on) that
    * opens the choices, and the list「時段內的工作」(the matching items of the cards the board shows).
@@ -1095,7 +1127,7 @@ const TTBoard = window.TTBoard = (() => {
     const tool = el('span', { class: 'kb-rg-tool' });
     const listId = `kb-rg-list-${Math.random().toString(36).slice(2, 8)}`;
     const panel = el('section', { class: 'kb-rg-panel', hidden: true, 'aria-label': _t('時段內的工作') });
-    let pop = null, shown = 150, openBtn = null;
+    let pop = null, shown = 150, openBtn = null, popExp = null;
     let listOpen = TT.store.get('kb-range-list', true) !== false;
 
     function paintTool() {
@@ -1111,7 +1143,7 @@ const TTBoard = window.TTBoard = (() => {
 
     function closePop(focus = true) {
       if (!pop) return;
-      pop.remove(); pop = null;
+      pop.remove(); pop = null; popExp = null;
       document.removeEventListener('mousedown', outside, true);
       openBtn?.setAttribute('aria-expanded', 'false');
       if (focus) openBtn?.focus();
@@ -1148,10 +1180,10 @@ const TTBoard = window.TTBoard = (() => {
           [a, b] = [b, a]; fromIn.value = a; toIn.value = b;
           toast(_t('結束日早於開始日，已對調為 {0}', _t('{0}～{1}', rangeDay(a), rangeDay(b))));
         }
-        if (!a && !b) { if (range) apply(null); return; }
+        if (!a && !b) return range ? apply(null) : undefined;
         const open = openBox.checked;
         if (range && range.from === a && range.to === b && range.open === open) return;
-        apply({ from: a, to: b, open, preset: range && range.from === a && range.to === b ? range.preset : null });
+        return apply({ from: a, to: b, open, preset: range && range.from === a && range.to === b ? range.preset : null });
       };
       TT.onDateCommit(fromIn, () => commit());
       TT.onDateCommit(toIn, () => commit());
@@ -1161,6 +1193,17 @@ const TTBoard = window.TTBoard = (() => {
       clear.addEventListener('click', () => { closePop(); setRange(null); });
       const done = el('button', { class: 'btn btn-sm btn-primary', type: 'button', text: _t('完成') });
       done.addEventListener('click', () => { commit(true); closePop(); });
+      // 匯出報表: the dates typed in the boxes are applied first, then the report of what matches is downloaded
+      const typed = () => !!(fromIn.value || toIn.value) && ((fromIn.value || null) !== (range?.from || null) || (toIn.value || null) !== (range?.to || null));
+      popExp = el('button', { class: 'btn btn-sm kb-rg-exp', type: 'button' });
+      popExp.typed = typed;
+      popExp.addEventListener('click', async () => {
+        if (popExp.getAttribute('aria-disabled') === 'true') return;
+        await commit(true);
+        closePop();
+        exportPeriod();
+      });
+      [fromIn, toIn].forEach(i => i.addEventListener('input', () => paintExp(popExp)));
       pop = el('div', { class: 'kb-rg-pop', role: 'dialog', 'aria-label': _t('時段搜尋') },
         el('div', { class: 'kb-rg-pop-head' }, el('b', { text: _t('時段搜尋') }), el('span', { class: 'hint', text: _t('找出日期落在這段時間的卡片與子任務') })),
         presets,
@@ -1171,7 +1214,8 @@ const TTBoard = window.TTBoard = (() => {
         el('p', { class: 'hint kb-rg-hint', text: _t('任一格可以留空＝不限（例如只填「從」就是這天以後）') }),
         note,
         el('label', { class: 'kb-rg-open' }, openBox, el('span', { text: _t('只看未完成') })),
-        el('div', { class: 'kb-rg-pop-foot' }, clear, el('span', { class: 'spacer' }), done));
+        el('div', { class: 'kb-rg-pop-foot' }, clear, el('span', { class: 'spacer' }), popExp, done));
+      paintExp(popExp);
       pop.addEventListener('keydown', e => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); }
       });
@@ -1197,7 +1241,7 @@ const TTBoard = window.TTBoard = (() => {
     }
     // the page went away (another page, or the board drawn again): the choices close and these listeners go
     const onResize = () => { if (tool.isConnected) place(); else gone(); };
-    const gone = () => { closePop(false); removeEventListener('resize', onResize); removeEventListener('hashchange', gone); document.removeEventListener('tt:range', repaint); };
+    const gone = () => { closePop(false); removeEventListener('resize', onResize); removeEventListener('hashchange', gone); document.removeEventListener('tt:range', repaint); document.removeEventListener('tt:selection', onSelection); };
     addEventListener('resize', onResize);
     addEventListener('hashchange', gone);
 
@@ -1222,6 +1266,40 @@ const TTBoard = window.TTBoard = (() => {
       });
       return out.sort((a, b) => (a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : 0) || a.t.sort_order - b.t.sort_order || a.t.id - b.t.id || (a.s ? 1 : 0) - (b.s ? 1 : 0));
     }
+    // ---- 匯出報表 (時段工作報告): the selected cards (multi-select with a selection), else every card the board shows
+    function scope() {
+      if (selecting && selection.size) {
+        const ids = [...selection];
+        return { ids, n: rangeItems(ids), sel: ids.length, text: _t('已選 {0} 張卡片', ids.length) };
+      }
+      const board = boardOf();
+      return { ids: (board ? board.cards({ range: false }) : tasks).map(t => t.id), n: range ? hits().length : 0, sel: 0, text: board ? board.scopeText() : '' };
+    }
+    /** One 匯出報表 button's label, state and tooltip (the list's header and the popover each have one). */
+    function paintExp(b) {
+      if (!b) return;
+      const s = scope(), typed = b.typed ? b.typed() : false;
+      const off = !typed && (!range || !s.n);
+      b.innerHTML = svg('download') + `<span>${TT.esc(s.sel ? _t('匯出報表（已選 {0} 張）', s.sel) : _t('匯出報表'))}</span>`;
+      b.classList.toggle('btn-primary', !off);
+      b.setAttribute('aria-disabled', String(off));
+      b.title = typed ? _t('先套用輸入的日期，再匯出這段時間的工作報表')
+        : !range ? _t('先選擇時段，才能匯出這段時間的工作報表')
+        : !s.n ? (s.sel ? _t('已選的卡片在這段時間沒有符合的工作') : _t('這段時間沒有符合的工作，沒有可以匯出的內容'))
+        : s.sel ? _t('把已選 {0} 張卡片中，時段 {1} 內的 {2} 項工作匯出成 Excel（時段摘要＋工作報告）', s.sel, rangeText(), s.n)
+        : _t('把看板目前顯示、時段 {0} 內的 {1} 項工作匯出成 Excel（時段摘要＋工作報告）', rangeText(), s.n);
+    }
+    let exporting = false;
+    async function exportPeriod() {
+      const s = scope();
+      if (!range) { toast(_t('先選擇時段，才能匯出這段時間的工作報表'), true); return; }
+      if (!s.n) { toast(s.sel ? _t('已選的卡片在這段時間沒有符合的工作') : _t('這段時間沒有符合的工作，沒有可以匯出的內容'), true); return; }
+      if (exporting) return;
+      exporting = true;
+      try { await exportXlsx(s.ids, periodBody(s.text)); } finally { exporting = false; }
+    }
+    const onSelection = () => { paintExp(popExp); paintExp(panel.querySelector('.kb-rg-exp')); };
+    document.addEventListener('tt:selection', onSelection);
     function openHit(h) {
       if (!h.s) {
         if (isProject(h.t)) location.hash = `#/project/${h.t.id}`;
@@ -1255,10 +1333,13 @@ const TTBoard = window.TTBoard = (() => {
       toggle.addEventListener('click', () => { listOpen = !listOpen; TT.store.set('kb-range-list', listOpen); paintPanel(); panel.querySelector('.kb-rg-toggle')?.focus(); });
       const clear = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', html: svg('x') + _t('清除時段') });
       clear.addEventListener('click', () => { setRange(null); requestAnimationFrame(() => openBtn?.focus()); });
+      const exp = el('button', { class: 'btn btn-sm kb-rg-exp', type: 'button' });
+      exp.addEventListener('click', () => { if (exp.getAttribute('aria-disabled') !== 'true') exportPeriod(); });
+      paintExp(exp);
       const bar = el('div', { class: 'kb-rg-bar' }, toggle,
         el('span', { class: 'kb-rg-sum', text: _t('共 {0} 項（卡片 {1}、子任務 {2}）', list.length, nCards, list.length - nCards) }),
         range.open ? el('span', { class: 'kb-rg-flag', text: _t('只看未完成') }) : null,
-        el('span', { class: 'spacer' }), clear);
+        el('span', { class: 'spacer' }), el('span', { class: 'kb-rg-acts' }, exp, clear));
       const body = !listOpen ? null : list.length
         ? el('ul', { class: 'kb-rg-list' + (meInfo.people ? '' : ' no-who'), id: listId }, ...list.slice(0, shown).map(row))
         : el('p', { class: 'kb-rg-empty', id: listId, text: _t('這段時間沒有符合的工作（也套用看板目前的篩選）') });
@@ -1272,6 +1353,7 @@ const TTBoard = window.TTBoard = (() => {
       const focusClear = document.activeElement?.closest?.('.kb-rg-tool');
       paintTool();
       panelSoon(true);
+      paintExp(popExp);
       if (focusClear && range) openBtn.focus();
     }
     document.addEventListener('tt:range', repaint);
@@ -1283,7 +1365,7 @@ const TTBoard = window.TTBoard = (() => {
       queued = true;
       requestAnimationFrame(() => { queued = false; if (panel.isConnected) paintPanel(); });
     };
-    const follow = () => panelSoon();
+    const follow = () => { panelSoon(); paintExp(popExp); };
     paintTool();
     paintPanel();
     return { button: tool, panel, follow };
@@ -1316,11 +1398,13 @@ const TTBoard = window.TTBoard = (() => {
     let kindFilter = opts.kind || 'all';                        // all | ops | project
     const teamIds = () => new Set([meInfo.user?.id, ...(meInfo.team || []).map(p => p.id)].filter(x => x != null));
     const useRange = !!opts.full;                               // the board page: 時段搜尋 applies (not the home page's board)
-    const pass = t => !tagPass(t) || (kindFilter !== 'all' && (t.kind || 'ops') !== kindFilter) || (useRange && range && !rangeOf(t.id)) ? false
-      : filter === 'all' ? true : filter === 'mine' ? t.mine !== false
+    const whoPass = t => filter === 'all' ? true : filter === 'mine' ? t.mine !== false
       : filter === 'team' ? [t.owner, ...(t.assignees || [])].some(p => p && teamIds().has(p.id))
       : filter.startsWith('user:') ? [t.owner, ...(t.assignees || [])].some(p => p && String(p.id) === filter.slice(5))
       : filter.startsWith('dept:') ? (t.departments || []).includes(filter.slice(5)) : true;
+    // the board's filters without the 時段 (the 時段工作報告's 下期預定 looks at every card shown)
+    const passNoRange = t => tagPass(t) && (kindFilter === 'all' || (t.kind || 'ops') === kindFilter) && whoPass(t);
+    const pass = t => passNoRange(t) && !(useRange && range && !rangeOf(t.id));
     const inFocus = t => focusId == null || involvement(t).some(x => x.p.id === focusId);
     const colItems = key => byStatus(key).filter(t => pass(t) && (lanes || inFocus(t)));
     let drag = null;                                           // { id, from }
@@ -1823,9 +1907,23 @@ const TTBoard = window.TTBoard = (() => {
       setFocus,
       render,
       root,
-      /** The cards this board shows right now (filter, focus, tag, hidden closed): the Gantt follows them when linked. */
-      cards() {
-        return STATUSES.filter(s => !(hideClosed && CLOSED.has(s.key))).flatMap(s => byStatus(s.key).filter(t => pass(t) && inFocus(t)));
+      /** The cards this board shows right now (filter, focus, tag, hidden closed): the Gantt follows them when linked.
+       *  o.range false: as if no 時段 were on. */
+      cards(o = {}) {
+        const ok = o.range === false ? passNoRange : pass;
+        return STATUSES.filter(s => !(hideClosed && CLOSED.has(s.key))).flatMap(s => byStatus(s.key).filter(t => ok(t) && inFocus(t)));
+      },
+      /** What this board shows, in words (the 時段工作報告 writes it): whose cards, type, tag, focus, hidden closed. */
+      scopeText() {
+        const people = tasks.flatMap(t => [t.owner, ...(t.assignees || []), ...involvement(t).map(x => x.p)]).filter(Boolean);
+        const nameOf = id => { const p = people.find(x => String(x.id) === String(id)); return p ? TT.nameOf(p) : `#${id}`; };
+        const bits = [filter === 'mine' ? _t('只看我的') : filter === 'team' ? _t('我和下級') : filter.startsWith('user:') ? _t('人員：{0}', nameOf(filter.slice(5)))
+          : filter.startsWith('dept:') ? _t('部門：{0}', filter.slice(5)) : null,
+        kindFilter === 'project' ? _t('類型：專案') : kindFilter === 'ops' ? _t('類型：一般') : null,
+        tagFilter ? _t('標籤：#{0}', tagFilter) : null,
+        focusId != null ? _t('專注：{0}', nameOf(focusId)) : null,
+        hideClosed ? _t('隱藏完成／取消') : null].filter(Boolean);
+        return bits.length ? bits.join(SEP) : _t('看板上的全部卡片');
       },
       /** Bring a card into view and flash it (the Gantt's "show on the board"). */
       /** Unfold a column, bring it into view and flash it (links from the war room). */

@@ -255,9 +255,13 @@ def _extra_sheets(wb, analysis: dict, today):
 def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[int, list], times: Dict[int, list],
                  names: Dict[int, str], author: str = "", now: Optional[datetime] = None,
                  sub_deps: Optional[Dict[int, list]] = None, analysis: Optional[dict] = None,
-                 project_titles: Optional[Dict[int, str]] = None, scope_note=None, gantt: Optional[str] = None) -> bytes:
+                 project_titles: Optional[Dict[int, str]] = None, scope_note=None, gantt: Optional[str] = None,
+                 period: Optional[dict] = None) -> bytes:
     """cards: enriched rows (owner / assignees / mentions as dicts with id, username, name, done).
-    subtasks / comments / times are keyed by card id; names maps user id → display name."""
+    subtasks / comments / times are keyed by card id; names maps user id → display name.
+    period (時段工作報告, routes/tasks.py export_xlsx): {range, zone, keep: card id → the subtask ids listed, hits, planned,
+    scope, label} — only those subtasks are written (with their usual numbers; no collaborator rows), times hold only
+    the work logged in the range, and a 時段摘要 sheet (add_period_summary) comes first."""
     names = {k: seeded_name(v) for k, v in names.items()}           # 本機管理員 → Local administrator (English only)
     now = now or datetime.now()
     today = now.date()
@@ -276,8 +280,10 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
     MS = "◆"
     tally, done_all, total_all, late_n, blocked_n, hours_all = {}, 0, 0, 0, 0, 0
 
+    keep = period["keep"] if period else None
     for n, t in enumerate(cards, start=1):
         subs = subtasks.get(t["id"], [])
+        shown = keep.get(t["id"], set()) if keep is not None else None      # None: every subtask
         lead, collab = lead_and_collaborators(t, subs)
         top = [s for s in subs if not (s["task_parent_id"] if "task_parent_id" in s.keys() else None)]
         counted = [s for s in top if (s["status"] or "new") != "canceled"]
@@ -350,13 +356,15 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
                     None, None, day, None, None, None, None, None, _hours(e["minutes"]), _txt(e["note"]) or None, None, None], None, False))
                 hours_all += (e["minutes"] or 0)
             for k, kid in enumerate(children, start=1):
-                emit(kid, child(num, level + 1, k), level + 1)
+                if shown is None or kid["id"] in shown:
+                    emit(kid, child(num, level + 1, k), level + 1)
 
         m = 0
         for s in kids.get(None, []):
             m += 1
-            emit(s, child("", 1, m), 1)
-        for c in collab:
+            if shown is None or s["id"] in shown:
+                emit(s, child("", 1, m), 1)
+        for c in collab if shown is None else ():
             m += 1
             rows.append((1, [
                 child("", 1, m), KIND["collab"], _txt(tr("└ 協作（{0}）", tr(c['why']))), None, _txt(seeded_name(c["name"])), COLLAB_DONE if c.get("done") else COLLAB_OPEN,
@@ -388,8 +396,16 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
         who, sts, kind = scope_note
         scope_txt = f"人員 {who}" + (f"（{'、'.join(sts)}）" if sts else "") + \
             {"ops": "，一般維運", "project": "，專案"}.get(kind, "") + f"，{len(cards)} 項主任務"
+    if period:                                       # 時段工作報告: the range, what the board showed, and that only its work log counts
+        scope_txt = "，".join(x for x in [tr("只含時段 {0}", period["label"]) + (tr("（{0}）", period["scope"]) if period["scope"] else ""),
+                                         tr("只看未完成") if period["range"].open else "", tr("{0} 項主任務", len(cards)),
+                                         tr("工時只計時段內")] if x)
+        if lang() == "en":
+            scope_txt = scope_txt.replace("，", ", ")
+        ws["A1"] = tr("工作進度報告　{0}", period["label"])
     if lang() == "en":                               # the same header in English (the people's names as they are)
-        scope_txt = tr("{0} 項主任務", len(cards))
+        if not period:
+            scope_txt = tr("{0} 項主任務", len(cards))
         if scope_note:
             scope_txt = tr("人員 {0}", who) + (f" ({', '.join(tr(x) for x in sts)})" if sts else "") \
                 + {"ops": ", " + tr("一般維運"), "project": ", " + tr("專案")}.get(kind, "") + ", " + scope_txt
@@ -476,13 +492,290 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
     out = io.BytesIO()
     if gantt:                                          # 甘特圖 sheet right after the report (auto | day | week | month)
         from . import gantt_export
-        gantt_export.add_sheet(wb, gantt_export.nodes(cards, subtasks, names, sub_deps), today, gantt)
+        listed = subtasks if keep is None else {k: [x for x in v if x["id"] in keep.get(k, ())] for k, v in subtasks.items()}
+        gantt_export.add_sheet(wb, gantt_export.nodes(cards, listed, names, sub_deps), today, gantt)
     _extra_sheets(wb, analysis, today)
     from . import i18n
     if i18n.lang() == "en":
         localize_workbook(wb)
+    if period:                                         # written in the reader's language itself, after the rest is translated
+        add_period_summary(wb, cards, subtasks, times, names, author, now, period, project_titles)
     wb.save(out)
     return out.getvalue()
+
+
+# ------------------------------------------------------------------ 時段工作報告: the 時段摘要 sheet
+PERIOD_SHEET = "時段摘要"
+PERIOD_COLS = [("日期", 11), ("編號", 9), ("項目", 40), ("卡片／路徑", 34), ("負責人", 20), ("狀態", 11), ("符合原因", 32)]
+WHY_ZH = {"period": "期間重疊", "start": "開始", "due": "到期", "ms": "里程碑", "started": "實際開始", "done": "完成"}
+
+
+def _ymd(d: str) -> str:
+    y, m, dd = d.split("-")
+    return f"{int(y)}/{int(m)}/{int(dd)}"
+
+
+def range_label(rng) -> str:
+    """2026/12/1～2026/12/31 (the year always shown), 2026/12/1 起, 至 2026/12/31 — in the reader's language."""
+    if rng.frm and rng.to:
+        return _ymd(rng.frm) if rng.frm == rng.to else tr("{0}～{1}", _ymd(rng.frm), _ymd(rng.to))
+    return tr("{0} 起", _ymd(rng.frm)) if rng.frm else tr("至 {0}", _ymd(rng.to))
+
+
+def sub_numbers(subs: list) -> Dict[int, str]:
+    """subtask id → its number in the report (A, A1, A1-1 …), the same walk as build_report."""
+    kids = {}
+    for x in subs:
+        kids.setdefault(_get(x, "task_parent_id"), []).append(x)
+    out = {}
+
+    def walk(parent, num, level, n=0):
+        if n > 1000:
+            return
+        for k, x in enumerate(kids.get(parent, []), start=1):
+            code = child(num, level, k)
+            out[x["id"]] = code
+            walk(x["id"], code, level + 1, n + 1)
+    walk(None, "", 1)
+    return out
+
+
+def add_period_summary(wb, cards: List[dict], subtasks: Dict[int, list], times: Dict[int, list], names: Dict[int, str],
+                       author: str, now: datetime, period: dict, project_titles: Optional[Dict[int, str]] = None):
+    """Sheet 1 of the 時段工作報告: title, the counts, per person, then 本期完成 / 逾期未完成 / 進行中 / 其他已結案 /
+    下期預定 as small tables (date, number, item, card › path, owner, status, why). The counts are the board's:
+    符合項目 = the board list 「時段內的工作」 (cards and subtasks); 下期預定 is extra, not counted in it."""
+    from .i18n import lang
+    rng, hits, zone = period["range"], period["hits"], period["zone"]
+    today = zone.today()
+    project_titles = project_titles or {}
+    en = lang() == "en"
+    sep = ", " if en else "、"
+    order = {c["id"]: i for i, c in enumerate(cards)}
+    nums, lead_of, by_ids, pos_of = {}, {}, {}, {}
+
+    def numbers(card):
+        cid = card["id"]
+        if cid not in nums:
+            subs = subtasks.get(cid, [])
+            nums[cid] = sub_numbers(subs)
+            by_ids[cid] = {x["id"]: x for x in subs}
+            pos_of[cid] = {x["id"]: i for i, x in enumerate(subs)}
+            lead_of[cid] = lead_and_collaborators(card, subs)[0]
+        return nums[cid]
+
+    def short(d):                                   # 12/17, or 2027/1/5 outside this year (the board's way)
+        y, m, dd = d.split("-")
+        return f"{int(m)}/{int(dd)}" if int(y) == today.year else _ymd(d)
+
+    def why_text(why):
+        return sep.join(tr(WHY_ZH[w["k"]]) + " " + (tr("{0}～{1}", short(w["d"]), short(w["d2"])) if w["k"] == "period" else short(w["d"]))
+                        for w in why)
+
+    def item(card, row, why, at):
+        """One line of a section; row None = the card itself."""
+        code = numbers(card)
+        if row is None:
+            lead = lead_of[card["id"]]
+            owner = (lead["id"], seeded_name(lead["name"])) if lead else (None, None)
+            pj = project_titles.get(card.get("project_id")) if card.get("project_id") else None
+            return {"card": card, "row": None, "code": tr(KIND_PROJECT) if card.get("kind") == "project" else tr("卡片"),
+                    "title": card["title"], "path": pj or "", "owner": owner, "status": card["status"] or "new",
+                    "due": _get(card, "due_at"), "why": why, "at": at, "key": (order.get(card["id"], 1 << 30), 0, 0)}
+        up, p, n = [], by_ids[card["id"]].get(row["task_parent_id"]), 0
+        while p is not None and n < 1000:
+            up.insert(0, p["title"] or tr("子任務"))
+            p, n = by_ids[card["id"]].get(p["task_parent_id"]), n + 1
+        aid = row["assignee_id"]
+        pos = pos_of[card["id"]].get(row["id"], 0)
+        return {"card": card, "row": row, "code": code.get(row["id"], ""), "title": row["title"] or tr("子任務"),
+                "path": " › ".join([card["title"], *up]), "owner": (aid, names.get(aid)) if aid else (None, None),
+                "status": row["status"] or "new", "due": row["due_at"], "why": why, "at": at,
+                "key": (order.get(card["id"], 1 << 30), 1, pos)}
+
+    items = []
+    for c in cards:
+        h = hits[c["id"]]
+        if h["self"]:
+            items.append(item(c, None, h["self"]["why"], h["self"]["at"]))
+        for r, m in h["subs"]:
+            items.append(item(c, r, m["why"], m["at"]))
+    # the four groups of the matching items
+    groups = {"done": [], "late": [], "open": [], "closed": []}
+    for it in items:
+        done = next((w["d"] for w in it["why"] if w["k"] == "done"), None)
+        due = (str(it["due"])[:10] if it["due"] else None)
+        if done:
+            it["date"], g = done, "done"
+        elif it["status"] in ("complete", "canceled"):
+            it["date"], g = it["at"], "closed"
+        elif (due and due < today.isoformat() and (not rng.to or due <= rng.to)) or it["status"] == "overdue":
+            it["date"], g = due or it["at"], "late"
+        else:
+            it["date"], g = it["at"], "open"
+        it["group"] = g
+        groups[g].append(it)
+    nxt = rng.next() if period.get("planned") is not None else None
+    planned = []
+    for p in period.get("planned") or []:
+        card_order = order.get(p["card"]["id"])
+        it = item(p["card"], p["row"], p["why"], p["at"])
+        it["key"] = (card_order if card_order is not None else len(order) + p["card"]["id"], *it["key"][1:])
+        it["date"] = p["at"]
+        planned.append(it)
+    for lst in (*groups.values(), planned):
+        lst.sort(key=lambda x: (x["date"] or "", x["key"]))
+    # the work logged in the range (already only that, on the listed items)
+    logs = [e for lst in times.values() for e in lst]
+    minutes = sum(e["minutes"] or 0 for e in logs)
+    n_cards = sum(1 for x in items if x["row"] is None)
+
+    ws = wb.create_sheet(tr(PERIOD_SHEET)[:31], 0)
+    wb.active = 0
+    for w in wb.worksheets:                          # only this one is selected when the file opens
+        w.sheet_view.tabSelected = w is ws
+    last = get_column_letter(len(PERIOD_COLS))
+    for i, (_, width) in enumerate(PERIOD_COLS, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+    label = range_label(rng)
+    ws["A1"] = _txt(tr("工作報告 {0}", label))
+    ws["A1"].font = Font(bold=True, size=16, color="1E3A8A")
+    scope = period.get("scope") or ""
+    scope = sep.join(x for x in [scope, tr("只看未完成") if rng.open else ""] if x) or "—"
+    ws["A2"] = _txt(tr("匯出者：{0}　　匯出時間：{1}　　範圍：{2}", seeded_name(author) if author else "—", f"{now:%Y-%m-%d %H:%M}", scope))
+    ws["A2"].font = Font(color="475569")
+    # label + number (a 「本期完成 {0}」 text would be one more pattern i18n.translate tries on every message)
+    line = [tr("符合 {0} 項（卡片 {1}、子任務 {2}）", len(items), n_cards, len(items) - n_cards),
+            f"{tr('本期完成')} {len(groups['done'])}", f"{tr('逾期未完成')} {len(groups['late'])}", f"{tr('進行中')} {len(groups['open'])}"]
+    if groups["closed"]:
+        line.append(f"{tr('其他已結案')} {len(groups['closed'])}")
+    line.append(tr("時段內工時 {0} 小時", f"{minutes / 60:.2f}".rstrip("0").rstrip(".")))
+    if nxt:
+        line.append(f"{tr('下期預定')} {len(planned)}")
+    ws["A3"] = _txt(("　" if not en else "   ").join(line))
+    ws["A3"].font = Font(bold=True)
+    for r in (1, 2, 3):
+        ws.merge_cells(f"A{r}:{last}{r}")
+        ws.row_dimensions[r].height = 26 if r == 1 else 18
+    row = 5
+
+    def head(cells):
+        """A header row: [(text, first column, last column)]."""
+        nonlocal row
+        for text, a, b in cells:
+            c = ws.cell(row=row, column=a, value=_txt(text))
+            for k in range(a, b + 1):
+                x = ws.cell(row=row, column=k)
+                x.font = Font(bold=True, color="FFFFFF")
+                x.fill = HEAD_FILL
+                x.border = BOX
+                x.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            if b > a:
+                ws.merge_cells(start_row=row, start_column=a, end_row=row, end_column=b)
+            c.value = _txt(text)
+        ws.row_dimensions[row].height = 20
+        row += 1
+
+    def put(cells, bold=False, fill=None):
+        nonlocal row
+        for v, a, b, *fmt in cells:
+            c = ws.cell(row=row, column=a, value=v)
+            for k in range(a, b + 1):
+                x = ws.cell(row=row, column=k)
+                x.border = BOX
+                x.alignment = Alignment(vertical="top", wrap_text=True, horizontal=fmt[0] if fmt else None)
+                if bold:
+                    x.font = Font(bold=True)
+                if fill:
+                    x.fill = fill
+            if fmt and len(fmt) > 1 and v is not None:
+                c.number_format = fmt[1]
+            if b > a:
+                ws.merge_cells(start_row=row, start_column=a, end_row=row, end_column=b)
+        row += 1
+
+    # ---- the counts
+    head([(tr("統計"), 1, 2), (tr("數量"), 3, 3), (tr("說明"), 4, 7)])
+    counts = [(tr("符合項目"), len(items), tr("卡片 {0}、子任務 {1}；和看板「時段內的工作」相同", n_cards, len(items) - n_cards)),
+              (tr("本期完成"), len(groups["done"]), tr("完成日落在時段內")),
+              (tr("逾期未完成"), len(groups["late"]), tr("未結案，到期日已過（不晚於時段結束）")),
+              (tr("進行中"), len(groups["open"]), tr("其他未結案的符合項目")),
+              (tr("其他已結案"), len(groups["closed"]), tr("已完成（完成日不在時段內）或已取消")),
+              (tr("工時合計(h)"), round(minutes / 60, 2), tr("時段內記錄的工時（本報表列出的項目）"))]
+    if nxt:
+        counts.append((tr("下期預定"), len(planned), tr("{0} 開始或到期的未結案項目（不計入符合項目）", range_label(nxt))))
+    for k, (a, n, b) in enumerate(counts):
+        put([(_txt(a), 1, 2), (n, 3, 3, "center", "0.0#" if k == 5 else "0"), (_txt(b), 4, 7)], bold=k == 0)
+    row += 1
+    # ---- per person: the owner of matching items and / or the author of work logged in the range
+    ppl = {}
+
+    def person(pid, name):
+        return ppl.setdefault(pid, {"name": name, "n": 0, "done": 0, "late": 0, "min": 0})
+    for it in items:
+        pid, name = it["owner"]
+        p = person(pid, name)
+        p["n"] += 1
+        p["done"] += it["group"] == "done"
+        p["late"] += it["group"] == "late"
+    for e in logs:
+        uid = e["user_id"]
+        person(uid, names.get(uid) if uid else None)["min"] += e["minutes"] or 0
+    nobody = ppl.pop(None, None)
+    plist = sorted(ppl.values(), key=lambda p: (-p["min"], p["name"] or ""))
+    if nobody:
+        nobody["name"] = tr("（未指派）")
+        plist.append(nobody)
+    head([(tr("人員"), 1, 2), (tr("項目數"), 3, 3), (tr("完成"), 4, 4), (tr("逾期"), 5, 5), (tr("工時(h)"), 6, 6)])
+    for p in plist:
+        put([(_txt(seeded_name(p["name"]) or "—"), 1, 2), (p["n"], 3, 3, "center", "0"), (p["done"], 4, 4, "center", "0"),
+             (p["late"], 5, 5, "center", "0"), (round(p["min"] / 60, 2), 6, 6, "center", "0.0#")])
+    put([(tr("合計"), 1, 2), (sum(p["n"] for p in plist), 3, 3, "center", "0"), (sum(p["done"] for p in plist), 4, 4, "center", "0"),
+         (sum(p["late"] for p in plist), 5, 5, "center", "0"), (round(minutes / 60, 2), 6, 6, "center", "0.0#")], bold=True, fill=CARD_FILL)
+    row += 1
+    # ---- the sections
+    red = Font(bold=True, color="DC2626")
+    sections = [("本期完成", groups["done"]), ("逾期未完成", groups["late"]), ("進行中", groups["open"])]
+    if groups["closed"]:
+        sections.append(("其他已結案", groups["closed"]))
+    if nxt:
+        sections.append((tr("下期預定（{0}）", range_label(nxt)), planned))
+    for title, lst in sections:
+        c = ws.cell(row=row, column=1, value=_txt(tr("{0}（{1}）", tr(title), len(lst))))
+        c.font = Font(bold=True, size=12, color="1E3A8A")
+        ws.row_dimensions[row].height = 20
+        row += 1
+        head([(tr(n), i, i) for i, (n, _) in enumerate(PERIOD_COLS, start=1)])
+        if not lst:
+            put([(tr("（無）"), 1, 7)])
+            row += 1
+            continue
+        for it in lst:
+            st = it["status"]
+            d = _dt(it["date"]) if it["date"] else None
+            put([(d, 1, 1, "center", "yyyy-mm-dd"), (_txt(it["code"]), 2, 2, "center"),
+                 (_txt(it["title"]), 3, 3), (_txt(it["path"]) or None, 4, 4), (_txt(seeded_name(it["owner"][1])) if it["owner"][1] else None, 5, 5),
+                 (tr(STATUS_ZH.get(st, st)), 6, 6, "center"), (_txt(why_text(it["why"])), 7, 7)],
+                fill=CARD_FILL if it["row"] is None else None)
+            r = row - 1
+            if st in STATUS_FILL:
+                ws.cell(row=r, column=6).fill = PatternFill("solid", fgColor=STATUS_FILL[st])
+            if it.get("group") == "late":
+                ws.cell(row=r, column=1).font = red
+            if it["row"] is None:
+                ws.cell(row=r, column=3).font = Font(bold=True)
+        row += 1
+    # ---- printing: A4 landscape, one page wide
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_area = f"A1:{last}{max(row - 1, 3)}"
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.page_margins.top, ws.page_margins.bottom, ws.page_margins.footer = 0.6, 0.75, 0.3
+    ws.oddFooter.center.text = tr("第 &P 頁，共 &N 頁")
+    ws.oddFooter.right.text = f"{now:%Y-%m-%d}"
 
 
 # ------------------------------------------------------------------ English
@@ -641,6 +934,16 @@ def parse_people(data: bytes) -> List[dict]:
     return out
 
 
+def _report_sheet(wb):
+    """The 工作報告 sheet (or its English name); else the first sheet that is not a 時段摘要 (a 時段工作報告 starts with one)."""
+    from .i18n import _EN
+    for name in (SHEET, _EN.get(SHEET)):
+        if name and name in wb.sheetnames:
+            return wb[name]
+    skip = {PERIOD_SHEET, _EN.get(PERIOD_SHEET)}
+    return next((w for w in wb.worksheets if w.title not in skip), wb.worksheets[0])
+
+
 def parse(data: bytes) -> List[dict]:
     """Read a report back: [{row, kind: card|sub|collab, id, title, person, status, priority, start_at, due_at,
     estimate_minutes, errors: [...]}]. Raises ImportError_ when the file is not a report at all."""
@@ -648,7 +951,7 @@ def parse(data: bytes) -> List[dict]:
         wb = load_workbook(io.BytesIO(data), data_only=True, read_only=True)
     except Exception:
         raise ImportError_("這不是 Excel 檔（.xlsx），或檔案已損毀")
-    ws = wb[SHEET] if SHEET in wb.sheetnames else wb.worksheets[0]
+    ws = _report_sheet(wb)
     head, cols = None, {}
     rows = list(ws.iter_rows(values_only=True, max_row=5000))
     back = _zh_names()                                     # a report exported in English reads the same

@@ -29,7 +29,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from .. import images as img
 from .. import config as C
@@ -1142,6 +1142,21 @@ class ExportIn(BaseModel):
     only_people: bool = True               # cards they do not lead list only their subtasks (and the ones above)
     format: str = "xlsx"                   # xlsx (the report) | gantt (the report + a 甘特圖 sheet) | mspdi (MS Project XML)
     scale: str = "auto"                    # 甘特圖 columns: auto | day | week | month
+    # 時段工作報告: only the work in this date range (the board's 時段搜尋, app/period.py), with a 時段摘要 sheet first
+    range: Optional["RangeIn"] = None
+    tz: Optional[int] = None               # the browser's getTimezoneOffset() (minutes): completion → its local day
+    tz_name: Optional[str] = None          # the browser's time zone name (exact across daylight saving when known here)
+    scope_text: Optional[str] = None       # what the board was showing (its filters), written in the report
+
+
+class RangeIn(BaseModel):
+    model_config = {"populate_by_name": True}
+    frm: Optional[str] = Field(None, alias="from", max_length=40)   # 'YYYY-MM-DD' (local); None = no start
+    to: Optional[str] = Field(None, max_length=40)                  # None = no end
+    open: bool = False                                              # 只看未完成
+
+
+ExportIn.model_rebuild()
 
 
 @router.post("/export")
@@ -1155,6 +1170,14 @@ async def export_xlsx(body: ExportIn, request: Request):
     where, args = _visible_sql(user)
     by_person = bool(body.people or body.departments)
     statuses = [x for x in body.statuses if x in STATUSES]
+    from .. import period
+    rng = period.Range(body.range.frm, body.range.to, body.range.open) if body.range else None
+    rng = rng if rng else None                         # a range with no dates: the ordinary report
+    if rng and by_person:
+        raise HTTPException(status_code=400, detail="依人員匯出不能同時指定時段")
+    if rng and body.format == "mspdi":
+        raise HTTPException(status_code=400, detail="時段工作報告沒有 MS Project 格式，請選 Excel")
+    zone = period.Zone(body.tz, body.tz_name) if rng else None
     db = await get_db()
     try:
         P, scope_note, full_cards = set(), None, set()
@@ -1231,21 +1254,47 @@ async def export_xlsx(body: ExportIn, request: Request):
                 raise HTTPException(status_code=404, detail="這些人員沒有符合條件的卡片")
             found = [c["id"] for c in cards]
             marks = ",".join("?" * len(found))
+        hits = keep = planned = sent = None
+        if rng:
+            # the same items as the board's 時段搜尋 (app/period.py): cards that match themselves or through a subtask;
+            # of a card only the matching subtasks and the ones above them are listed. 下期預定 looks at all the cards sent.
+            hits = period.index(cards, subtasks, rng, zone)
+            nxt = rng.next()
+            planned = period.planned(cards, subtasks, nxt) if nxt else None
+            sent = cards
+            cards = [c for c in cards if c["id"] in hits]
+            if not cards:
+                raise HTTPException(status_code=404, detail="這段時間沒有符合的工作")
+            keep = {}
+            for c in cards:
+                by_id = {x["id"]: x for x in subtasks.get(c["id"], [])}
+                k = set()
+                for x, _ in hits[c["id"]]["subs"]:
+                    cid, n = x["id"], 0
+                    while cid and cid not in k and n <= CHAIN_GUARD:
+                        k.add(cid)
+                        cid, n = (by_id[cid]["task_parent_id"] if cid in by_id else None), n + 1
+                keep[c["id"]] = k
+            found = [c["id"] for c in cards]
+            marks = ",".join("?" * len(found))
         all_subs = [c for lst in subtasks.values() for c in lst]
         dep_map = await deps_out(db, [c["deps"] for c in all_subs])
         sub_deps = {c["id"]: dep_map[c["deps"]] for c in all_subs if c["deps"] and dep_map.get(c["deps"])}
         cur = await db.execute(f"SELECT * FROM task_time WHERE task_id IN ({marks}) AND minutes IS NOT NULL", found)
         times = {}
         for e in await cur.fetchall():
+            if rng and not (e["comment_id"] in keep.get(e["task_id"], ()) and
+                            rng.has(period.day_of(e["work_date"]) or period.local_day_of_stamp(e["created_at"], zone))):
+                continue                               # 時段工作報告: the work logged in the range, on the listed items
             times.setdefault(e["task_id"], []).append(e)
         cur = await db.execute("SELECT id, username, display_name FROM users")
         names = {u["id"]: u["display_name"] or u["username"] for u in await cur.fetchall()}
         from .. import projects as pj
-        analysis = await pj.analyze(db, found)
+        analysis = await pj.analyze(db, found) if not rng else None     # 時段工作報告: the period's sheets only
         if i18n.lang() == "en":                    # the default names (本機管理員 …) as the English report shows them
             names = {k: i18n.seeded_name(v) for k, v in names.items()}
             cards, analysis = i18n.seeded_names(cards), i18n.seeded_names(analysis)
-        pids = list({c["project_id"] for c in cards if c.get("project_id")})
+        pids = list({c["project_id"] for c in (sent if rng else cards) if c.get("project_id")})
         project_titles = {}
         if pids:
             cur = await db.execute(f"SELECT id, title FROM tasks WHERE id IN ({','.join('?' * len(pids))})", pids)
@@ -1269,16 +1318,25 @@ async def export_xlsx(body: ExportIn, request: Request):
             "Cache-Control": "no-store",
         })
     gantt = (body.scale if body.scale in ("auto", "day", "week", "month") else "auto") if body.format == "gantt" else None
+    per = None
+    if rng:
+        scope = re.sub(r"\s+", " ", re.sub(r"[\x00-\x1f\x7f]", " ", body.scope_text or "")).strip()[:160] or None
+        per = {"range": rng, "zone": zone, "keep": keep, "hits": hits, "planned": planned, "scope": scope,
+               "label": xlsx_export.range_label(rng)}
     import contextvars
     ctx = contextvars.copy_context()                   # the worker thread keeps the request's language
     data = await asyncio.get_running_loop().run_in_executor(
         None, lambda: ctx.run(xlsx_export.build_report, cards, subtasks, comments, times, names, author, sub_deps=sub_deps,
-                              analysis=analysis, project_titles=project_titles, scope_note=scope_note, gantt=gantt))
+                              analysis=analysis, project_titles=project_titles, scope_note=scope_note, gantt=gantt, period=per))
     safe = re.sub(r'[\\/:*?"<>|\s]+', "_", cards[0]["title"])[:60]
     name = i18n.tr("工作進度報告-{0}.xlsx", stamp) if len(cards) > 1 else f"{safe}-{stamp}.xlsx"
     if scope_note:
         who = re.sub(r'[\\/:*?"<>|\s]+', "_", scope_note[0])[:40]
         name = i18n.tr("工作進度報告-{0}-{1}.xlsx", who, stamp)
+    if rng:                                            # 工作報告-20261201-20261231-… / 工作報告-20261201起-… / 工作報告-至20261231-…
+        d = lambda v: v.replace("-", "")               # noqa: E731
+        name = i18n.tr("工作報告-{0}-{1}-{2}.xlsx", d(rng.frm), d(rng.to), stamp) if rng.frm and rng.to else \
+            i18n.tr("工作報告-{0}起-{1}.xlsx", d(rng.frm), stamp) if rng.frm else i18n.tr("工作報告-至{0}-{1}.xlsx", d(rng.to), stamp)
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={
         "Content-Disposition": f"attachment; filename=\"report-{stamp}.xlsx\"; filename*=UTF-8''{quote(name)}",
         "Cache-Control": "no-store",

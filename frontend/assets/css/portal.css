@@ -2243,7 +2243,13 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .kb-rg-note:empty { display: none; }
 .kb-rg-note.is-warn { padding: 5px 8px; color: var(--text); background: var(--warn-bg, color-mix(in srgb, var(--warning) 15%, transparent)); border-left: 3px solid var(--warning); }
 .kb-rg-open { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-.kb-rg-pop-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.kb-rg-pop-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+/* 匯出報表 (時段工作報告): in the popover's foot and the list's header; off (no range / nothing matches) keeps its tooltip */
+.kb-rg-exp { min-width: 0; }
+.kb-rg-exp svg { width: 15px; height: 15px; flex: none; }
+.kb-rg-exp > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-rg-exp[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.kb-rg-acts { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .kb-rg-pop-foot .spacer { flex: 1; }
 .kb-rg-panel { position: relative; margin: 0 0 12px; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--accent); }
 .kb-rg-panel::before { content: ""; position: absolute; top: -1px; right: -1px; width: 9px; height: 9px; border-top: 2px solid var(--reticle, var(--border-strong)); border-right: 2px solid var(--reticle, var(--border-strong)); pointer-events: none; }
@@ -2301,6 +2307,8 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
   .kb-rg-who { grid-area: who; display: inline-flex; }
   .kb-rg-list.no-who .kb-rg-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "when st" "main main"; }
   .kb-rg-list { max-height: 55vh; }
+  .kb-rg-acts { flex: 1 1 100%; justify-content: flex-start; }
+  .kb-rg-acts .btn { flex: 0 1 auto; }
   .kb-rg-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kb-rg-presets .btn { height: 38px; }
   .kb-rg-field .input { height: 40px; font-size: 16px; padding: 0 8px; }   /* 16 px: iOS does not zoom into the box; narrow padding: an empty box's mm/dd/yyyy fits at 360 px */
@@ -2322,6 +2330,12 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .kb-fmt-opt > span { display: flex; flex-direction: column; gap: 3px; }
 .kb-fmt-opt small { color: var(--text-3); font-size: 12px; }
 .kb-fmt-opt select { margin-top: 4px; width: auto; align-self: flex-start; }
+.kb-fmt-opt.is-off { opacity: .55; cursor: not-allowed; }
+.kb-exp-range { display: grid; grid-template-columns: 18px 1fr; gap: 8px; align-items: start; margin-bottom: 12px; padding: 9px 11px; cursor: pointer;
+  border: 1px solid var(--accent-line, var(--border)); border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 10px; }
+.kb-exp-range > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.kb-exp-range small { color: var(--text-2); font-size: 12px; }
+.kb-exp-range.is-off { opacity: .6; cursor: not-allowed; }
 .guest-notice { display: flex; gap: 14px; align-items: flex-start; margin: 16px clamp(16px, 3vw, 32px) 0; padding: 14px 18px; border: 1px solid color-mix(in srgb, #f59e0b 55%, var(--border));
   border-left: 4px solid #f59e0b; border-radius: var(--r-lg, 12px); background: color-mix(in srgb, #f59e0b 9%, var(--surface)); }
 .guest-notice-icon svg { width: 22px; height: 22px; color: #f59e0b; }
