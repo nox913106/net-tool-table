@@ -91,9 +91,13 @@ const TTClock = (() => {
         if (c.textContent !== text[i]) { c.textContent = text[i]; c.classList.toggle('z', text[i] === '0'); }
       }
     };
-    const loop = () => { if (time.isConnected) { draw(); requestAnimationFrame(loop); } };
-    if (perfLow) { draw(); setInterval(draw, 250); }          // low-performance mode: 4 updates a second
-    else requestAnimationFrame(loop);
+    // every frame in the normal mode; in the low-performance mode the milliseconds are hidden (tactical.css)
+    // and the per-second tick in mount() is the only redraw — 4 redraws a second made the digits jump
+    let raf = 0;
+    const loop = () => { raf = 0; if (!time.isConnected || perfLow()) return; draw(); raf = requestAnimationFrame(loop); };
+    const start = () => { if (!raf && !perfLow()) raf = requestAnimationFrame(loop); };
+    document.addEventListener('tt:perf', start);            // switched in the top bar: no reload needed
+    draw(); start();
     return draw;
   }
 
@@ -120,7 +124,7 @@ const TTClock = (() => {
       date.title = _t("{0} 年 {1} 月 {2} 日，星期{3}\nISO 週次：{4} 年第 {5} 週", d.getFullYear(), d.getMonth() + 1, d.getDate(), WEEK[d.getDay()], w.year, w.week);
     };
 
-    const hud = style === 'hud' ? mountHud(time, now, document.documentElement.dataset.perf === 'low') : null;
+    const hud = style === 'hud' ? mountHud(time, now, () => document.documentElement.dataset.perf === 'low') : null;
 
     let lastDay = -1;
     const tick = () => {
@@ -130,8 +134,9 @@ const TTClock = (() => {
       if (d.getDate() !== lastDay) { lastDay = d.getDate(); paintDate(d); }
     };
     tick();
-    // align ticks to the second boundary
-    setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (now().getMilliseconds()));
+    // each tick lands just after the next second boundary (re-aligned every time, so the seconds never drift late)
+    const next = () => setTimeout(() => { tick(); next(); }, 1000 - now().getMilliseconds() + 2);
+    next();
 
     sync().then(tick);
     setInterval(sync, 30 * 60 * 1000);

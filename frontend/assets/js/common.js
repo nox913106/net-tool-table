@@ -242,6 +242,7 @@ const TT = (() => {
     const next = store.get('perf') === 'low' ? 'normal' : 'low';
     store.set('perf', next);
     document.documentElement.dataset.perf = next;
+    document.dispatchEvent(new Event('tt:perf'));
     return next;
   }
 
