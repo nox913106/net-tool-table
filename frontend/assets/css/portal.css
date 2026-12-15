@@ -2303,7 +2303,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
   .kb-rg-list { max-height: 55vh; }
   .kb-rg-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kb-rg-presets .btn { height: 38px; }
-  .kb-rg-field .input { height: 40px; font-size: 16px; }   /* 16 px: iOS does not zoom into the box */
+  .kb-rg-field .input { height: 40px; font-size: 16px; padding: 0 8px; }   /* 16 px: iOS does not zoom into the box; narrow padding: an empty box's mm/dd/yyyy fits at 360 px */
 }
 .kb-exp { width: min(640px, 100%); }
 .kb-exp .modal-head h3 { display: flex; align-items: center; gap: 8px; }

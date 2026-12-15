@@ -142,7 +142,7 @@
         const style = TT.wbs.styleOf(card.card);
         const number = (x, lvl) => {
           x.code = String(serial++); x.lvl = lvl; x.prefix = TT.wbs.label(style, lvl);
-          x.kids.forEach((k, i) => number(k, [...lvl, i + 1]));
+          (x.all || x.kids).forEach((k, i) => number(k, [...lvl, i + 1]));   // a 時段 search leaves rows out: the numbers stay
         };
         number(card, []);
         const walk = (x, depth, path) => {

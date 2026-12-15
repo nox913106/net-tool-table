@@ -1130,7 +1130,12 @@ const TTBoard = window.TTBoard = (() => {
       const note = el('p', { class: 'kb-rg-note', role: 'status', 'aria-live': 'polite' });
       // typed dates apply when the typing is done (Enter, leaving the box, or a pause); an end before the start is not
       // applied while editing (the other box may be next) — 完成 swaps the two and applies them
+      // a button of the popover is being pressed: the date box's blur does not apply anything (the button does:
+      // 完成 applies the boxes, a preset its own range). Applying here would add or remove the warning above the
+      // buttons, so the button would move away from under the pointer and the click would be lost.
+      let pressing = false;
       const commit = (final = false) => {
+        if (!final && pressing) return;
         let a = fromIn.value || null, b = toIn.value || null;
         note.textContent = '';
         note.classList.remove('is-warn');
@@ -1170,6 +1175,11 @@ const TTBoard = window.TTBoard = (() => {
       pop.addEventListener('keydown', e => {
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePop(); }
       });
+      pop.addEventListener('mousedown', e => {
+        if (!e.target.closest('button')) return;
+        pressing = true;
+        addEventListener('mouseup', () => setTimeout(() => { pressing = false; }), { once: true, capture: true });   // after the click
+      }, true);
       document.body.append(pop);
       place();
       new ResizeObserver(() => place()).observe(pop);        // a note appeared: still all on the screen
