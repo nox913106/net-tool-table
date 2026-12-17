@@ -14,10 +14,12 @@ while it failed, nothing else synced. So:
     A file of at most one part goes in one plain request, as before.
   - Paced: one speed cap for attachment traffic of this copy, both ways (RATES; 自動 = 2 MB/s ≈ 16 Mbit/s,
     well under what an SSL VPN tunnel carries), small socket buffers so the cap holds on the wire too, and a
-    pause between parts. A failure halves the cap (down to FLOOR); a run of good parts raises it back slowly.
+    pause between parts. A transfer cut midway (download or upload) halves the cap (down to FLOOR); a run of good
+    parts, or CALM without a cut, raises it back one step at a time.
   - A file that fails waits before it is tried again: 30 s, 1, 2, 4 … up to 30 minutes (5 s when the attempt
     still moved the download forward). While the server cannot be reached the queue waits for the sync loop to
-    reach it again; it never probes the server by itself. 「立即下載」 puts a file first and tries it at once.
+    reach it again; it never probes the server by itself, and a request that got no answer at all holds the whole
+    queue for WAIT_FIRST (the next file is not tried right after). 「立即下載」 puts a file first and tries it at once.
   - A server from before parts (no Range) sends the whole file: taken the same way, paced, from the start.
 
 Uploads (PUT /api/sync/blob/{uid}) stay one request with the whole file, as the server expects; the body is
@@ -60,8 +62,11 @@ _jobs: dict = {}                  # uid → job (see _job)
 _seq = [0]
 _active: dict = {"uid": None}
 _wake: Optional[asyncio.Event] = None
-_pace = {"choice": "auto", "cap": RATES["auto"], "good": 0}
+_pace = {"choice": "auto", "cap": RATES["auto"], "good": 0, "cut": 0.0}
 _scanned = {"at": 0.0}
+_hold = {"until": 0.0}            # the server could not be reached at all: the whole queue waits (not file after file)
+_tasks: set = set()               # background rescans (a reference, so they are not collected half way)
+CALM = 300.0                      # no cut for this long: the cap goes up one step (×1.5) even without parts going through
 
 
 def _dir() -> Path:
@@ -71,7 +76,7 @@ def _dir() -> Path:
 
 
 def _ok_uid(uid) -> bool:
-    return isinstance(uid, str) and 0 < len(uid) <= 64 and uid.isalnum()
+    return isinstance(uid, str) and 0 < len(uid) <= 64 and uid.isascii() and uid.isalnum()
 
 
 def _part(uid: str) -> Path:
@@ -103,23 +108,33 @@ def _size(p: Path) -> int:
 
 def _forget_part(uid: str):
     for p in (_part(uid), _meta_path(uid)):
-        p.unlink(missing_ok=True)
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:                   # Windows: held open by an antivirus scan …; rescan removes it later
+            pass
 
 
 # ------------------------------------------------------------------ speed cap
 def set_choice(choice: str):
     if choice not in RATES:
         choice = "auto"
-    _pace.update(choice=choice, cap=RATES[choice], good=0)
+    _pace.update(choice=choice, cap=RATES[choice], good=0, cut=0.0)
 
 
 def cap() -> Optional[float]:
+    _calm()
     return _pace["cap"]
 
 
 def _slower():
     c = _pace["cap"] or UNCAPPED_STEP
-    _pace.update(cap=max(FLOOR, c / 2), good=0)
+    _pace.update(cap=max(FLOOR, c / 2), good=0, cut=time.monotonic())
+
+
+def _step_up():
+    base = RATES[_pace["choice"]]
+    c = _pace["cap"] * 1.5
+    _pace["cap"] = None if base is None and c >= UNCAPPED_STEP else min(c, base) if base else c
 
 
 def _faster():
@@ -127,9 +142,20 @@ def _faster():
     if _pace["good"] < GOOD_PARTS or _pace["cap"] is None:
         return
     _pace["good"] = 0
-    base = RATES[_pace["choice"]]
-    c = _pace["cap"] * 1.5
-    _pace["cap"] = None if base is None and c >= UNCAPPED_STEP else min(c, base) if base else c
+    _step_up()
+
+
+def _calm():
+    """A stepped-down cap also goes back up with time (one step per CALM without a cut), so one bad VPN moment does
+    not keep uploads (inside the sync cycle) and later downloads at the floor all day."""
+    if _pace["cap"] is not None and _pace["cut"] and time.monotonic() - _pace["cut"] >= CALM:
+        _pace["cut"] = time.monotonic() if _pace["cap"] * 1.5 < (RATES[_pace["choice"]] or UNCAPPED_STEP) else 0.0
+        _step_up()
+
+
+def upload_failed():
+    """A paced upload cut short (app/syncclient._http): the same step down as a download cut mid-file."""
+    _slower()
 
 
 class _Pacer:
@@ -140,7 +166,7 @@ class _Pacer:
         self.t = 0.0
 
     def take(self, n: int):
-        rate = _pace["cap"]
+        rate = cap()
         if not rate:
             return
         with self.lock:
@@ -203,7 +229,7 @@ class _SmallHTTPSHandler(urllib.request.HTTPSHandler):
 
 def _opener(cfg: dict):
     from .syncclient import _ssl
-    if _pace["cap"] is None:
+    if cap() is None:
         return urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ssl(cfg)))
     return urllib.request.build_opener(_SmallHTTPHandler(), _SmallHTTPSHandler(context=_ssl(cfg)))   # proxies as urlopen
 
@@ -214,7 +240,9 @@ def open_paced(cfg: dict, req: urllib.request.Request, raw: bytes, timeout: floa
         for i in range(0, len(raw), CHUNK):
             block = raw[i:i + CHUNK]
             PACER.take(len(block))
+            req.sent += len(block)            # (a cut after bytes went out steps the cap down: syncclient._http)
             yield block
+    req.sent = 0
     req.data = body()
     req.add_header("Content-Length", str(len(raw)))
     return _opener(cfg).open(req, timeout=timeout)
@@ -283,7 +311,9 @@ def _get(cfg: dict, uid: str, have: int, want: Optional[int], etag: Optional[str
         if res.status == 206:
             m = _CR.match(h.get("Content-Range") or "")
             if not m or int(m.group(1)) != have:
-                raise FileError("伺服器回應的範圍不正確")
+                raise FileError("伺服器回應的範圍不正確", 416)      # (416: what is here is dropped, the next try starts over)
+            if have and etag and out["etag"] and out["etag"] != etag:
+                raise FileError("伺服器的檔案已變更", 416)           # a part of another file (If-Range not honoured)
             out["total"] = int(m.group(3))
             mode = "ab"
         elif res.status == 200:
@@ -335,7 +365,9 @@ def enqueue(uids):
             _jobs[uid] = _job(uid)
             added = True
     if added:
-        asyncio.get_running_loop().create_task(rescan(force=True))
+        t = asyncio.get_running_loop().create_task(rescan(force=True))
+        _tasks.add(t)
+        t.add_done_callback(_tasks.discard)
 
 
 async def rescan(force: bool = False):
@@ -374,6 +406,8 @@ def _queue() -> list:
 
 def _next() -> Optional[dict]:
     now = time.time()
+    if now < _hold["until"]:
+        return None
     for j in _queue():
         if j["retry_at"] <= now:
             return j
@@ -396,7 +430,7 @@ async def startup(choice: Optional[str]):
 async def _worker():
     while True:
         try:
-            due = [j["retry_at"] for j in _jobs.values() if j["state"] == "wait"]
+            due = [j["retry_at"] for j in _jobs.values() if j["state"] == "wait"] + ([_hold["until"]] if _hold["until"] else [])
             delay = max(0.5, min([10.0] + [d - time.time() for d in due]))
             try:
                 await asyncio.wait_for(_wake.wait(), delay)
@@ -514,18 +548,18 @@ async def _finish(job: dict):
         return
     db = await get_db()
     try:
-        cur = await db.execute("SELECT 1 FROM task_images WHERE uid = ? AND stored = ''", (uid,))
-        if not await cur.fetchone():
-            img.remove([stored])
-        else:
-            await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
-            await db.execute("UPDATE task_images SET stored = ? WHERE uid = ?", (stored, uid))
-            await db.execute("DELETE FROM sync_ctx")
+        await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
+        cur = await db.execute("UPDATE task_images SET stored = ? WHERE uid = ? AND stored = ''", (stored, uid))
+        taken = cur.rowcount > 0                           # (one statement: a sync removing the row meanwhile wins)
+        await db.execute("DELETE FROM sync_ctx")
+        if taken:
             await db.execute("INSERT OR IGNORE INTO sync_sent_blobs (uid) VALUES (?)", (uid,))
             await db.execute(sync.BUMP)                    # open pages show the file now (GET /api/sync/wait)
-            await db.commit()
+        await db.commit()
     finally:
         await db.close()
+    if not taken:
+        img.remove([stored])
     _jobs.pop(uid, None)
     _forget_part(uid)
     if job["logged"] or len(data) >= LOG_SIZE:
@@ -548,6 +582,9 @@ async def _failed(job: dict, e: FileError, moved: int):
         wait = min(WAIT_MAX, WAIT_FIRST * 2 ** (job["fails"] - 1))
     if e.status == 404:
         wait = max(wait, 600.0)
+    if (not e.status or e.status in (502, 503, 504)) and not e.mid and not moved:
+        _hold["until"] = time.time() + min(wait, WAIT_FIRST)   # no answer at all (refused, DNS, no route, timeout, the
+        #                                                        app behind nginx down): the server, not this file — all wait
     job.update(state="wait", retry_at=time.time() + wait, done=_size(_part(job["uid"])))
     at = time.strftime("%H:%M", time.localtime(job["retry_at"]))
     await _log(job, "{0}：下載中斷，已下載 {1}／{2}（{3}），{4} 重試", job["name"] or job["uid"][:8], size_text(job["done"]),
@@ -595,7 +632,7 @@ def summary() -> dict:
             "failed": len(failing), "bad": sum(1 for j in _jobs.values() if j["state"] == "bad"),
             "next_retry": min((j["retry_at"] for j in failing), default=None),
             "error": failing[0]["error"] if failing else None,
-            "rate": _pace["choice"], "cap": _pace["cap"]}
+            "rate": _pace["choice"], "cap": cap()}
 
 
 async def _uid_of(image_id: int):
@@ -640,6 +677,7 @@ async def now(image_id: int) -> Optional[dict]:
         j = _jobs.get(r["uid"])
         if j:
             j["order"] = min(x["order"] for x in _jobs.values()) - 1
+            _hold["until"] = 0.0
             if j["state"] in ("wait", "bad"):
                 j.update(state="queued", retry_at=0.0, fails=0)
             kick()

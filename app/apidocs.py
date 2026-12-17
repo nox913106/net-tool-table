@@ -286,7 +286,7 @@ DOC_EN = {"「立即從 AD 更新」": "“Refresh from AD now”", "全部 / �
           "帳號管理 / 組織架構": "Accounts / Org chart", "過期未結案": "Overdue", "結案摘要": "closure summary", "活動紀錄": "activity log",
           "轉成卡片": "Turn into a card", "一般維運": "everyday ops", "生成專案": "Generate project", "AI 助理": "AI assistant",
           "歷史區": "history area", "系統ID": "System ID", "賈維斯": "Jarvis", "卡住": "blocked", "上級": "manager",
-          "例外": "exceptions", "日報": "daily report", "並行": "parallel"}
+          "例外": "exceptions", "日報": "daily report", "並行": "parallel", "「立即下載」": "“Download now”"}
 
 
 def _en(text: str) -> str:

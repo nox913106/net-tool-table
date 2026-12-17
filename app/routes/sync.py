@@ -1836,15 +1836,20 @@ _RANGE = re.compile(r"^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$", re.I)
 
 
 def _blob_sha(p, key) -> str:
-    if key not in _SHA:
-        h = hashlib.sha256()
-        with open(p, "rb") as f:
-            for block in iter(lambda: f.read(1024 * 1024), b""):
-                h.update(block)
+    got = _SHA.get(key)
+    if got:
+        return got
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    try:                                    # (threads: another request may trim the cache at the same moment)
         while len(_SHA) >= 256:
-            _SHA.pop(next(iter(_SHA)))
-        _SHA[key] = h.hexdigest()
-    return _SHA[key]
+            _SHA.pop(next(iter(_SHA)), None)
+    except (RuntimeError, StopIteration):
+        pass
+    _SHA[key] = h.hexdigest()
+    return h.hexdigest()
 
 
 def blob_range(header: Optional[str], size: int):

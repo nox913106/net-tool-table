@@ -3887,7 +3887,7 @@ const TTBoard = window.TTBoard = (() => {
         const x = canEdit() && !f.uploading ? el('button', { class: 'kb-ed-file-x', type: 'button', 'aria-label': _t('移除附件'), title: _t('移除'), html: svg('x') }) : null;
         x?.addEventListener('click', () => removeCardImage(f));
         return el('div', { class: 'kb-ed-file' + (f.uploading ? ' is-uploading' : '') }, el('span', { class: 'kb-ed-file-kind' }, badge),
-          name, el('span', { class: 'kb-ed-file-size', text: f.uploading ? _t('上傳中…') : f.missing ? _t('{0} · 尚未下載', sizeText(f.size)) : sizeText(f.size) }), dl, x);
+          name, el('span', { class: 'kb-ed-file-size' + (f.missing ? ' is-missing' : ''), text: f.uploading ? _t('上傳中…') : f.missing ? _t('{0} · 尚未下載', sizeText(f.size)) : sizeText(f.size) }), dl, x);
       });
       filesPane.replaceChildren(...[drop, list.length ? el('div', { class: 'kb-ed-file-list' }, list) : el('p', { class: 'kb-ed-muted', text: _t('沒有附件') })].filter(Boolean));
       paintTabs();

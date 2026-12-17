@@ -152,6 +152,9 @@ def _http(cfg: dict, method: str, path: str, body=None, raw: Optional[bytes] = N
         with res:
             return res.read()
     except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as e:
+        if paced and getattr(req, "sent", 0) and not isinstance(e, urllib.error.HTTPError):
+            from . import syncfiles
+            syncfiles.upload_failed()                # cut while sending a file: slower next time, as for downloads
         raise _fail(e, cfg, token)
 
 
@@ -409,7 +412,10 @@ async def sync_now():
             _status.update(online=True, error=None, last_ok=time.time())
             _retry.update(at=0, wait=5.0)
             from . import syncfiles
-            await syncfiles.rescan()
+            try:
+                await syncfiles.rescan()
+            except Exception:                        # (a file it could not look at: the sync itself went fine)
+                pass
             syncfiles.kick()                         # attachments come down after (never inside) a sync cycle
         except SyncError as e:
             _status.update(online=False if e.offline else True, error=str(e))

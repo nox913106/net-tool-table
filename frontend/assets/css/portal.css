@@ -997,6 +997,8 @@ button.kb-ed-pv:hover { background: var(--surface-hover); }
 .kb-ed-file-name:hover { color: var(--accent); }
 span.kb-ed-file-name { cursor: default; }
 .kb-ed-file-size { flex: none; font-family: var(--mono); font-size: 12.5px; color: var(--text-3); }
+/* 「· 尚未下載」 (a standalone copy): on a phone it wraps under the size instead of squeezing the file name */
+@media (max-width: 600px) { .kb-ed-file-size.is-missing { flex: 0 1 auto; min-width: 0; max-width: 42%; text-align: right; } }
 .kb-ed-file-x { flex: none; display: grid; place-items: center; width: 28px; height: 28px; color: var(--text-3); }
 .kb-ed-file-x:hover { color: var(--danger); background: var(--surface-2); }
 .kb-ed-file-x svg { width: 14px; height: 14px; }
