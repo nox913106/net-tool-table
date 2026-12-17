@@ -834,7 +834,7 @@ async def _enrich(db, rows: List[dict], user: dict) -> List[dict]:
     rollup = await _rollup(db, ids, user.get("id"))
     dep_map = await deps_out(db, [r.get("deps") for r in rows])
     pics = {}
-    cur = await db.execute(f"""SELECT id, task_id, name, size, kind FROM task_images
+    cur = await db.execute(f"""SELECT id, task_id, name, size, kind, stored = '' AS missing FROM task_images
                                WHERE task_id IN ({marks}) AND comment_id IS NULL AND pending = 0 ORDER BY id""", ids)
     for im in await cur.fetchall():
         pics.setdefault((im["task_id"], im["kind"]), []).append(image_dict(im))
@@ -957,8 +957,11 @@ async def _rollup(db, ids: List[int], me) -> dict:
 
 
 def image_dict(im) -> dict:
-    return {"id": im["id"], "name": im["name"], "kind": im["kind"], "size": im["size"],
-            "url": f"/api/tasks/{im['task_id']}/images/{im['id']}"}
+    out = {"id": im["id"], "name": im["name"], "kind": im["kind"], "size": im["size"],
+           "url": f"/api/tasks/{im['task_id']}/images/{im['id']}"}
+    if "missing" in im.keys() and im["missing"]:      # a standalone copy: the file is still coming from the server
+        out["missing"] = True
+    return out
 
 
 async def _one(db, task_id: int, user: dict) -> dict:
@@ -2857,7 +2860,7 @@ async def list_comments(task_id: int, request: Request):
                                   LEFT JOIN users a ON a.id = c.assignee_id
                                   WHERE c.task_id = ? ORDER BY c.id""", (task_id,))
         rows = await cur.fetchall()
-        cur = await db.execute("""SELECT id, task_id, comment_id, name, size, kind FROM task_images
+        cur = await db.execute("""SELECT id, task_id, comment_id, name, size, kind, stored = '' AS missing FROM task_images
                                   WHERE task_id = ? AND comment_id IS NOT NULL ORDER BY id""", (task_id,))
         pics = {}
         for im in await cur.fetchall():
@@ -4161,6 +4164,8 @@ async def get_image(task_id: int, image_id: int, request: Request):
         im = await _image_row(db, task_id, image_id)
     finally:
         await db.close()
+    if im["stored"] == "":                            # a standalone copy: not downloaded from the server yet
+        raise HTTPException(status_code=404, detail="附件還在從伺服器下載，請稍後再開")
     p = img.path(im["stored"])
     if not p or not p.is_file():
         raise HTTPException(status_code=404, detail="附件檔案不見了")

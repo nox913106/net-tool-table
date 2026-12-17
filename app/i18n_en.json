@@ -1002,5 +1002,22 @@
  "下期預定 {0}": "Next period {0}",
  "已排除 {0} 項": "{0} {0|item|items} left out",
  "卡片 {0}、子任務 {1}；看板「時段內的工作」排除 {2} 項後的項目": "{0} {0|card|cards}, {1} {1|subtask|subtasks}; the board's “Work in these dates” without the {2} {2|item|items} left out",
- "這段時間符合的工作都已排除，沒有可以匯出的內容": "All the work that matches these dates was left out; there is nothing to export"
+ "這段時間符合的工作都已排除，沒有可以匯出的內容": "All the work that matches these dates was left out; there is nothing to export",
+ "{0}：下載中斷，已下載 {1}／{2}（{3}），{4} 重試": "{0}: download interrupted at {1} of {2} ({3}); retrying at {4}",
+ "{0}：已下載（{1}）": "{0}: downloaded ({1})",
+ "{0}：無法使用（{1}）": "{0}: cannot be used ({1})",
+ "伺服器上找不到這個檔案": "The file is not on the server",
+ "伺服器的檔案已變更": "The file on the server has changed",
+ "連線逾時（30 秒沒有收到資料）": "Timed out (no data for 30 seconds)",
+ "伺服器拒絕連線": "The server refused the connection",
+ "找不到伺服器（DNS）": "Server not found (DNS)",
+ "連線被中斷": "The connection was cut",
+ "無法驗證伺服器憑證": "The server's certificate could not be verified",
+ "網路錯誤（{0}）": "Network error ({0})",
+ "下載失敗（{0}）": "Download failed ({0})",
+ "伺服器回應的範圍不正確": "The server answered with the wrong part of the file",
+ "檔案大小不符": "The file size does not match",
+ "檔案檢查碼不符": "The file checksum does not match",
+ "下載速度設定無效": "Invalid download speed setting",
+ "附件還在從伺服器下載，請稍後再開": "The attachment is still downloading from the server; open it again in a moment"
 }

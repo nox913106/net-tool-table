@@ -15,6 +15,7 @@ Windows DPAPI on the portable edition, so a copied data folder cannot be used el
 """
 import asyncio
 import base64
+import http.client
 import secrets
 import json
 import os
@@ -99,25 +100,31 @@ def _unprotect(stored: Optional[str]) -> Optional[str]:
 
 
 # ------------------------------------------------------------------ HTTP
-def _http(cfg: dict, method: str, path: str, body=None, raw: Optional[bytes] = None, timeout: float = 60,
-          token: bool = True) -> bytes:
+def _request(cfg: dict, method: str, path: str, body=None, raw=None, token: bool = True,
+             headers: Optional[dict] = None) -> urllib.request.Request:
     url = cfg["server"] + path
-    headers = {"X-Tool-Table": "1", "User-Agent": "ToolTable-Portable-Sync"}
+    h = {"X-Tool-Table": "1", "User-Agent": "ToolTable-Portable-Sync", **(headers or {})}
     data = None
     if raw is not None:
         data = raw
-        headers["Content-Type"] = "application/octet-stream"
+        h["Content-Type"] = "application/octet-stream"
     elif body is not None:
         data = json.dumps(body, ensure_ascii=False).encode()
-        headers["Content-Type"] = "application/json"
+        h["Content-Type"] = "application/json"
     if token and cfg.get("token"):
-        headers["Authorization"] = "Bearer " + cfg["token"]
-    req = urllib.request.Request(url, data=data, method=method, headers=headers)
-    ctx = ssl.create_default_context() if cfg.get("verify", True) else ssl._create_unverified_context()
-    try:
-        with urllib.request.urlopen(req, timeout=timeout, context=ctx if url.startswith("https") else None) as res:
-            return res.read()
-    except urllib.error.HTTPError as e:
+        h["Authorization"] = "Bearer " + cfg["token"]
+    return urllib.request.Request(url, data=data, method=method, headers=h)
+
+
+def _ssl(cfg: dict):
+    return ssl.create_default_context() if cfg.get("verify", True) else ssl._create_unverified_context()
+
+
+def _fail(e: Exception, cfg: dict, token: bool = True) -> "SyncError":
+    """An error of a request to the server → SyncError (offline = the server could not be reached)."""
+    if isinstance(e, SyncError):
+        return e
+    if isinstance(e, urllib.error.HTTPError):
         try:
             detail = json.loads(e.read() or b"{}").get("detail")
         except Exception:
@@ -125,19 +132,32 @@ def _http(cfg: dict, method: str, path: str, body=None, raw: Optional[bytes] = N
         msg = detail if isinstance(detail, str) else f"伺服器回應 HTTP {e.code}"
         if e.code == 401 and token and cfg.get("token"):      # the device link, not a wrong password while connecting
             msg = "伺服器不再接受這台電腦的連結（可能已被移除或太久沒有同步），請重新連線"
-        raise SyncError(msg, offline=e.code in (502, 503, 504), status=e.code)
-    except ssl.SSLError as e:
-        raise SyncError(f"無法驗證伺服器憑證：{e.reason or e}", offline=False)
-    except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError) as e:
-        reason = getattr(e, "reason", e)
-        if isinstance(reason, ssl.SSLError):
-            raise SyncError(f"無法驗證伺服器憑證：{reason.reason or reason}", offline=False)
-        raise SyncError(f"連不到伺服器（{reason}）", offline=True)
+        return SyncError(msg, offline=e.code in (502, 503, 504), status=e.code)
+    reason = getattr(e, "reason", e) if isinstance(e, urllib.error.URLError) else e
+    if isinstance(reason, ssl.SSLError) and not isinstance(reason, (ssl.SSLEOFError, ssl.SSLZeroReturnError)):
+        return SyncError(f"無法驗證伺服器憑證：{reason.reason or reason}", offline=False)
+    return SyncError(f"連不到伺服器（{reason}）", offline=True)       # (a TLS connection cut short counts as offline)
 
 
-async def _call(cfg, method, path, body=None, raw=None, timeout=60, token=True, as_json=True):
+def _http(cfg: dict, method: str, path: str, body=None, raw: Optional[bytes] = None, timeout: float = 60,
+          token: bool = True, paced: bool = False) -> bytes:
+    """paced: an attachment upload, written in chunks at the attachment speed cap (app/syncfiles.py)."""
+    req = _request(cfg, method, path, body, raw, token)
+    try:
+        if paced and raw is not None:
+            from . import syncfiles
+            res = syncfiles.open_paced(cfg, req, raw, timeout)
+        else:
+            res = urllib.request.urlopen(req, timeout=timeout, context=_ssl(cfg) if req.full_url.startswith("https") else None)
+        with res:
+            return res.read()
+    except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as e:
+        raise _fail(e, cfg, token)
+
+
+async def _call(cfg, method, path, body=None, raw=None, timeout=60, token=True, as_json=True, paced=False):
     loop = asyncio.get_running_loop()
-    data = await loop.run_in_executor(None, lambda: _http(cfg, method, path, body, raw, timeout, token))
+    data = await loop.run_in_executor(None, lambda: _http(cfg, method, path, body, raw, timeout, token, paced))
     if not as_json:
         return data
     try:
@@ -225,7 +245,13 @@ async def startup():
             await db.commit()
     finally:
         await db.close()
-    _task = [asyncio.create_task(_loop()), asyncio.create_task(_listen())]
+    from . import syncfiles
+    db = await get_db()
+    try:
+        rate = await sync.state(db, "blob_rate", "auto")
+    finally:
+        await db.close()
+    _task = [asyncio.create_task(_loop()), asyncio.create_task(_listen()), await syncfiles.startup(rate)]
     return _task
 
 
@@ -382,6 +408,9 @@ async def sync_now():
             await _profile(cfg)
             _status.update(online=True, error=None, last_ok=time.time())
             _retry.update(at=0, wait=5.0)
+            from . import syncfiles
+            await syncfiles.rescan()
+            syncfiles.kick()                         # attachments come down after (never inside) a sync cycle
         except SyncError as e:
             _status.update(online=False if e.offline else True, error=str(e))
             _retry["at"] = time.time() + _retry["wait"]
@@ -601,7 +630,7 @@ async def _pull(cfg):
         finally:
             await db.close()
         img.remove(rep.files_removed + removed)
-        await _fetch_blobs(cfg, rep.need_blobs)
+        _files_wanted(rep.need_blobs)
         if rep.nodes:
             await _fetch_icons(cfg)
         if rep.nodes:
@@ -784,31 +813,12 @@ async def _public_reconcile(db, visible: set) -> bool:
     return True
 
 
-async def _fetch_blobs(cfg, uids):
-    for uid in uids:
-        try:
-            data = await _call(cfg, "GET", f"/api/sync/blob/{uid}", as_json=False, timeout=120)
-        except SyncError as e:
-            if e.status == 404:
-                continue
-            raise
-        db = await get_db()
-        try:
-            cur = await db.execute("SELECT name FROM task_images WHERE uid = ? AND stored = ''", (uid,))
-            r = await cur.fetchone()
-            if not r:
-                continue
-            try:
-                stored, _, _ = img.store(data, r[0] or "")
-            except ValueError:
-                continue
-            await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
-            await db.execute("UPDATE task_images SET stored = ? WHERE uid = ?", (stored, uid))
-            await db.execute("DELETE FROM sync_ctx")
-            await db.execute("INSERT OR IGNORE INTO sync_sent_blobs (uid) VALUES (?)", (uid,))
-            await db.commit()
-        finally:
-            await db.close()
+def _files_wanted(uids):
+    """Attachment files this copy does not have yet: fetched in the background (app/syncfiles.py), so a big file on a
+    slow or dropping VPN never holds up or fails the sync of cards, comments and this copy's own changes."""
+    if uids:
+        from . import syncfiles
+        syncfiles.enqueue(uids)
 
 
 def _icon_file(name):
@@ -882,7 +892,8 @@ async def _push(cfg):
         p = img.path(stored)
         if not p or not p.is_file():
             continue
-        await _call(cfg, "PUT", f"/api/sync/blob/{uid}?name={urllib.parse.quote(name or stored)}", raw=p.read_bytes(), timeout=300)
+        await _call(cfg, "PUT", f"/api/sync/blob/{uid}?name={urllib.parse.quote(name or stored)}", raw=p.read_bytes(), timeout=300,
+                    paced=True)                       # at the attachment speed cap: a big file must not drop a VPN tunnel
         db = await get_db()
         try:
             await db.execute("INSERT OR IGNORE INTO sync_sent_blobs (uid) VALUES (?)", (uid,))
@@ -909,7 +920,7 @@ async def _push(cfg):
     finally:
         await db.close()
     img.remove(rep.files_removed)
-    await _fetch_blobs(cfg, rep.need_blobs)
+    _files_wanted(rep.need_blobs)
     if rep.applied:
         _status["rev"] += 1
         sync.poke()
@@ -991,6 +1002,7 @@ STATUS_EN = {"recurring": "Recurring", "overdue": "Overdue", "new": "New", "ongo
 
 
 async def status() -> dict:
+    from . import syncfiles
     db = await get_db()
     try:
         cfg = await _cfg(db)
@@ -1006,7 +1018,22 @@ async def status() -> dict:
             "user": {"username": user.get("username"), "display_name": user.get("display_name"), "role": user.get("role")} if user else None,
             "online": _status["online"], "syncing": _status["syncing"], "pending": pending, "conflicts": conflicts,
             "last_ok": _status["last_ok"], "last_try": _status["last_try"], "error": _status["error"],
-            "rev": _status["rev"], "device": device, "verify": cfg.get("verify", True), "update": update_status()}
+            "rev": _status["rev"], "device": device, "verify": cfg.get("verify", True), "update": update_status(),
+            "files": syncfiles.summary()}
+
+
+async def set_blob_rate(choice: str):
+    """單機版 attachment speed: auto (2 MB/s, recommended) | 1m | 512k | off (no cap)."""
+    from . import syncfiles
+    if choice not in syncfiles.RATES:
+        raise HTTPException(status_code=400, detail="下載速度設定無效")
+    db = await get_db()
+    try:
+        await sync.set_state(db, "blob_rate", choice)
+        await db.commit()
+    finally:
+        await db.close()
+    syncfiles.set_choice(choice)
 
 
 async def _display(db, table, field, raw):

@@ -1837,7 +1837,7 @@ const TTBoard = window.TTBoard = (() => {
           box.addEventListener('change', () => toggleSelect(t.id, box.checked));
           return el('label', { class: 'kb-select', title: _t('選取') }, box);
         })() : null,
-        t.images?.length ? el('div', { class: 'kb-cover' }, el('img', { src: t.images[0].url, alt: '', loading: 'lazy', draggable: 'false' })) : null,
+        t.images?.some(x => !x.missing) ? el('div', { class: 'kb-cover' }, el('img', { src: t.images.find(x => !x.missing).url, alt: '', loading: 'lazy', draggable: 'false' })) : null,
         el('div', { class: 'kb-card-title' },
           t.priority === 'high' ? el('span', { class: 'kb-flag', title: _t('高優先'), html: svg('flag') }) : null,
           el('span', { text: t.title }),
@@ -2106,19 +2106,36 @@ const TTBoard = window.TTBoard = (() => {
   /** A local file waiting to upload, shaped like a server attachment. */
   const localItem = f => ({ name: f.name, kind: isImageFile(f) ? 'image' : 'file', size: f.size, preview: isImageFile(f) ? URL.createObjectURL(f) : null, file: f });
 
+  /** A standalone copy: an attachment whose file is still coming from the server (item.missing) — say so, offer
+   *  「立即下載」 and open it once it is here (sync.js). */
+  function pendingFile(item, open) {
+    if (window.TTSync && TTSync.pendingFile) TTSync.pendingFile(item, open);
+    else toast(_t('附件還在從伺服器下載，請稍後再開'), true);
+  }
+  // false when the browser blocked the new tab (no click behind it): the waiting dialog then offers 「開啟」
+  const openFile = f => () => { const w = window.open(f.url, '_blank'); if (!w) return false; try { w.opener = null; } catch { /* other origin */ } return true; };
+
   /** Thumbnails for images + rows for documents. onRemove(item) adds a × button. */
   function thumbs(list, { onRemove, size = 'md' } = {}) {
     const images = list.filter(x => x.kind !== 'file');
     const files = list.filter(x => x.kind === 'file');
+    const ready = images.filter(x => !x.missing);
     const removeBtn = item => {
       const x = el('button', { type: 'button', class: 'kb-thumb-x', 'aria-label': _t('移除附件'), title: _t('移除'), html: svg('x') });
       x.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); onRemove(item); });
       return x;
     };
-    const grid = images.length ? el('div', { class: `kb-thumbs size-${size}` }, images.map((im, i) => {
+    const grid = images.length ? el('div', { class: `kb-thumbs size-${size}` }, images.map(im => {
+      if (im.missing) {
+        const wait = el('button', { type: 'button', class: 'kb-thumb-wait', 'aria-label': _t('{0}：尚未下載', im.name || _t('圖片')), html: svg('download') });
+        const t = el('div', { class: 'kb-thumb is-missing', title: _t('{0}：尚未下載', im.name || '') }, wait);
+        wait.addEventListener('click', e => { e.stopPropagation(); pendingFile(im, () => viewImages([{ ...im, missing: false }], 0)); });
+        if (onRemove) t.append(removeBtn(im));
+        return t;
+      }
       const pic = el('img', { src: im.url || im.preview, alt: im.name || _t('圖片'), loading: 'lazy', draggable: 'false' });
       const t = el('div', { class: 'kb-thumb' + (im.uploading ? ' is-uploading' : ''), title: im.name || '' }, pic);
-      pic.addEventListener('click', e => { e.stopPropagation(); viewImages(images, i); });
+      pic.addEventListener('click', e => { e.stopPropagation(); viewImages(ready, ready.indexOf(im)); });
       if (onRemove && !im.uploading) t.append(removeBtn(im));
       return t;
     })) : null;
@@ -2126,12 +2143,15 @@ const TTBoard = window.TTBoard = (() => {
       const ext = extOf(f.name);
       const badge = el('span', { class: 'kb-file-ext', style: { '--ext': EXT_COLOR[ext] || 'var(--text-3)' }, text: (ext || 'file').slice(0, 4).toUpperCase() });
       const body = el('span', { class: 'kb-file-text' }, el('span', { class: 'kb-file-name', text: f.name || _t('檔案') }),
-        el('small', { text: f.uploading ? _t('上傳中…') : sizeText(f.size) }));
-      const open = f.url
+        el('small', { text: f.uploading ? _t('上傳中…') : f.missing ? _t('{0} · 尚未下載', sizeText(f.size)) : sizeText(f.size) }));
+      const open = f.missing
+        ? el('button', { type: 'button', class: 'kb-file-open', title: _t('{0}：尚未下載', f.name || '') }, badge, body)
+        : f.url
         ? el('a', { class: 'kb-file-open', href: f.url, target: '_blank', rel: 'noopener', title: _t("開啟 {0}", f.name || '') }, badge, body)
         : el('span', { class: 'kb-file-open' }, badge, body);
-      const row = el('div', { class: 'kb-file' + (f.url ? ' has-link' : '') + (f.uploading ? ' is-uploading' : '') }, open);
-      if (f.url) {
+      if (f.missing) open.addEventListener('click', e => { e.stopPropagation(); pendingFile(f, openFile(f)); });
+      const row = el('div', { class: 'kb-file' + (f.url ? ' has-link' : '') + (f.uploading ? ' is-uploading' : '') + (f.missing ? ' is-missing' : '') }, open);
+      if (f.url && !f.missing) {
         const dl = el('a', { class: 'kb-file-dl', href: f.url + '?download=1', download: f.name || '', title: _t('下載'), 'aria-label': _t('下載'), html: svg('download') });
         dl.addEventListener('click', e => e.stopPropagation());
         row.append(dl);
@@ -3851,21 +3871,23 @@ const TTBoard = window.TTBoard = (() => {
       add?.addEventListener('click', () => pickFiles(addCardImages));
       const drop = canEdit() ? el('div', { class: 'kb-ed-drop' }, el('div', {}, el('span', { text: _t('把檔案拖到這裡，或 ') }), add),
         el('div', { class: 'kb-ed-hint', text: _t('圖片、PDF、Office、md／json／yaml／toml／txt／py／rs／mermaid；也可以 Ctrl+V 貼上') + (task ? _t('，加入後立即儲存') : _t('，按「建立」時一起上傳')) })) : null;
-      const images = cardImages.filter(x => x.kind !== 'file');
+      const images = cardImages.filter(x => x.kind !== 'file' && !x.missing);
       const list = cardImages.map(f => {
         const isImg = f.kind !== 'file', ext = extOf(f.name || '');
-        const badge = isImg && (f.url || f.preview)
+        const badge = isImg && !f.missing && (f.url || f.preview)
           ? el('img', { class: 'kb-ed-file-pic', src: f.url || f.preview, alt: '', loading: 'lazy' })
           : el('span', { class: 'kb-file-ext', style: { '--ext': EXT_COLOR[ext] || 'var(--text-3)' }, text: (ext || 'file').slice(0, 4).toUpperCase() });
-        const name = isImg ? el('button', { class: 'kb-ed-file-name', type: 'button', text: f.name || _t('圖片'), title: _t('檢視') })
+        const name = f.missing ? el('button', { class: 'kb-ed-file-name', type: 'button', text: f.name || _t('檔案'), title: _t('{0}：尚未下載', f.name || '') })
+          : isImg ? el('button', { class: 'kb-ed-file-name', type: 'button', text: f.name || _t('圖片'), title: _t('檢視') })
           : f.url ? el('a', { class: 'kb-ed-file-name', href: f.url, target: '_blank', rel: 'noopener', text: f.name || _t('檔案'), title: _t("開啟 {0}", f.name || '') })
           : el('span', { class: 'kb-ed-file-name', text: f.name || _t('檔案') });
-        if (isImg) name.addEventListener('click', () => viewImages(images, images.indexOf(f)));
-        const dl = f.url ? el('a', { class: 'kb-file-dl', href: f.url + '?download=1', download: f.name || '', title: _t('下載'), 'aria-label': _t('下載'), html: svg('download') }) : null;
+        if (f.missing) name.addEventListener('click', () => pendingFile(f, isImg ? () => viewImages([{ ...f, missing: false }], 0) : openFile(f)));
+        else if (isImg) name.addEventListener('click', () => viewImages(images, images.indexOf(f)));
+        const dl = f.url && !f.missing ? el('a', { class: 'kb-file-dl', href: f.url + '?download=1', download: f.name || '', title: _t('下載'), 'aria-label': _t('下載'), html: svg('download') }) : null;
         const x = canEdit() && !f.uploading ? el('button', { class: 'kb-ed-file-x', type: 'button', 'aria-label': _t('移除附件'), title: _t('移除'), html: svg('x') }) : null;
         x?.addEventListener('click', () => removeCardImage(f));
         return el('div', { class: 'kb-ed-file' + (f.uploading ? ' is-uploading' : '') }, el('span', { class: 'kb-ed-file-kind' }, badge),
-          name, el('span', { class: 'kb-ed-file-size', text: f.uploading ? _t('上傳中…') : sizeText(f.size) }), dl, x);
+          name, el('span', { class: 'kb-ed-file-size', text: f.uploading ? _t('上傳中…') : f.missing ? _t('{0} · 尚未下載', sizeText(f.size)) : sizeText(f.size) }), dl, x);
       });
       filesPane.replaceChildren(...[drop, list.length ? el('div', { class: 'kb-ed-file-list' }, list) : el('p', { class: 'kb-ed-muted', text: _t('沒有附件') })].filter(Boolean));
       paintTabs();

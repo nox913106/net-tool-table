@@ -202,7 +202,7 @@ SUMMARY = {
     "POST /api/sync/pull": "下載伺服器的修改",
     "GET /api/sync/people": "人員搜尋（給單機版）",
     "PUT /api/sync/blob/{uid}": "上傳附件檔案",
-    "GET /api/sync/blob/{uid}": "下載附件檔案",
+    "GET /api/sync/blob/{uid}": "下載附件檔案（Range 可分段下載、中斷後接續）",
     "PUT /api/sync/icon/{name}": "上傳個人區連結用的圖示",
     "GET /api/sync/client": "單機版：同步狀態",
     "POST /api/sync/client/connect": "單機版：連線到伺服器",
@@ -210,6 +210,9 @@ SUMMARY = {
     "POST /api/sync/client/disconnect": "單機版：中斷連線",
     "GET /api/sync/client/log": "單機版：同步紀錄與衝突",
     "POST /api/sync/client/resolve": "單機版：處理衝突",
+    "POST /api/sync/client/rate": "單機版：附件下載速度上限",
+    "GET /api/sync/client/file/{image_id}": "單機版：還沒下載的附件排第幾、進度、下次重試",
+    "POST /api/sync/client/file/{image_id}/now": "單機版：立即下載這個附件",
     # 其他
     "GET /api/health": "健康檢查",
     "GET /api/time": "伺服器時間（毫秒）",

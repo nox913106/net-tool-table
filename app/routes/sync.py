@@ -7,7 +7,8 @@ Server edition — used by standalone copies, with Authorization: Bearer <device
   POST /api/sync/push            {rows, tombs, users} → what the server holds where it refused or knew better
   POST /api/sync/pull            {since, want} → changes after `since`, cards the account can see
   PUT  /api/sync/blob/{uid}      an attachment's file, uploaded before its row
-  GET  /api/sync/blob/{uid}      an attachment's file
+  GET  /api/sync/blob/{uid}      an attachment's file; Range: bytes=a-b gives one part (206; ETag / If-Range,
+                                 X-Blob-SHA256 to check the whole), so a copy resumes a download cut short
   GET  /api/sync/devices         (signed in) my linked standalone copies; DELETE /api/sync/devices/{id}
   GET  /api/sync/version         (public) the program version standalone copies must run → {build, deps, sha256, size}
   GET  /api/sync/package         (device token / signed in) that program as a zip: a copy updates itself with it
@@ -24,6 +25,9 @@ Standalone copy (portable edition, no login)
   POST /api/sync/client/disconnect
   GET  /api/sync/client/log      conflicts (both versions kept) and refused / deleted notes
   POST /api/sync/client/resolve  {id, keep: mine|theirs}
+  POST /api/sync/client/rate     {rate: auto|1m|512k|off} attachment speed cap (app/syncfiles.py)
+  GET  /api/sync/client/file/{image_id}       an attachment not downloaded yet: queue place, progress, next retry
+  POST /api/sync/client/file/{image_id}/now   「立即下載」: that attachment first
 """
 import hashlib
 import json
@@ -33,7 +37,6 @@ import time
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .. import config as C
@@ -1824,9 +1827,64 @@ async def put_icon(name: str, request: Request):
     return {"success": True}
 
 
+# A standalone copy fetches big files in parts (Range: bytes=a-b, resumed after a dropped VPN tunnel). The stored
+# file never changes (another upload is another random name), so that name and the size are a strong validator:
+# ETag / If-Range. X-Blob-SHA256 lets the copy check the joined parts. Without Range: the whole file (older copies).
+BLOB_CHUNK = 64 * 1024
+_SHA: dict = {}                     # (stored, size, mtime) → sha256 (a file is hashed once, not once per part)
+_RANGE = re.compile(r"^\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*$", re.I)
+
+
+def _blob_sha(p, key) -> str:
+    if key not in _SHA:
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            for block in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(block)
+        while len(_SHA) >= 256:
+            _SHA.pop(next(iter(_SHA)))
+        _SHA[key] = h.hexdigest()
+    return _SHA[key]
+
+
+def blob_range(header: Optional[str], size: int):
+    """One byte range of a Range header → (start, end) inclusive; None = send the whole file (no Range, several
+    ranges or one that cannot be read: RFC 9110 lets a server ignore it); 'unsatisfiable' → 416."""
+    if not header:
+        return None
+    m = _RANGE.match(header)
+    if not m or (not m.group(1) and not m.group(2)):
+        return None
+    if m.group(1):
+        start = int(m.group(1))
+        end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+        if m.group(2) and int(m.group(2)) < start:
+            return None
+        if start >= size:
+            return "unsatisfiable"
+        return start, end
+    n = int(m.group(2))                       # bytes=-n: the last n bytes
+    if n == 0 or size == 0:
+        return "unsatisfiable"
+    return max(0, size - n), size - 1
+
+
+def _blob_body(p, start: int, length: int):
+    with open(p, "rb") as f:
+        f.seek(start)
+        while length > 0:
+            block = f.read(min(BLOB_CHUNK, length))
+            if not block:
+                return
+            length -= len(block)
+            yield block
+
+
 @router.get("/blob/{uid}")
 async def get_blob(uid: str, request: Request):
     _server_only()
+    from fastapi.concurrency import run_in_threadpool
+    from fastapi.responses import Response, StreamingResponse
     from .tasks import _visible_sql
     user = _signed_in(request)
     db = await get_db()
@@ -1840,7 +1898,24 @@ async def get_blob(uid: str, request: Request):
     p = img.path(r["stored"]) if r else None
     if not p or not p.is_file():
         raise HTTPException(status_code=404, detail="找不到檔案")
-    return FileResponse(p, media_type=r["mime"])
+    st = p.stat()
+    size = st.st_size
+    etag = f'"{r["stored"].partition(".")[0]}-{size:x}"'
+    headers = {"Accept-Ranges": "bytes", "ETag": etag, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+               "X-Blob-Size": str(size),
+               "X-Blob-SHA256": await run_in_threadpool(_blob_sha, p, (r["stored"], size, st.st_mtime_ns))}
+    rng = blob_range(request.headers.get("range"), size)
+    if_range = (request.headers.get("if-range") or "").strip()
+    if rng is not None and if_range and if_range != etag:     # the copy holds the start of another file: send it whole
+        rng = None
+    if rng == "unsatisfiable":
+        return Response(status_code=416, headers={**headers, "Content-Range": f"bytes */{size}"})
+    start, end = rng if rng else (0, size - 1)
+    length = max(0, end - start + 1)
+    headers["Content-Length"] = str(length)
+    if rng:
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    return StreamingResponse(_blob_body(p, start, length), status_code=206 if rng else 200, media_type=r["mime"], headers=headers)
 
 
 # ------------------------------------------------------------------ standalone copy
@@ -1928,6 +2003,41 @@ async def client_log(limit: int = 200):
     _client_only()
     from .. import syncclient
     return await syncclient.log(min(max(limit, 1), 500))
+
+
+class RateIn(BaseModel):
+    rate: str = Field(..., max_length=10)
+
+
+@router.post("/client/rate")
+async def client_rate(body: RateIn):
+    """The attachment speed cap of this copy (auto | 1m | 512k | off)."""
+    _client_only()
+    from .. import syncclient
+    await syncclient.set_blob_rate(body.rate)
+    return await syncclient.status()
+
+
+@router.get("/client/file/{image_id}")
+async def client_file(image_id: int):
+    """An attachment of this copy: here, waiting for its turn (N of M), being fetched, or failed (retried when)."""
+    _client_only()
+    from .. import syncfiles
+    res = await syncfiles.about(image_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="找不到這個附件")
+    return res
+
+
+@router.post("/client/file/{image_id}/now")
+async def client_file_now(image_id: int):
+    """「立即下載」: fetch this attachment first, now."""
+    _client_only()
+    from .. import syncfiles
+    res = await syncfiles.now(image_id)
+    if res is None:
+        raise HTTPException(status_code=404, detail="找不到這個附件")
+    return res
 
 
 @router.post("/client/resolve")

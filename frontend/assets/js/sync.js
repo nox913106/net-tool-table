@@ -57,11 +57,93 @@
     return { cls: 'is-ok', text: _t('已同步'), title: _t("已與 {0} 同步（{1}）", s.server, ago(s.last_ok)) };
   }
 
+  // --------------------------------------------------------------- attachments (standalone copy, app/syncfiles.py)
+  const fmtSize = n => n == null ? '?' : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+  const hhmm = t => new Date(t * 1000).toLocaleTimeString(TTI18n.locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+  const pct = (a, b) => b ? Math.min(100, Math.floor(a * 100 / b)) : 0;
+
+  /** The files still coming from the server, for the panel: what is downloading, how many wait, what failed. */
+  function filesText(f) {
+    if (!f) return '';
+    const parts = [];
+    if (f.active) parts.push(_t('下載中：{0}　{1}／{2}', f.active.name || '', fmtSize(f.active.done), fmtSize(f.active.size)));
+    const waiting = f.left - (f.active ? 1 : 0) - f.failed;
+    if (waiting > 0) parts.push(_t('{0} 個等待下載', waiting));
+    if (f.failed) parts.push(_t('{0} 個下載失敗，{1} 重試（{2}）', f.failed, f.next_retry ? hhmm(f.next_retry) : '—', f.error || ''));
+    if (f.bad) parts.push(_t('{0} 個無法使用（見同步紀錄）', f.bad));
+    return parts.join(_t('；'));
+  }
+
+  /** Opening an attachment that is not here yet: say where it stands, offer 「立即下載」, open it when it arrives. */
+  function pendingFile(item, open) {
+    const id = item.id;
+    if (!id) return;
+    const msg = el('p', {});
+    const bar = el('div', { class: 'sync-bar', hidden: true }, el('span', {}));
+    const note = el('p', { class: 'hint' });
+    const now = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + _t('立即下載') });
+    const closeB = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉視窗') });
+    const card = el('div', { class: 'modal-card sync-file-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('附件還沒下載到這台電腦') },
+      el('div', { class: 'modal-head' }, el('h3', { html: svg('download') + _t('附件還沒下載到這台電腦') })),
+      el('div', { class: 'modal-body' }, el('div', { class: 'sync-file-name', text: item.name || '' }), msg, bar, note),
+      el('div', { class: 'modal-foot' }, el('span', { class: 'spacer' }), closeB, now));
+    const wrap = el('div', { class: 'modal sync-file' }, card);
+    let timer = null, gone = false;
+    const close = () => {
+      gone = true; clearTimeout(timer); wrap.remove(); document.removeEventListener('keydown', onKey, true);
+      if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open');
+    };
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
+    closeB.addEventListener('click', close);
+    const paint = r => {
+      if (r.state === 'done') {
+        if (window.TTBoard && TTBoard.refresh) TTBoard.refresh();
+        if (!open || open() !== false) { close(); return; }
+        gone = true;                                       // the browser blocked the new tab: one click opens it
+        clearTimeout(timer);
+        bar.hidden = true; now.hidden = true;
+        msg.textContent = _t('已下載完成。');
+        note.textContent = '';
+        const go = el('a', { class: 'btn btn-primary', href: item.url, target: '_blank', rel: 'noopener', html: svg('external') + _t('開啟') });
+        go.addEventListener('click', () => setTimeout(close, 50));
+        now.replaceWith(go);
+        return;
+      }
+      bar.hidden = r.state !== 'active';
+      bar.firstChild.style.width = pct(r.done, r.size) + '%';
+      msg.textContent = !r.linked ? _t('這台電腦沒有連線到伺服器，無法下載附件。')
+        : r.state === 'active' ? _t('正在從伺服器下載：{0}／{1}（{2}%）', fmtSize(r.done), fmtSize(r.size), pct(r.done, r.size))
+        : r.state === 'wait' ? _t('下載失敗（{0}），將於 {1} 重試', r.error || '', r.retry_at ? hhmm(r.retry_at) : '—')
+        : r.state === 'bad' ? _t('伺服器上的這個檔案無法使用：{0}', r.error || '')
+        : r.state === 'queued' ? _t('附件還在從伺服器下載（第 {0} 個，共 {1} 個）', r.position || 1, r.total || 1)
+        : _t('附件還在從伺服器下載');
+      note.textContent = r.linked && r.online === false ? _t('目前連不到伺服器，恢復連線後會自動下載。')
+        : r.state === 'bad' ? '' : _t('下載完成後會自動開啟。');
+      now.hidden = !r.linked || r.state === 'active';
+      now.disabled = false;
+    };
+    const poll = async () => {
+      if (gone) return;
+      try { paint(await api(`/api/sync/client/file/${id}`)); } catch (ex) { msg.textContent = ex.message; }
+      if (!gone) timer = setTimeout(poll, 1000);
+    };
+    now.addEventListener('click', async () => {
+      now.disabled = true;
+      try { paint(await api(`/api/sync/client/file/${id}/now`, { method: 'POST' })); } catch (ex) { toast(ex.message, true); now.disabled = false; }
+    });
+    document.body.append(wrap);
+    document.body.classList.add('modal-open');
+    poll();
+  }
+
   function paintPill() {
     if (!pill || !st) return;
     const v = look(st);
     pill.className = 'sync-pill ' + v.cls;
-    pill.title = v.title + (st.conflicts ? _t("\n{0} 筆衝突等你選擇保留哪個版本", st.conflicts) : '');
+    pill.title = v.title + (st.conflicts ? _t("\n{0} 筆衝突等你選擇保留哪個版本", st.conflicts) : '')
+      + (st.linked && st.files && st.files.left ? '\n' + _t('附件：{0}', filesText(st.files)) : '');
     pill.replaceChildren(el('span', { class: 'sync-dot' }), el('span', { class: 'sync-text', text: v.text }),
       st.conflicts ? el('span', { class: 'sync-conf', text: _t("{0} 衝突", st.conflicts) }) : '');
   }
@@ -150,7 +232,11 @@
     paintPill();
     paintUpdate();
     let n = 0;
-    setInterval(() => { n += 1; if (st && (st.syncing || st.pending || n % 3 === 0) && !document.hidden) refreshStatus(); }, 2000);
+    setInterval(() => {
+      n += 1;
+      const busy = st && (st.syncing || st.pending || (st.files && st.files.active && panel && panel.isConnected));
+      if (st && (busy || n % 3 === 0) && !document.hidden) refreshStatus();
+    }, 2000);
   }
 
   // --------------------------------------------------------------- panel
@@ -251,7 +337,24 @@
         row(_t('伺服器'), el('span', { text: st.server })),
         row(_t('帳號'), el('span', { text: _t('{0}（{1}）', st.user.display_name || st.user.username, st.user.username) })),
         row(_t('上次同步'), el('span', { text: ago(st.last_ok) })),
-        st.error ? row(_t('訊息'), el('span', { class: 'sync-err-text', text: st.error })) : null);
+        st.error ? row(_t('訊息'), el('span', { class: 'sync-err-text', text: st.error })) : null,
+        st.files && (st.files.left || st.files.bad) ? row(_t('附件'), el('span', { class: 'sync-files' },
+          el('span', { text: filesText(st.files) }),
+          st.files.active ? el('div', { class: 'sync-bar' }, el('span', { style: { width: pct(st.files.active.done, st.files.active.size) + '%' } })) : null)) : null,
+        row(_t('下載速度'), rateSelect()));
+    }
+
+    // the attachment speed cap of this copy: 「自動」 keeps a VPN tunnel from filling up (help: 單機版與同步)
+    function rateSelect() {
+      const sel = el('select', { class: 'select input-sm', 'aria-label': _t('附件下載速度'), dataset: { keep: '1' } },
+        [['auto', _t('自動（建議，最高 2 MB/s）')], ['1m', '1 MB/s'], ['512k', '512 KB/s'], ['off', _t('不限速')]]
+          .map(([v, l]) => el('option', { value: v, text: l })));
+      sel.value = (st.files && st.files.rate) || 'auto';
+      sel.addEventListener('change', async () => {
+        try { st = await api('/api/sync/client/rate', { method: 'POST', body: { rate: sel.value } }); toast(_t('已更新附件下載速度')); }
+        catch (ex) { toast(ex.message, true); }
+      });
+      return el('span', { class: 'sync-files' }, sel, el('small', { class: 'hint', text: _t('附件在背景逐一下載，中斷後從斷點接續；經 VPN 連線時建議用「自動」。') }));
     }
 
     async function loadLog() {
@@ -315,6 +418,8 @@
         return;
       }
       form = null;
+      const a = document.activeElement;
+      if (a && a.dataset && a.dataset.keep && body.contains(a)) return;     // an open list would close on a repaint
       if (logRows === null && !loading) loadLog();
       const now = el('button', { class: 'btn btn-primary', type: 'button', html: svg('refresh') + _t('立即同步') });
       const off = el('button', { class: 'btn btn-ghost btn-danger', type: 'button', text: _t('中斷連線') });
@@ -344,5 +449,5 @@
   document.addEventListener('DOMContentLoaded', () => {
     setTimeout(async () => { mountPill(); const m = await TT.me().catch(() => null); if (!m?.guest) watch(); }, 300);
   });
-  window.TTSync = { openPanel, refresh: refreshStatus };
+  window.TTSync = { openPanel, refresh: refreshStatus, pendingFile };
 })();
