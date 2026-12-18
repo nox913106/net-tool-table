@@ -341,20 +341,35 @@
         st.files && (st.files.left || st.files.bad) ? row(_t('附件'), el('span', { class: 'sync-files' },
           el('span', { text: filesText(st.files) }),
           st.files.active ? el('div', { class: 'sync-bar' }, el('span', { style: { width: pct(st.files.active.done, st.files.active.size) + '%' } })) : null)) : null,
-        row(_t('下載速度'), rateSelect()));
+        el('div', { class: 'sync-kv sync-kv-rate' }, el('span', { text: _t('下載速度') }), rateSelect()));
     }
 
-    // the attachment speed cap of this copy: 「自動」 keeps a VPN tunnel from filling up (help: 單機版與同步)
+    // the attachment speed cap of this copy: 「自動」 has no cap on the office network and keeps a VPN tunnel from
+    // filling up (app/netkind.py tells which; help: 單機版與同步)
     function rateSelect() {
-      const sel = el('select', { class: 'select input-sm', 'aria-label': _t('附件下載速度'), dataset: { keep: '1' } },
-        [['auto', _t('自動（建議，最高 2 MB/s）')], ['1m', '1 MB/s'], ['512k', '512 KB/s'], ['off', _t('不限速')]]
+      const sel = el('select', { class: 'select input-sm sync-rate', 'aria-label': _t('附件下載速度'), dataset: { keep: '1' } },
+        [['auto', _t('自動（內網不限速、VPN 2 MB/s）')], ['1m', '1 MB/s'], ['512k', '512 KB/s'], ['off', _t('不限速')]]
           .map(([v, l]) => el('option', { value: v, text: l })));
       sel.value = (st.files && st.files.rate) || 'auto';
+      const now = el('small', { class: 'sync-net', text: netText() });
       sel.addEventListener('change', async () => {
-        try { st = await api('/api/sync/client/rate', { method: 'POST', body: { rate: sel.value } }); toast(_t('已更新附件下載速度')); }
-        catch (ex) { toast(ex.message, true); }
+        try {
+          st = await api('/api/sync/client/rate', { method: 'POST', body: { rate: sel.value } });
+          now.textContent = netText();
+          toast(_t('已更新附件下載速度'));
+        } catch (ex) { toast(ex.message, true); }
       });
-      return el('span', { class: 'sync-files' }, sel, el('small', { class: 'hint', text: _t('附件在背景逐一下載，中斷後從斷點接續；經 VPN 連線時建議用「自動」。') }));
+      return el('span', { class: 'sync-files' }, sel, now, el('small', { class: 'hint', text: _t('附件在背景逐一下載，中斷後從斷點接續。') }));
+    }
+
+    /** 目前：內網，不限速 / VPN，最高 2 MB/s / 無法判斷 … (+ who decided; a manual choice applies as chosen) */
+    function netText() {
+      const net = ['lan', 'vpn'].includes(st.net) ? st.net : 'unknown';
+      const by = st.net_source === 'server' ? _t('（依伺服器設定的網段）') : '';
+      if (!st.files || (st.files.rate || 'auto') === 'auto') {
+        return { lan: _t('目前：內網，不限速'), vpn: _t('目前：VPN，最高 2 MB/s'), unknown: _t('目前：無法判斷是內網或 VPN，最高 2 MB/s') }[net] + by;
+      }
+      return { lan: _t('目前：內網'), vpn: _t('目前：VPN'), unknown: _t('目前：無法判斷是內網或 VPN') }[net] + by + _t('；使用上面選的速度');
     }
 
     async function loadLog() {

@@ -1646,6 +1646,14 @@ body.kb-selecting .view { padding-bottom: 140px; }   /* the last cards scroll cl
 .sync-kv > .sync-inline { justify-self: start; }
 .sync-files { display: grid; gap: 6px; }
 .sync-files .select { justify-self: start; max-width: 100%; }
+.sync-net { color: var(--text-2); font-size: 13px; line-height: 1.45; }
+.sync-kv-rate .hint { font-size: 12.5px; }
+.sync-kv-rate { align-items: start; }
+.sync-kv-rate > span:first-child { padding-top: 6px; }
+@media (max-width: 520px) {
+  .sync-kv-rate { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .sync-kv-rate > span:first-child { padding-top: 0; }
+}
 .sync-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
 .sync-bar > span { display: block; height: 100%; background: var(--accent); transition: width .4s; }
 .modal-card.sync-file-card { width: min(460px, 100%); }

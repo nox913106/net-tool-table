@@ -1019,5 +1019,22 @@
  "檔案大小不符": "The file size does not match",
  "檔案檢查碼不符": "The file checksum does not match",
  "下載速度設定無效": "Invalid download speed setting",
- "附件還在從伺服器下載，請稍後再開": "The attachment is still downloading from the server; open it again in a moment"
+ "附件還在從伺服器下載，請稍後再開": "The attachment is still downloading from the server; open it again in a moment",
+ "網路": "Network",
+ "改為內網，{0}": "now on the office LAN, {0}",
+ "改為 VPN，{0}": "now on a VPN, {0}",
+ "無法判斷是內網或 VPN，{0}": "cannot tell office LAN from VPN, {0}",
+ "自動不限速": "no cap (Automatic)",
+ "自動最高 2 MB/s": "up to 2 MB/s (Automatic)",
+ "下載速度依手動設定": "the speed chosen by hand applies",
+ "{0}（依伺服器設定的網段）": "{0} (by the server's network ranges)",
+ "內網網段": "Office LAN ranges",
+ "VPN 網段": "VPN ranges",
+ "{0}第 {1} 行「{2}」不是有效的網段，例如 10.0.0.0/8、10.212.134.200-10.212.134.210 或 2001:db8::/32": "{0}, line {1}: “{2}” is not a valid network range, e.g. 10.0.0.0/8, 10.212.134.200-10.212.134.210 or 2001:db8::/32",
+ "{0}最多 {1} 筆（目前 {2} 筆）": "{0}: at most {1} entries ({2} given)",
+ "{0}最多 {1} 筆": "{0}: at most {1} entries",
+ "內網網段：{0} → {1}": "Office LAN ranges: {0} → {1}",
+ "VPN 網段：{0} → {1}": "VPN ranges: {0} → {1}",
+ "沒有變更": "No change",
+ "這是單機版；內網／VPN 網段在伺服器版的後台設定": "This is a standalone copy; the office LAN / VPN ranges are set in the server edition's admin pages"
 }

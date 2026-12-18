@@ -18,6 +18,8 @@ System settings API (admins only) — everything an operator needs, without a sh
   POST /api/system/tls               new certificate + key (PEM) or {"selfsigned": true}
   GET  /api/system/network           HTTPS / HTTP port, server name
   PUT  /api/system/network
+  GET  /api/system/sync-nets         內網網段 / VPN 網段 for standalone copies (+ the address this request comes from)
+  PUT  /api/system/sync-nets         {lan: [..], vpn: [..]} CIDR, a-b range or one address per entry (≤ 50 each)
   GET  /api/system/apply/{id}        result of a certificate / network change
 
 Certificate and port changes need root: the app drops a request in <data>/requests and
@@ -371,6 +373,59 @@ async def put_security(body: SecurityIn):
         raise HTTPException(status_code=400, detail="鎖定設定超出範圍（次數 3–50、分鐘 1–1440、每個來源 5–500）")
     sysconfig.save_security(body.model_dump())
     return await get_security()
+
+
+# ------------------------------------------------------------------ standalone copies: office LAN / VPN ranges
+class SyncNetsIn(BaseModel):
+    lan: List[str] = []
+    vpn: List[str] = []
+
+
+def _sync_nets_view(request: Request) -> dict:
+    from ..auth import client_ip
+    from .. import netkind
+    n = sysconfig.sync_nets()
+    ip = client_ip(request)
+    return {"lan": n.lan, "vpn": n.vpn, "max": netkind.MAX_RANGES, "you": ip, "you_are": netkind.server_says(ip, n.lan, n.vpn)}
+
+
+@router.get("/sync-nets")
+async def get_sync_nets(request: Request):
+    """Office LAN / VPN address ranges: how a standalone copy's Automatic download speed tells the office network from a VPN.
+
+    Also returns the address this request comes from (`you`) and which list it falls in (`you_are`: lan | vpn | null)."""
+    _server_edition()
+    return _sync_nets_view(request)
+
+
+@router.put("/sync-nets")
+async def put_sync_nets(body: SyncNetsIn, request: Request):
+    """Save the office LAN and VPN ranges: CIDR (10.0.0.0/8, 2001:db8::/32), a range (a-b) or one address per entry,
+    up to 50 per list. 400 {msg, list, line} names the first entry that is not valid."""
+    _server_edition()
+    from .. import netkind
+    clean = {}
+    for key, label in (("lan", "內網網段"), ("vpn", "VPN 網段")):
+        if len(getattr(body, key)) > 500:
+            raise HTTPException(status_code=400, detail={"msg": f"{label}最多 {netkind.MAX_RANGES} 筆", "list": key, "line": 0})
+        try:
+            clean[key] = netkind.parse_ranges(getattr(body, key))
+        except ValueError as e:
+            n, text = e.args[0]
+            msg = f"{label}最多 {netkind.MAX_RANGES} 筆（目前 {text} 筆）" if n == 0 else \
+                f"{label}第 {n} 行「{text}」不是有效的網段，例如 10.0.0.0/8、10.212.134.200-10.212.134.210 或 2001:db8::/32"
+            raise HTTPException(status_code=400, detail={"msg": msg, "list": key, "line": n})
+    old = sysconfig.sync_nets()
+    sysconfig.save_sync_nets(clean["lan"], clean["vpn"])
+    request.state.audit_detail = "；".join(
+        f"{label}：{', '.join(old_v) or '—'} → {', '.join(new_v) or '—'}"
+        for label, old_v, new_v in (("內網網段", old.lan, clean["lan"]), ("VPN 網段", old.vpn, clean["vpn"])) if old_v != new_v) or "沒有變更"
+    return _sync_nets_view(request)
+
+
+def _server_edition():
+    if not C.AUTH:
+        raise HTTPException(status_code=404, detail="這是單機版；內網／VPN 網段在伺服器版的後台設定")
 
 
 @router.get("/info")

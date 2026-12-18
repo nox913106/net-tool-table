@@ -13,8 +13,9 @@ while it failed, nothing else synced. So:
     starts over); the size and the SHA-256 the server gives are checked before the file is stored.
     A file of at most one part goes in one plain request, as before.
   - Paced: one speed cap for attachment traffic of this copy, both ways (RATES; 自動 = 2 MB/s ≈ 16 Mbit/s,
-    well under what an SSL VPN tunnel carries), small socket buffers so the cap holds on the wire too, and a
-    pause between parts. A transfer cut midway (download or upload) halves the cap (down to FLOOR); a run of good
+    well under what an SSL VPN tunnel carries — and no cap on the office network: app/netkind.py tells lan / vpn /
+    unknown, only lan lifts it), small socket buffers so the cap holds on the wire too, and a pause between parts
+    (both only while capped). A transfer cut midway (download or upload) halves the cap (down to FLOOR); a run of good
     parts, or CALM without a cut, raises it back one step at a time.
   - A file that fails waits before it is tried again: 30 s, 1, 2, 4 … up to 30 minutes (5 s when the attempt
     still moved the download forward). While the server cannot be reached the queue waits for the sync loop to
@@ -62,7 +63,7 @@ _jobs: dict = {}                  # uid → job (see _job)
 _seq = [0]
 _active: dict = {"uid": None}
 _wake: Optional[asyncio.Event] = None
-_pace = {"choice": "auto", "cap": RATES["auto"], "good": 0, "cut": 0.0}
+_pace = {"choice": "auto", "cap": RATES["auto"], "good": 0, "cut": 0.0, "net": "unknown"}
 _scanned = {"at": 0.0}
 _hold = {"until": 0.0}            # the server could not be reached at all: the whole queue waits (not file after file)
 _tasks: set = set()               # background rescans (a reference, so they are not collected half way)
@@ -115,10 +116,29 @@ def _forget_part(uid: str):
 
 
 # ------------------------------------------------------------------ speed cap
+def base() -> Optional[float]:
+    """The cap before any step down: the choice's rate; 自動 on the office network (app/netkind.py: lan) has none."""
+    if _pace["choice"] == "auto" and _pace["net"] == "lan":
+        return None
+    return RATES[_pace["choice"]]
+
+
 def set_choice(choice: str):
     if choice not in RATES:
         choice = "auto"
-    _pace.update(choice=choice, cap=RATES[choice], good=0, cut=0.0)
+    _pace.update(choice=choice, good=0, cut=0.0)
+    _pace["cap"] = base()
+
+
+def set_net(kind: str) -> bool:
+    """The network changed (lan | vpn | unknown): 自動 switches its cap at once (a part being fetched just goes on, at
+    the new pace). A manual choice keeps its own. → True when it changed."""
+    if kind not in ("lan", "vpn", "unknown") or kind == _pace["net"]:
+        return False
+    _pace["net"] = kind
+    if _pace["choice"] == "auto":
+        _pace.update(cap=base(), good=0, cut=0.0)
+    return True
 
 
 def cap() -> Optional[float]:
@@ -132,9 +152,9 @@ def _slower():
 
 
 def _step_up():
-    base = RATES[_pace["choice"]]
+    top = base()
     c = _pace["cap"] * 1.5
-    _pace["cap"] = None if base is None and c >= UNCAPPED_STEP else min(c, base) if base else c
+    _pace["cap"] = None if top is None and c >= UNCAPPED_STEP else min(c, top) if top else c
 
 
 def _faster():
@@ -149,7 +169,7 @@ def _calm():
     """A stepped-down cap also goes back up with time (one step per CALM without a cut), so one bad VPN moment does
     not keep uploads (inside the sync cycle) and later downloads at the floor all day."""
     if _pace["cap"] is not None and _pace["cut"] and time.monotonic() - _pace["cut"] >= CALM:
-        _pace["cut"] = time.monotonic() if _pace["cap"] * 1.5 < (RATES[_pace["choice"]] or UNCAPPED_STEP) else 0.0
+        _pace["cut"] = time.monotonic() if _pace["cap"] * 1.5 < (base() or UNCAPPED_STEP) else 0.0
         _step_up()
 
 
@@ -492,6 +512,7 @@ async def _run(cfg: dict, job: dict):
             total = meta.get("total")
             if total is not None and have >= total:
                 break
+            await _net_moved(cfg)
             whole = have == 0 and job["size"] is not None and job["size"] <= PART
             info = await loop.run_in_executor(None, _get, cfg, uid, have, None if whole else PART, meta.get("etag"), job)
             got = _size(_part(uid))
@@ -515,6 +536,19 @@ async def _run(cfg: dict, job: dict):
         await _failed(job, _short(e), _size(_part(uid)) - start)
     finally:
         _active["uid"] = None
+
+
+async def _net_moved(cfg: dict):
+    """Before each part: this computer's address towards the server changed (left the office, the VPN came up …)?
+    Then the network is judged again at once, not at the next sync cycle (app/netkind.py)."""
+    from . import netkind
+    from . import syncclient as sc
+    try:
+        moved = await asyncio.get_running_loop().run_in_executor(None, netkind.quick, cfg["server"])
+    except Exception:  # noqa: BLE001
+        return
+    if moved:
+        await sc.check_net(cfg, force=True)
 
 
 def _check(uid: str, meta: dict) -> bytes:
@@ -632,7 +666,7 @@ def summary() -> dict:
             "failed": len(failing), "bad": sum(1 for j in _jobs.values() if j["state"] == "bad"),
             "next_retry": min((j["retry_at"] for j in failing), default=None),
             "error": failing[0]["error"] if failing else None,
-            "rate": _pace["choice"], "cap": cap()}
+            "rate": _pace["choice"], "cap": cap(), "net": _pace["net"]}
 
 
 async def _uid_of(image_id: int):

@@ -32,7 +32,7 @@ from typing import Optional
 from fastapi import HTTPException
 
 from . import images as img
-from . import sync
+from . import netkind, sync
 from .database import get_db
 
 LOCAL_USER: Optional[dict] = None
@@ -387,6 +387,52 @@ async def disconnect():
     finally:
         await db.close()
     _status.update(online=None, error=None)
+    netkind.forget()
+
+
+# ------------------------------------------------------------------ network: office or VPN (app/netkind.py)
+_net_seen = {"kind": None}
+NET_NOTES = {"lan": "改為內網，{0}", "vpn": "改為 VPN，{0}", "unknown": "無法判斷是內網或 VPN，{0}"}   # 同步紀錄 (what: 網路)
+NET_SPEED = {"lan": "自動不限速", "vpn": "自動最高 2 MB/s", "unknown": "自動最高 2 MB/s"}
+
+
+async def check_net(cfg: dict, force: bool = False, apply: bool = True):
+    """Look at the network again when due (each cycle; at once when the server or this computer's address changed).
+    apply=False: only look (the sync cycle applies it after the pull, once the server has had its say)."""
+    if not cfg.get("server"):
+        return
+    loop = asyncio.get_running_loop()
+    try:
+        await loop.run_in_executor(None, netkind.check, cfg["server"], force)
+    except Exception:  # noqa: BLE001 — the judgment stays as it was
+        pass
+    if apply:
+        await apply_net()
+    if netkind.stale():
+        sync.poke()                                  # the server judged another address: ask it again soon
+
+
+async def apply_net():
+    """The attachment speed follows the judgment at once; one 同步紀錄 line when it changes (also across restarts)."""
+    from . import syncfiles
+    kind, source = netkind.current()
+    syncfiles.set_net(kind)
+    if kind == _net_seen["kind"]:
+        return
+    _net_seen["kind"] = kind
+    db = await get_db()
+    try:
+        if await sync.state(db, "net_kind") != kind:
+            auto = syncfiles._pace["choice"] == "auto"
+            note = NET_NOTES[kind].replace("{0}", NET_SPEED[kind] if auto else "下載速度依手動設定")
+            if source == "server":
+                note += "（依伺服器設定的網段）"
+            await db.execute("INSERT INTO sync_log (kind, tbl, note) VALUES ('net', 'net', ?)", (note,))
+            await sync.set_state(db, "net_kind", kind)
+            await db.commit()
+    finally:
+        await db.close()
+    _status["rev"] += 1
 
 
 # ------------------------------------------------------------------ one cycle
@@ -406,7 +452,9 @@ async def sync_now():
         try:
             if not await _check_version(cfg):
                 raise SyncError(_update["error"] or "這份 IPMS 的版本與伺服器不同，需要更新")
+            await check_net(cfg, apply=False)
             await _pull(cfg)
+            await apply_net()                        # the server's word on the network (its 網段) first, else this computer's
             await _push(cfg)
             await _profile(cfg)
             _status.update(online=True, error=None, last_ok=time.time())
@@ -592,6 +640,7 @@ async def _pull(cfg):
             await db.close()
         res = await _call(cfg, "POST", "/api/sync/pull", {"since": cfg["cursor"], "want": want, "nodes_have": nodes_have},
                           timeout=120)
+        netkind.from_server(res.get("net"))         # lan | vpn when the server's 網段 settings know this address
         db = await get_db()
         try:
             await _offset(db, res.get("now"), sent)
@@ -951,7 +1000,7 @@ async def _loop():
             if not _linked(cfg) or _status["syncing"]:
                 continue
             remote = _remote_seq["seen"] > cfg["cursor"]
-            due = pending or remote or tick % 30 == 0 or not _status["online"]      # offline: retry (backs off)
+            due = pending or remote or tick % 30 == 0 or not _status["online"] or netkind.stale()   # offline: retry (backs off)
             if due and time.time() >= _retry["at"]:
                 await sync_now()
         except Exception:
@@ -999,7 +1048,7 @@ FIELD_LABELS = {
     "estimate_minutes": "預估時間", "is_task": "子任務", "done_at": "協作完成", "minutes": "工時", "note": "工時說明",
     "work_date": "工作日期", "name": "檔名", "parent_id": "所屬留言", "next_id": "下一次",
 }
-TABLE_LABELS = {"tasks": "卡片", "task_comments": "留言／子任務", "task_members": "協作人", "task_watch": "專案通知設定", "task_time": "工時", "task_images": "附件",
+TABLE_LABELS = {"net": "網路", "tasks": "卡片", "task_comments": "留言／子任務", "task_members": "協作人", "task_watch": "專案通知設定", "task_time": "工時", "task_images": "附件",
                 "task_activity": "活動紀錄"}
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫停", "complete": "完成", "canceled": "取消"}
@@ -1025,7 +1074,7 @@ async def status() -> dict:
             "online": _status["online"], "syncing": _status["syncing"], "pending": pending, "conflicts": conflicts,
             "last_ok": _status["last_ok"], "last_try": _status["last_try"], "error": _status["error"],
             "rev": _status["rev"], "device": device, "verify": cfg.get("verify", True), "update": update_status(),
-            "files": syncfiles.summary()}
+            "files": syncfiles.summary(), **netkind.detail()}
 
 
 async def set_blob_rate(choice: str):

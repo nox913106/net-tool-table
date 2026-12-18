@@ -5,7 +5,8 @@ Server edition — used by standalone copies, with Authorization: Bearer <device
   POST /api/sync/link            {username, password, name, device} → token (public; rate limited like login)
   POST /api/sync/unlink          forget this device's token
   POST /api/sync/push            {rows, tombs, users} → what the server holds where it refused or knew better
-  POST /api/sync/pull            {since, want} → changes after `since`, cards the account can see
+  POST /api/sync/pull            {since, want} → changes after `since`, cards the account can see; net: lan | vpn when
+                                 the copy's address is in 後台 → 單機版內網／VPN 網段 (absent otherwise)
   PUT  /api/sync/blob/{uid}      an attachment's file, uploaded before its row
   GET  /api/sync/blob/{uid}      an attachment's file; Range: bytes=a-b gives one part (206; ETag / If-Range,
                                  X-Blob-SHA256 to check the whole), so a copy resumes a download cut short
@@ -18,7 +19,8 @@ Both editions
                                  the board uses it to refresh at once when someone else edits
 
 Standalone copy (portable edition, no login)
-  GET  /api/sync/client          link state, online, waiting changes, last sync
+  GET  /api/sync/client          link state, online, waiting changes, last sync; net: lan | vpn | unknown and
+                                 net_source: server | local (what 自動 download speed goes by, app/netkind.py)
   POST /api/sync/client/connect  {server, username, password, verify} → link to a server
   POST /api/sync/client/now      sync now
   POST /api/sync/client/update   check the server's version now (and update to it)
@@ -1776,10 +1778,23 @@ async def pull(request: Request):
         cur = await db.execute("SELECT value FROM settings WHERE key = ?", (ACTIVITY_SINCE,))
         since_row = await cur.fetchone()
         await db.commit()
-        return {"rows": rows, "tombs": tombs, "visible": list(vis), "nodes_visible": pub_visible, "seq": seq, "users": people, "me": me, "now": _now_ms(),
-                "settings": board, "notes": notes, "activity_since": since_row[0] if since_row else None}
+        out = {"rows": rows, "tombs": tombs, "visible": list(vis), "nodes_visible": pub_visible, "seq": seq, "users": people, "me": me, "now": _now_ms(),
+               "settings": board, "notes": notes, "activity_since": since_row[0] if since_row else None}
+        net = _net_of(request)
+        if net:
+            out["net"] = net                            # lan | vpn: the copy's 自動 download speed follows it
+        return out
     finally:
         await db.close()
+
+
+def _net_of(request: Request):
+    """The copy's address against 後台 → 單機版內網／VPN 網段: 'lan', 'vpn', or None (not in a list: the copy decides)."""
+    from .. import netkind, sysconfig
+    n = sysconfig.sync_nets()
+    if not n.lan and not n.vpn:
+        return None
+    return netkind.server_says(client_ip(request), n.lan, n.vpn)
 
 
 # ------------------------------------------------------------------ attachments (server)

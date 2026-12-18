@@ -282,3 +282,18 @@ def save_backup(values: dict):
     data = asdict(backup())
     data.update({k: v for k, v in values.items() if k in data})
     _write("_sys_backup", data)
+
+
+# ------------------------------------------------ standalone copies: office LAN / VPN address ranges
+@dataclass
+class SyncNets:
+    lan: list = field(default_factory=list)         # 內網網段: a copy coming from these is on the office network
+    vpn: list = field(default_factory=list)         # VPN 網段: the SSL VPN tunnel pool (wins where both match)
+
+
+def sync_nets() -> SyncNets:
+    return _merge(SyncNets, _read("_sys_syncnets"), {})
+
+
+def save_sync_nets(lan: list, vpn: list):
+    _write("_sys_syncnets", {"lan": list(lan), "vpn": list(vpn)})

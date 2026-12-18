@@ -26,7 +26,7 @@
     { id: 'reports', icon: 'file', label: _t('報表範本'), desc: _t('公司的 Excel 報表範本：日報（Daily Progress Report）。上傳後，卡片、專案頁與看板選取的「日報」按鈕會照這份範本原樣產出 Excel。範本只存在這台伺服器。'), auth: true },
     { id: 'audit', icon: 'list', label: _t('稽核紀錄'), desc: _t('誰在什麼時候做了什麼：登入、帳號權限、系統設定、備份還原、憑證、匯入匯出、刪除卡片。不能在畫面上修改或刪除。') },
     { id: 'backup', icon: 'database', label: _t('備份還原'), desc: _t('自動與手動備份、下載、還原；入口內容匯出成 JSON 或從 JSON 匯入；示範資料。') },
-    { id: 'tls', icon: 'globe', label: _t('HTTPS 憑證'), desc: _t('目前的憑證、更換憑證、連線埠與伺服器名稱。') },
+    { id: 'tls', icon: 'globe', label: _t('HTTPS 憑證'), desc: _t('目前的憑證、更換憑證、連線埠與伺服器名稱；單機版判斷內網／VPN 用的網段。') },
     { id: 'delivery', icon: 'megaphone', label: _t('發送與通知'), desc: _t('Microsoft Teams 頻道：卡片異動、專案事件、系統與硬體警示、定時狀態報告。'), auth: true },
     { id: 'ai', icon: 'sparkles', label: _t('AI 接入點'), desc: _t('雲端與地端的 AI 服務，可同時接入多種模型：依優先順序備援，或並行比較。') },
     { id: 'sysinfo', icon: 'monitor', label: _t('系統資訊'), desc: _t('硬體、作業系統、執行環境、服務、系統套件與 Python 套件（每次開頁即時讀取）。') },
@@ -2170,6 +2170,52 @@
         el('div', { class: 'sys-actions' }, nsave)));
     }
 
+    if (auth) await syncNetsCard(grid);
+  }
+
+  /** 單機版：內網／VPN 網段 — how a standalone copy's 「自動」 download speed tells the office network from a VPN */
+  async function syncNetsCard(grid) {
+    let N;
+    try { N = await api('/api/system/sync-nets'); } catch (e) { return; }
+    const box = (list, ph) => { const t = el('textarea', { class: 'textarea mono', rows: '4', spellcheck: 'false', placeholder: ph }); t.value = (list || []).join('\n'); return t; };
+    const lan = box(N.lan, '10.0.0.0/8\n192.168.10.0/24');
+    const vpn = box(N.vpn, '10.212.134.200-10.212.134.210');
+    const lanErr = el('span', { class: 'sys-field-err', hidden: true, role: 'alert' });
+    const vpnErr = el('span', { class: 'sys-field-err', hidden: true, role: 'alert' });
+    const you = el('p', { class: 'hint' });
+    const paintYou = () => {
+      const where = N.you_are === 'vpn' ? _t('VPN 網段') : N.you_are === 'lan' ? _t('內網網段') : _t('不在任何網段（單機版自行判斷）');
+      you.textContent = _t('你這台電腦目前的位址（伺服器看到的）：{0} → {1}', N.you || '—', where);
+    };
+    paintYou();
+    const lines = t => t.value.split('\n');
+    const clear = () => { [lanErr, vpnErr].forEach(x => { x.hidden = true; }); [lan, vpn].forEach(x => x.removeAttribute('aria-invalid')); };
+    [lan, vpn].forEach(t => t.addEventListener('input', clear));
+    const save = el('button', { class: 'btn btn-primary', type: 'button', html: svg('check') + _t('儲存網段') });
+    save.addEventListener('click', async () => {
+      clear();
+      save.disabled = true;
+      try {
+        N = await api('/api/system/sync-nets', { method: 'PUT', body: { lan: lines(lan), vpn: lines(vpn) } });
+        lan.value = N.lan.join('\n'); vpn.value = N.vpn.join('\n');
+        paintYou();
+        toast(_t('已儲存'));
+      } catch (e) {
+        const which = e.detail && e.detail.list === 'vpn' ? [vpn, vpnErr] : e.detail && e.detail.list === 'lan' ? [lan, lanErr] : null;
+        if (which) { which[1].textContent = e.message; which[1].hidden = false; which[0].setAttribute('aria-invalid', 'true'); which[0].focus(); }
+        else toast(e.message, true);
+      }
+      save.disabled = false;
+    });
+    const fld = (label, control, err, hint) => el('label', { class: 'field' }, el('span', { class: 'field-label', text: label }), control, err, el('span', { class: 'hint', text: hint }));
+    grid.append(sysCard('globe', _t('單機版：內網／VPN 網段'),
+      _t('單機版的附件下載速度選「自動」時：在內網不限速，經 VPN 最高 2 MB/s（避免塞滿 VPN 通道而斷線）。單機版會自己判斷（看連到伺服器用的是不是 VPN 網卡）；在這裡填網段可以讓判斷更準確：伺服器用單機版連進來的位址比對，兩邊都符合時以 VPN 網段為準，都不符合時由單機版自己判斷。'),
+      el('div', { class: 'sys-form' },
+        fld(_t('內網網段'), lan, lanErr, _t('公司內部網路，一行一個：10.0.0.0/8、192.168.10.0/24，或單一位址')),
+        fld(_t('VPN 網段'), vpn, vpnErr, _t('SSL VPN 撥入後拿到的位址池，一行一個；可寫成範圍，例如 FortiGate 預設的 SSLVPN_TUNNEL_ADDR1 是 10.212.134.200-10.212.134.210（請以實際設定為準）'))),
+      you,
+      el('p', { class: 'hint', text: _t('每欄最多 {0} 筆，支援 IPv4 與 IPv6；「#」之後是註解。單機版下一次同步（約一分鐘內）就會套用。', N.max || 50) }),
+      el('div', { class: 'sys-actions' }, save)));
   }
 
   function switchInput(checked, onChange) {
