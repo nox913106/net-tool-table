@@ -413,7 +413,9 @@ body.link-dragging .quick-admin { outline: 2px dashed var(--accent-line); outlin
 .sys-form .field .btn { align-self: flex-start; margin-top: 4px; }
 .sys-field-err { color: var(--danger); font-size: 12.5px; overflow-wrap: anywhere; }
 .sys-field-err[hidden] { display: none; }
-.textarea[aria-invalid="true"] { border-color: var(--danger); }
+.sys-form .textarea[aria-invalid="true"] { border-color: var(--danger); }
+.sys-form .textarea[aria-invalid="true"]:focus { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
+.sys-form .textarea[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
 .sys-advanced { border: 1px dashed var(--border-strong); border-radius: 12px; padding: 8px 12px; }
 .sys-advanced summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 4px 0; }
 .sys-advanced[open] summary { margin-bottom: 10px; }

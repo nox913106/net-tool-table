@@ -221,7 +221,10 @@ def adapters() -> Optional[list]:
 # ------------------------------------------------------------------ cached, per sync cycle
 def _look(server: str) -> tuple:
     """(host, server ip, source ip) now; never raises."""
-    host, port = _target(server)
+    try:
+        host, port = _target(server)
+    except ValueError:                                # (a port out of range …)
+        return None, None, None
     if not host:
         return None, None, None
     try:

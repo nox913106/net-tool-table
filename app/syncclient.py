@@ -391,16 +391,18 @@ async def disconnect():
 
 
 # ------------------------------------------------------------------ network: office or VPN (app/netkind.py)
-_net_seen = {"kind": None}
+_net_seen = {"kind": None, "due": False}
 NET_NOTES = {"lan": "改為內網，{0}", "vpn": "改為 VPN，{0}", "unknown": "無法判斷是內網或 VPN，{0}"}   # 同步紀錄 (what: 網路)
 NET_SPEED = {"lan": "自動不限速", "vpn": "自動最高 2 MB/s", "unknown": "自動最高 2 MB/s"}
 
 
 async def check_net(cfg: dict, force: bool = False, apply: bool = True):
     """Look at the network again when due (each cycle; at once when the server or this computer's address changed).
-    apply=False: only look (the sync cycle applies it after the pull, once the server has had its say)."""
+    apply=False: a slower cap (vpn / unknown) applies at once, no cap (lan) only after the next pull, once the server
+    has had its say (its VPN 網段 may know better); the sync loop then runs a cycle soon."""
     if not cfg.get("server"):
         return
+    from . import syncfiles
     loop = asyncio.get_running_loop()
     try:
         await loop.run_in_executor(None, netkind.check, cfg["server"], force)
@@ -408,8 +410,14 @@ async def check_net(cfg: dict, force: bool = False, apply: bool = True):
         pass
     if apply:
         await apply_net()
-    if netkind.stale():
-        sync.poke()                                  # the server judged another address: ask it again soon
+    else:
+        kind, _ = netkind.current()
+        if kind != "lan":
+            syncfiles.set_net(kind)                  # (no 同步紀錄 line yet: apply_net writes it after the pull)
+        elif syncfiles._pace["net"] != "lan":
+            _net_seen["due"] = True
+    if netkind.stale() or _net_seen["due"]:
+        sync.poke()                                  # ask the server again soon
 
 
 async def apply_net():
@@ -455,6 +463,7 @@ async def sync_now():
             await check_net(cfg, apply=False)
             await _pull(cfg)
             await apply_net()                        # the server's word on the network (its 網段) first, else this computer's
+            _net_seen["due"] = False
             await _push(cfg)
             await _profile(cfg)
             _status.update(online=True, error=None, last_ok=time.time())
@@ -1000,7 +1009,7 @@ async def _loop():
             if not _linked(cfg) or _status["syncing"]:
                 continue
             remote = _remote_seq["seen"] > cfg["cursor"]
-            due = pending or remote or tick % 30 == 0 or not _status["online"] or netkind.stale()   # offline: retry (backs off)
+            due = pending or remote or tick % 30 == 0 or not _status["online"] or netkind.stale() or _net_seen["due"]   # offline: retry (backs off)
             if due and time.time() >= _retry["at"]:
                 await sync_now()
         except Exception:

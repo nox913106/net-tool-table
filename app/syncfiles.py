@@ -135,8 +135,9 @@ def set_net(kind: str) -> bool:
     the new pace). A manual choice keeps its own. → True when it changed."""
     if kind not in ("lan", "vpn", "unknown") or kind == _pace["net"]:
         return False
+    before = base()
     _pace["net"] = kind
-    if _pace["choice"] == "auto":
+    if _pace["choice"] == "auto" and base() != before:   # (vpn ↔ unknown: the same 2 MB/s; a step down learned stays)
         _pace.update(cap=base(), good=0, cut=0.0)
     return True
 
@@ -548,7 +549,7 @@ async def _net_moved(cfg: dict):
     except Exception:  # noqa: BLE001
         return
     if moved:
-        await sc.check_net(cfg, force=True)
+        await sc.check_net(cfg, force=True, apply=False)   # slower at once; no cap only once the server has answered
 
 
 def _check(uid: str, meta: dict) -> bytes:
