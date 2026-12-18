@@ -211,9 +211,40 @@ def _unix_adapters() -> Optional[list]:
     return [{"name": n, "friendly": n, "description": "", "iftype": None, "addresses": a} for n, a in by.items()]
 
 
+# Windows: GetAdaptersAddresses runs in a short-lived child Python, never in this process. A ctypes mistake there
+# (an access violation cannot be caught) then only ends the child, and this copy treats the network as unknown.
+_CHILD = ("import importlib.util as u,json,sys\n"
+          "s=u.spec_from_file_location('netkind_child',sys.argv[1]);m=u.module_from_spec(s);s.loader.exec_module(m)\n"
+          "sys.stdout.write(json.dumps(m._windows_adapters()))\n")
+
+
+def _windows_adapters_isolated() -> Optional[list]:
+    import json
+    import os
+    import subprocess
+    from pathlib import Path
+    if getattr(sys, "frozen", False):                 # no separate interpreter to run it in: unknown
+        return None
+    exe = Path(sys.executable)
+    console = exe.with_name("python.exe")             # pythonw.exe may have no stdout; CREATE_NO_WINDOW: no flash
+    cmd = [str(console if console.is_file() else exe), "-I", "-c", _CHILD, os.path.abspath(__file__)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, timeout=5, stdin=subprocess.DEVNULL,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    try:
+        got = json.loads(r.stdout.decode("utf-8") or "null")
+    except ValueError:
+        return None
+    return got if isinstance(got, list) else None
+
+
 def adapters() -> Optional[list]:
     try:
-        return _windows_adapters() if sys.platform == "win32" else _unix_adapters()
+        return _windows_adapters_isolated() if sys.platform == "win32" else _unix_adapters()
     except Exception:  # noqa: BLE001 — no list: unknown
         return None
 
