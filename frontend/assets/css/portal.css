@@ -2192,6 +2192,19 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .pj-stats { display: flex; flex-wrap: wrap; gap: 8px; }
 .pj-stat { min-width: 110px; max-width: 100%; padding: 7px 12px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .pj-stat b { font: 600 18px var(--mono, monospace); }
+.pj-slip { white-space: nowrap; }
+.pj-base-btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 26px; min-height: 26px; margin-left: 6px; padding: 2px 5px; border: 1px solid transparent; background: none; color: var(--text-3); font-size: 12px; cursor: pointer; vertical-align: middle; }
+.pj-base-btn:hover, .pj-base-btn:focus-visible { color: var(--text); border-color: var(--border); background: var(--surface-2, var(--surface)); }
+.pj-base-btn svg { width: 14px; height: 14px; }
+.pj-base-btn.is-text { margin: 4px 0 0; padding: 2px 4px; justify-content: flex-start; }
+.pj-base-card { width: min(460px, 100%); max-width: 100%; }
+.pj-base-card .modal-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pj-base-card .modal-head h3 svg { width: 18px; height: 18px; flex: none; }
+.pj-base-card .modal-head h3 { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.pj-base-card .modal-foot { flex-wrap: wrap; gap: 6px; }
+.pj-base-info { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.pj-base-dates { display: flex; flex-wrap: wrap; gap: 10px; }
+.pj-base-dates .field { flex: 1 1 150px; min-width: 0; }
 .pj-stat span { font-size: 12px; color: var(--text-3); }
 .pj-stat.bad b { color: var(--danger); }
 .pj-actions { display: flex; flex-wrap: wrap; gap: 6px; }

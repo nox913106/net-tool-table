@@ -173,6 +173,62 @@
   }
 
   // ---------------------------------------------------------------- overview
+  /** 調整基準線: the planned dates of a project card on their own, or the card and all its subtasks set to today's plan; or cleared. */
+  function openBaseline(card, done) {
+    const dayOf = v => (v || '').slice(0, 10);
+    let bs = dayOf(card.base_start), bd = dayOf(card.base_due);
+    const back = document.activeElement;
+    const uid = 'pj-base-' + Math.random().toString(36).slice(2, 8);
+    const info = el('p', { class: 'pj-base-info', id: uid + '-i' });
+    const dIn = (v, label) => el('input', { class: 'input', type: 'date', value: v, 'aria-label': label, title: label });
+    const inS = dIn(bs, _t('原定開始')), inD = dIn(bd, _t('原定到期'));
+    const paintInfo = () => { info.textContent = bs || bd ? TTBoard.baselineText({ ...card, base_start: bs || null, base_due: bd || null }) : _t('還沒有設定基準線'); };
+    const save = el('button', { class: 'btn btn-primary', type: 'button', html: svg('check') + TT.esc(_t('儲存日期')) });
+    const tree = el('button', { class: 'btn', type: 'button', html: svg('flag') + TT.esc(bs || bd ? _t('重設基準線') : _t('設定基準線')),
+      title: _t('把這個專案與所有子任務目前的開始／到期日存成原定日期') });
+    const clear = el('button', { class: 'btn', type: 'button', html: svg('x') + TT.esc(_t('清除')), hidden: !(bs || bd), title: _t('把這個專案與所有子任務的基準線都清除') });
+    const close = el('button', { class: 'btn', type: 'button', text: _t('關閉') });
+    const wrap = el('div', { class: 'modal pj-base-modal' }, el('div', { class: 'modal-card pj-base-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': uid + '-h', 'aria-describedby': uid + '-i' },
+      el('div', { class: 'modal-head' }, el('h3', { id: uid + '-h', html: svg('calendar') + `<span>${TT.esc(_t('基準線：{0}', card.title))}</span>` })),
+      el('div', { class: 'modal-body' }, info,
+        el('div', { class: 'pj-base-dates' }, el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('原定開始') }), inS),
+          el('label', { class: 'field' }, el('span', { class: 'field-label', text: _t('原定到期') }), inD)),
+        el('p', { class: 'hint', text: _t('「儲存日期」只改這個專案自己的原定日期，子任務的不變；「設定基準線」則把專案與所有子任務目前的日期一起存成原定日期。') })),
+      el('div', { class: 'modal-foot' }, save, tree, clear, el('span', { class: 'spacer' }), close)));
+    const finish = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); if (back && back.isConnected) back.focus({ preventScroll: true }); };
+    const onKey = e => {
+      if (TT.topModal() !== wrap) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(); }
+    };
+    const run = async (body, msg) => {
+      [save, tree, clear].forEach(b => { b.disabled = true; });
+      try {
+        const fresh = await api(`/api/tasks/${card.id}/baseline`, { method: 'POST', body });
+        Object.assign(card, { base_start: fresh.base_start, base_due: fresh.base_due });
+        toast(msg);
+        await TTBoard.load(true).catch(() => {});
+        await TTBoard.projectAnalysis(true).catch(() => {});
+        finish(); done?.();
+      } catch (e) { toast(e.message, true); [save, tree, clear].forEach(b => { b.disabled = false; }); }
+    };
+    save.addEventListener('click', () => {
+      const ns = dayOf(inS.value), nd = dayOf(inD.value);
+      if (ns && nd && ns > nd) { toast(_t('原定開始不能晚於原定到期'), true); return; }
+      run({ base_start: ns || null, base_due: nd || null }, _t('已儲存：{0}', _t('基準線')));
+    });
+    tree.addEventListener('click', async () => {
+      if ((bs || bd) && !confirm(_t('用目前的日期取代原本的基準線？'))) return;
+      run({}, _t('已設定基準線（卡片與所有子任務）'));
+    });
+    clear.addEventListener('click', () => run({ clear: true }, _t('已清除基準線')));
+    close.addEventListener('click', finish);
+    wrap.addEventListener('mousedown', e => { if (e.target === wrap) finish(); });
+    document.addEventListener('keydown', onKey, true);
+    paintInfo();
+    document.body.append(wrap);
+    inS.focus({ preventScroll: true });
+  }
+
   async function renderProjects(view) {
     const add = el('button', { class: 'btn btn-primary', type: 'button', html: svg('plus') + _t('新增專案') });
     add.addEventListener('click', () => TTBoard.openEditor(null, { kind: 'project' }));
@@ -211,6 +267,14 @@
       const lo = Math.min(T - 14, ...ps.map(p => day(p.start) ?? T)), hi = Math.max(T + 60, ...ps.map(p => day(p.end) ?? day(p.due) ?? T));
       const pos = v => `${((day(v) - lo) / (hi - lo) * 100).toFixed(2)}%`;
       const wid = (s, e) => `${(Math.max(1, day(e) - day(s) + 1) / (hi - lo) * 100).toFixed(2)}%`;
+      const baseBtn = (card, p) => {
+        if (!card || card.can_edit === false) return null;
+        const b = el('button', { class: 'pj-base-btn', type: 'button', html: svg('flag'),
+          title: p.base_due || p.base_start ? _t('調整基準線（原定 {0}）', md(p.base_due || p.base_start)) : _t('設定基準線'), 'aria-label': _t('調整基準線') });
+        b.addEventListener('click', e => { e.stopPropagation(); openBaseline(card, () => paint()); });
+        b.addEventListener('keydown', e => e.stopPropagation());
+        return b;
+      };
       const rows = ps.map((p, i) => {
         const card = TTBoard.tasks.find(t => t.id === p.id);
         const up = a.can_rank ? el('button', { class: 'pj-mv', type: 'button', 'aria-label': _t('往前'), text: '▲', disabled: i === 0 }) : null;
@@ -230,7 +294,8 @@
           el('td', {}, el('b', { text: p.title }), card?.owner ? el('div', { class: 'hint', text: TT.nameOf(card.owner) }) : null),
           el('td', {}, stChip(p.status)),
           el('td', { class: 'n' }, el('span', { class: 'pj-bar' }, el('i', { style: { width: `${p.pct}%` } })), ` ${p.pct}%`),
-          el('td', { class: 'n', style: { color: (p.slip || 0) > 0 ? 'var(--danger)' : 'inherit' }, text: p.slip == null ? '—' : p.slip > 0 ? _t("落後 {0} 天", p.slip) : p.slip < 0 ? _t("提前 {0} 天", -p.slip) : _t('準時') }),
+          el('td', { class: 'n pj-slip', style: { color: (p.slip || 0) > 0 ? 'var(--danger)' : 'inherit' } },
+            el('span', { text: p.slip == null ? '—' : p.slip > 0 ? _t("落後 {0} 天", p.slip) : p.slip < 0 ? _t("提前 {0} 天", -p.slip) : _t('準時') }), baseBtn(card, p)),
           el('td', {}, p.next ? el('span', { text: `◆ ${p.next.title} ` }) : '—', p.next ? el('span', { class: 'hint', text: md(p.next.due) }) : null),
           el('td', {}, flags.length ? el('span', { class: 'pj-flags' }, flags) : el('span', { class: 'hint', text: _t('正常') })),
           el('td', { class: 'pj-tl' }, start ? el('div', { class: 'pj-mg' },
@@ -401,6 +466,8 @@
       aiBtn?.addEventListener('click', () => { location.hash = `#/ai/project/${id}`; });
       const nav = el('button', { class: 'btn', type: 'button', html: svg('layout') + _t('任務視窗') });
       nav.addEventListener('click', () => TTBoard.openNavigator(c));
+      const baseEdit = el('button', { class: 'pj-base-btn is-text', type: 'button', html: svg('flag') + TT.esc(_t('調整基準線')) });
+      baseEdit.addEventListener('click', () => openBaseline(c, () => paintHead()));
       const aipmBtn = !archived && window.TTAIPM ? TTAIPM.button(id, {}, 'btn btn-primary') : null;
       // my notifications for this project: all / only mine / a daily summary / off
       const bell = el('select', { class: 'select pj-watch', 'aria-label': _t('這個專案的通知'), title: _t('每天在「每日提醒時間」送出：落後基準線、跨專案前置延誤、時段衝突、3 天內到期的里程碑') },
@@ -421,7 +488,8 @@
           el('p', { class: 'page-desc', text: [c.owner ? _t("負責 {0}", TT.nameOf(c.owner)) : '', c.start_at || c.due_at ? `${md(c.start_at)} – ${md(c.due_at)}` : '', c.base_due ? _t("基準線結案 {0}", md(c.base_due)) : _t('尚未設定基準線')].filter(Boolean).join(' · ') })),
         el('div', { class: 'pj-stats' },
           el('div', { class: 'pj-stat' }, el('b', { text: `${p?.pct ?? 0}%` }), el('span', { text: _t('完成度') })),
-          el('div', { class: 'pj-stat' + ((p?.slip || 0) > 0 ? ' bad' : '') }, el('b', { text: p?.slip == null ? '—' : _t("{0}{1} 天", p.slip > 0 ? '+' : '', p.slip) }), el('span', { text: _t('相對基準線') })),
+          el('div', { class: 'pj-stat' + ((p?.slip || 0) > 0 ? ' bad' : '') }, el('b', { text: p?.slip == null ? '—' : _t("{0}{1} 天", p.slip > 0 ? '+' : '', p.slip) }), el('span', { text: _t('相對基準線') }),
+            !archived && c.can_edit !== false ? baseEdit : null),
           el('div', { class: 'pj-stat' }, el('b', { text: p?.next ? md(p.next.due) : '—' }), el('span', { text: p?.next ? `◆ ${p.next.title}` : _t('下個里程碑') })),
           el('div', { class: 'pj-stat' + (p?.problem_items ? ' bad' : '') }, el('b', { text: p?.problem_items ?? 0 }), el('span', { text: _t('有問題的項目') }))),
         el('div', { class: 'pj-actions' }, bell, aipmBtn, aiBtn, nav, edit, xls, dailyBtn, delBtn));

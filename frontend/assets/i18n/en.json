@@ -2742,5 +2742,12 @@
  "原定到期": "Planned due",
  "把這一項目前的開始／到期日存成原定日期，不影響其他項目": "Save this item's current start / due dates as its planned dates; other items are not touched",
  "原定開始不能晚於原定到期": "The planned start cannot be after the planned due date",
- "這一項沒有到期日，請先設定日期，或直接填原定日期": "This item has no due date. Set its dates first, or type the planned dates directly"
+ "這一項沒有到期日，請先設定日期，或直接填原定日期": "This item has no due date. Set its dates first, or type the planned dates directly",
+ "儲存日期": "Save dates",
+ "把這個專案與所有子任務目前的開始／到期日存成原定日期": "Save the current start / due dates of this project and all its subtasks as the planned dates",
+ "把這個專案與所有子任務的基準線都清除": "Clear the baseline of this project and all its subtasks",
+ "基準線：{0}": "Baseline: {0}",
+ "「儲存日期」只改這個專案自己的原定日期，子任務的不變；「設定基準線」則把專案與所有子任務目前的日期一起存成原定日期。": "“Save dates” changes only the planned dates of the project itself; its subtasks stay as they are. “Set baseline” stores the current dates of the project and all its subtasks as the planned dates.",
+ "調整基準線（原定 {0}）": "Adjust baseline (planned {0})",
+ "調整基準線": "Adjust baseline"
 }

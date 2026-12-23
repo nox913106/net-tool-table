@@ -2274,6 +2274,13 @@ async def gantt(request: Request, project: Optional[int] = None):
 
 class BaselineIn(BaseModel):
     clear: bool = False
+    base_start: Optional[str] = None        # with either date: this card's own planned dates only (its subtasks are left alone)
+    base_due: Optional[str] = None
+
+    @field_validator("base_start", "base_due")
+    @classmethod
+    def v_dates(cls, v):
+        return _date(v)
 
 
 @router.post("/{task_id}/baseline")
@@ -2284,7 +2291,11 @@ async def set_baseline(task_id: int, body: BaselineIn, request: Request):
     try:
         await _get_visible(db, task_id, user)
         await _require_edit(db, task_id, user)
-        if body.clear:
+        if not body.clear and body.model_fields_set & {"base_start", "base_due"}:
+            if body.base_start and body.base_due and body.base_start[:10] > body.base_due[:10]:
+                raise HTTPException(status_code=400, detail="基準線的開始日不能晚於到期日")
+            await db.execute("UPDATE tasks SET base_start = ?, base_due = ? WHERE id = ?", (body.base_start, body.base_due, task_id))
+        elif body.clear:
             await db.execute("UPDATE tasks SET base_start = NULL, base_due = NULL WHERE id = ?", (task_id,))
             async with activity(db, AUTO_OFF):        # the card's entry says it all; not one more per subtask
                 await db.execute("UPDATE task_comments SET base_start = NULL, base_due = NULL WHERE task_id = ? AND is_task = 1", (task_id,))
