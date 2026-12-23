@@ -965,6 +965,9 @@ class _Guard:
         start, due = merged.get("start_at"), merged.get("due_at")
         if changes.keys() & {"start_at", "due_at"} and start and due and start[:10] > due[:10]:
             return "開始日不能晚於到期日"
+        bs, bd = merged.get("base_start"), merged.get("base_due")
+        if changes.keys() & {"base_start", "base_due"} and bs and bd and bs[:10] > bd[:10]:
+            return "基準線的開始日不能晚於到期日"
         if changes.keys() & {"milestone", "due_at"}:
             try:
                 _check_milestone(merged.get("milestone"), due)

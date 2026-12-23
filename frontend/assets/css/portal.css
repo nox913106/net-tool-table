@@ -1963,8 +1963,8 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .kb-sched-base { font-size: 12.5px; color: var(--text-2); }
 .kb-sched-btns { display: inline-flex; gap: 4px; }
 .kb-sched-base-row { flex-wrap: wrap; align-items: center; }
-.kb-base-dates { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
-.kb-sched .kb-base-date { width: 140px; min-width: 0; }
+.kb-base-dates { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; }
+.kb-sched .kb-base-date { width: 140px; min-width: 132px; }
 .kb-dep-box { position: relative; display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 220px; }
 .kb-dep-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .kb-dep-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 2px; border: 1px solid var(--border); background: var(--surface-2, var(--surface)); font-size: 12.5px; max-width: 100%; }
@@ -2690,6 +2690,8 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .gs-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); padding-left: 92px; }
 .gs-desc-in { min-height: 90px; font-size: 13px; }
 .gs-actions-inline { display: flex; justify-content: flex-end; padding-top: 6px; }
+.gs-base { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gs-base .gs-actions-inline { justify-content: flex-start; flex-wrap: wrap; gap: 4px; padding-top: 0; }
 .gs-actions { flex-wrap: wrap; align-items: center; }
 /* Gantt: choose the table's columns */
 .gantt-colmenu { position: fixed; z-index: 95; width: 220px; padding: 10px; display: flex; flex-direction: column; gap: 2px;

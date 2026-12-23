@@ -440,6 +440,52 @@
       if (side.contains(document.activeElement)) document.activeElement.blur();   // so the panel shows what was saved
       await refresh(true);
     }
+    /** The baseline of the selected item: its text; for someone who may edit the card also the planned dates (a subtask on its own),
+     *  set / reset (a subtask: its current dates; a card: the card and all its subtasks, as in the editor) and clear. */
+    let baseQ = Promise.resolve();                   // baseline changes go one after another (a date left by pressing a button, then the button)
+    const inOrder = fn => { baseQ = baseQ.then(fn, fn); return baseQ; };
+    function baselineBox(x, edit) {
+      const has = !!(x.base_due || x.base_start);
+      const txt = has ? TTBoard.baselineText({ ...x, due_at: x.due }) : _t('還沒有設定');
+      if (!edit || x.card?.can_edit === false) return txt;
+      const dayOf = v => (v || '').slice(0, 10);
+      const sub = x.kind !== 't';
+      const set = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', html: svg('flag') + TT.esc(has ? _t('重設基準線') : _t('設定基準線')),
+        title: sub ? _t('把這一項目前的開始／到期日存成原定日期，不影響其他項目') : _t('把這張卡片與所有子任務目前的開始／到期日存成原定日期，之後可以看延誤天數') });
+      const clear = has ? el('button', { class: 'btn btn-sm btn-ghost', type: 'button', html: svg('x') + TT.esc(_t('清除')) }) : null;
+      const run = clearIt => inOrder(async () => {
+        try {
+          const fresh = await api(`/api/tasks/${x.id}/baseline`, { method: 'POST', body: { clear: !!clearIt } });
+          Object.assign(x.card, { base_start: fresh.base_start, base_due: fresh.base_due });     // the card in hand shows it at once
+          toast(clearIt ? _t('已清除基準線') : _t('已設定基準線（卡片與所有子任務）'));
+        } catch (e) { toast(e.message, true); }
+        if (side.contains(document.activeElement)) document.activeElement.blur();   // so the panel shows what was saved
+        await TTBoard.load(true).catch(() => {});      // the card's own dates and baseline come from the board's list
+        await refresh(true);
+      });
+      if (!sub) {
+        set.addEventListener('click', () => { if (has && !confirm(_t('用目前的日期取代原本的基準線？'))) return; run(false); });
+        clear?.addEventListener('click', () => run(true));
+        return el('div', { class: 'gs-base' }, el('b', { text: txt }), el('div', { class: 'gs-actions-inline' }, set, clear));
+      }
+      const save = (bs, bd) => {
+        if (bs && bd && bs > bd) { toast(_t('原定開始不能晚於原定到期'), true); refresh(true); return; }
+        inOrder(() => saveItem(x, { base_start: bs || null, base_due: bd || null }, _t('基準線')));
+      };
+      const dateIn = (v, label) => el('input', { class: 'input gs-in gs-date', type: 'date', value: dayOf(v), 'aria-label': label, title: label });
+      const inS = dateIn(x.base_start, _t('原定開始')), inD = dateIn(x.base_due, _t('原定到期'));
+      TT.onDateCommit(inS, v => save(dayOf(v), dayOf(x.base_due)));
+      TT.onDateCommit(inD, v => save(dayOf(x.base_start), dayOf(v)));
+      set.addEventListener('click', () => {
+        const due = dayOf(x.due);
+        if (!due) { toast(_t('這一項沒有到期日，請先設定日期，或直接填原定日期'), true); return; }
+        if (has && !confirm(_t('用目前的日期取代原本的基準線？'))) return;
+        save(x.milestone ? due : (dayOf(x.start) || due), due);
+      });
+      clear?.addEventListener('click', () => inOrder(() => saveItem(x, { base_start: null, base_due: null }, _t('基準線'))));
+      return el('div', { class: 'gs-base' }, el('b', { text: txt }), el('div', { class: 'gs-dates' }, inS, el('span', { text: '–' }), inD),
+        el('div', { class: 'gs-actions-inline' }, set, clear));
+    }
     function paintSide() {
       const x = sel && find(sel);
       if (!x) { side.hidden = true; host.classList.remove('has-side'); return; }
@@ -562,7 +608,7 @@
         row(_t('優先'), prio),
         row(_t('完成度'), `${pct(x)}%`, 'pct'),
         row(_t('實際開始'), x.started_at ? ymd(x.started_at) : _t('還沒開始'), 'started'),
-        row(_t('基準線'), x.base_due || x.base_start ? TTBoard.baselineText({ ...x, due_at: x.due }) : _t('還沒有設定'), 'baseline'),
+        row(_t('基準線'), baselineBox(x, edit), 'baseline'),
         row(_t('前置'), deps.length ? deps.join(_t('、')) : _t('沒有'), 'deps'),
         x.kids.length ? row(_t('下層'), _t('{0} 項', x.kids.length), 'below') : null,
         el('h4', { text: _t('說明') }), descBox,
