@@ -6065,7 +6065,7 @@ const TTBoard = window.TTBoard = (() => {
     function schedSection(c) {
       const s = c.task, [state, cls] = schedState(c);
       return sideBox('kb-nav-sched', schedOpen, () => { schedOpen = !schedOpen; TT.store.set('kb-nav-sched-open', schedOpen); focusNext = 'toggle:kb-nav-sched'; paintAll(true); },
-        _t('排程（甘特）'), state, cls, () => scheduleBlock({ key: `s:${c.id}`, editable: !!s.can_edit && !hist(), onDep: goDep, sub: !!s.can_edit && !hist(),
+        _t('排程（甘特）'), state, cls, () => scheduleBlock({ key: `s:${c.id}`, editable: !!s.can_edit && !hist(), onDep: goDep, sub: !!s.can_edit && !hist() && cardNow().can_edit !== false,
           item: { ...s, milestone: !!V(c, 'milestone'), deps: V(c, 'deps') || [], win: V(c, 'win') ?? null, started_at: V(c, 'started_at') ?? null, due_at: V(c, 'due_at'),
             start_at: V(c, 'start_at') ?? null, base_start: V(c, 'base_start') ?? null, base_due: V(c, 'base_due') ?? null },
           onChange: (part, all) => {

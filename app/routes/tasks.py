@@ -3232,6 +3232,8 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
         if "win" in sent:
             fields["win"] = body.win or None
         if sent & {"base_start", "base_due"}:       # this item's own baseline (the card's button sets the whole tree)
+            if not editor:                          # as in the card's button, and as the sync guard has it
+                raise HTTPException(status_code=403, detail="只有能編輯卡片的人可以設定基準線")
             for k in ("base_start", "base_due"):
                 if k in sent:
                     fields[k] = getattr(body, k)
