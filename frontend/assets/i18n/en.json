@@ -2737,5 +2737,10 @@
  "目前：內網": "Now: office LAN",
  "目前：VPN": "Now: VPN",
  "目前：無法判斷是內網或 VPN": "Now: cannot tell office LAN from VPN",
- "；使用上面選的速度": "; the speed chosen above applies"
+ "；使用上面選的速度": "; the speed chosen above applies",
+ "原定開始": "Planned start",
+ "原定到期": "Planned due",
+ "把這一項目前的開始／到期日存成原定日期，不影響其他項目": "Save this item's current start / due dates as its planned dates; other items are not touched",
+ "原定開始不能晚於原定到期": "The planned start cannot be after the planned due date",
+ "這一項沒有到期日，請先設定日期，或直接填原定日期": "This item has no due date. Set its dates first, or type the planned dates directly"
 }

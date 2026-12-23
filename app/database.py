@@ -136,6 +136,8 @@ def _activity_sql() -> str:
         *plain("title", "status", "start_at", "due_at", "milestone", "deps", "win", "priority", "estimate_minutes", "remind",
                "started_at", both=both),
         ("assignee", who("OLD.assignee_id"), who("NEW.assignee_id"), f"{both} AND OLD.assignee_id IS NOT NEW.assignee_id"),
+        ("baseline", base.format(r="OLD"), base.format(r="NEW"),
+         f"{both} AND (OLD.base_start IS NOT NEW.base_start OR OLD.base_due IS NOT NEW.base_due)"),
         ("body", "NULL", "NULL", f"{both} AND OLD.body IS NOT NEW.body"),
         ("task_parent_id", ttl("task_comments", "OLD.task_parent_id"), ttl("task_comments", "NEW.task_parent_id"),
          f"{both} AND OLD.task_parent_id IS NOT NEW.task_parent_id"),
@@ -146,7 +148,7 @@ def _activity_sql() -> str:
                  "remind", "tags", "started_at", "description", "project_id", "repeat", "repeat_every", "base_start",
                  "base_due", "blocked_at", "blocked_reason")
     sub_cols = ("is_task", "title", "status", "start_at", "due_at", "milestone", "deps", "win", "priority",
-                "estimate_minutes", "remind", "started_at", "assignee_id", "body", "task_parent_id")
+                "estimate_minutes", "remind", "started_at", "base_start", "base_due", "assignee_id", "body", "task_parent_id")
     return f"""
 CREATE TEMP TABLE IF NOT EXISTS tt_actor (user_id INTEGER);
 CREATE TEMP TABLE IF NOT EXISTS tt_auto (kind INTEGER NOT NULL);

@@ -2310,7 +2310,42 @@ const TTBoard = window.TTBoard = (() => {
     const st = el('input', { class: 'input input-sm', type: 'date', value: started.slice(0, 10), disabled: !editable, title: _t('第一次改成進行中或第一次記工時時自動記錄，也可以修正') });
     TT.onDateCommit(st, v => { started = v; emit({ started_at: started || null }); });
     const base = el('span', { class: 'kb-sched-base', text: baselineText(item) || _t('還沒有設定基準線') });
-    let baseBtns = null;
+    let baseBtns = null, baseRow = null;
+    if (opts.sub) {
+      // a subtask on its own: set it to its dates now, type the planned dates, or clear it (the card's button sets the whole tree)
+      let bs = (item.base_start || '').slice(0, 10), bd = (item.base_due || '').slice(0, 10);
+      const dayOf = v => (v || '').slice(0, 10);
+      const dateIn = (v, title) => el('input', { class: 'input input-sm kb-base-date', type: 'date', value: v, title, 'aria-label': title });
+      const inS = dateIn(bs, _t('原定開始')), inD = dateIn(bd, _t('原定到期'));
+      const set = el('button', { class: 'kb-link-btn', type: 'button', html: svg('flag') + `<span>${bs || bd ? _t('重設基準線') : _t('設定基準線')}</span>`,
+        title: _t('把這一項目前的開始／到期日存成原定日期，不影響其他項目') });
+      const clear = el('button', { class: 'kb-link-btn', type: 'button', html: svg('x') + _t('<span>清除</span>') });
+      const show = () => {
+        base.textContent = baselineText({ ...item, base_start: bs || null, base_due: bd || null }) || _t('還沒有設定基準線');
+        inS.value = bs; inD.value = bd;
+        set.querySelector('span').textContent = bs || bd ? _t('重設基準線') : _t('設定基準線');
+        clear.hidden = !(bs || bd);
+      };
+      const save = (ns, nd) => {
+        if (ns && nd && ns > nd) { toast(_t('原定開始不能晚於原定到期'), true); show(); return; }
+        bs = ns; bd = nd; item.base_start = bs || null; item.base_due = bd || null;
+        show(); emit({ base_start: bs || null, base_due: bd || null });
+      };
+      TT.onDateCommit(inS, v => save(dayOf(v), bd));
+      TT.onDateCommit(inD, v => save(bs, dayOf(v)));
+      set.addEventListener('click', () => {
+        const due = dayOf(item.due_at);
+        if (!due) { toast(_t('這一項沒有到期日，請先設定日期，或直接填原定日期'), true); return; }
+        if ((bs || bd) && !confirm(_t('用目前的日期取代原本的基準線？'))) return;
+        save(item.milestone ? due : (dayOf(item.start_at) || due), due);
+      });
+      clear.addEventListener('click', () => save('', ''));
+      show();
+      baseBtns = el('span', { class: 'kb-sched-btns' }, set, clear);
+      baseRow = el('div', { class: 'kb-sched-row kb-sched-base-row' },
+        el('span', { class: 'kb-sched-label', html: svg('calendar') + _t('基準線') }, TT.helpTip(TIPS.baseline)), base,
+        el('span', { class: 'kb-base-dates' }, inS, el('span', { class: 'hint', text: '–' }), inD), baseBtns);
+    }
     if (opts.card && editable) {
       const set = el('button', { class: 'kb-link-btn', type: 'button', html: svg('flag') + `<span>${item.base_due || item.base_start ? _t('重設基準線') : _t('設定基準線')}</span>`,
         title: _t('把這張卡片與所有子任務目前的開始／到期日存成原定日期，之後可以看延誤天數') });
@@ -2334,7 +2369,8 @@ const TTBoard = window.TTBoard = (() => {
       el('div', { class: 'kb-sched-row' }, el('span', { class: 'kb-sched-label', html: svg('link') + _t('前置任務') }, TT.helpTip(TIPS.deps)), el('div', { class: 'kb-dep-box' }, chips, find, sug)),
       wins.length || item.win ? el('div', { class: 'kb-sched-row' }, el('span', { class: 'kb-sched-label', html: svg('zap') + _t('共用時段') }, TT.helpTip(TIPS.win)), winSel) : null,
       el('div', { class: 'kb-sched-row' }, el('span', { class: 'kb-sched-label', html: svg('play') + _t('實際開始') }, TT.helpTip(TIPS.started)), st,
-        el('span', { class: 'kb-sched-label', html: svg('calendar') + _t('基準線') }, TT.helpTip(TIPS.baseline)), base, baseBtns)].filter(Boolean));
+        baseRow ? null : el('span', { class: 'kb-sched-label', html: svg('calendar') + _t('基準線') }, TT.helpTip(TIPS.baseline)), baseRow ? null : base, baseRow ? null : baseBtns),
+      baseRow].filter(Boolean));
     return { el: box, value: () => ({ ...changed }) };
   }
 
@@ -2661,7 +2697,7 @@ const TTBoard = window.TTBoard = (() => {
   // Shared by the card editor's 子任務 tree (a row opens its fields in place) and the task window.
   const SUB_STATUSES = STATUSES.filter(x => x.key !== 'recurring' && x.key !== 'overdue');
   const SUB_NAMES = { title: _t('名稱'), status: _t('狀態'), assignee: _t('負責'), estimate_minutes: _t('預估'), start_at: _t('開始'), due_at: _t('到期'), priority: _t('優先'),
-    remind: _t('提醒'), milestone: _t('里程碑'), deps: _t('前置任務'), win: _t('共用時段'), started_at: _t('實際開始') };
+    remind: _t('提醒'), milestone: _t('里程碑'), deps: _t('前置任務'), win: _t('共用時段'), started_at: _t('實際開始'), base_start: _t('基準線'), base_due: _t('基準線') };
 
   /**
    * A card's subtasks saved one field at a time: one fieldSaver per subtask (PUT …/comments/{c}/task with only that
@@ -5223,7 +5259,7 @@ const TTBoard = window.TTBoard = (() => {
     // ---- saving: one field at a time (subtaskSaver); descriptions through their own queue
     const sv = subtaskSaver(card.id, { after: (c, ok) => (ok ? soon() : paintAll()), onState: () => paintStatus(), row: id => byId(id) });
     const bodySv = fieldSaver(({ cid, body }, match) => api(`${base}/${cid}`, { method: 'PUT', body: match ? { body, if_match: match } : { body } }), () => paintStatus());
-    const savedMsg = (c, body) => _t('已儲存：{0}', `${nameOf(c)} ${Object.keys(body).map(f => SUB_NAMES[f] || f).join(SEP)}`);
+    const savedMsg = (c, body) => _t('已儲存：{0}', `${nameOf(c)} ${[...new Set(Object.keys(body).map(f => SUB_NAMES[f] || f))].join(SEP)}`);
     /** save one field of item c (view: what to show until the answer comes); the rows show it at once */
     function put(c, body, view = body) {
       sv.put(c, body, view, () => flash(savedMsg(c, body)));
@@ -6029,8 +6065,9 @@ const TTBoard = window.TTBoard = (() => {
     function schedSection(c) {
       const s = c.task, [state, cls] = schedState(c);
       return sideBox('kb-nav-sched', schedOpen, () => { schedOpen = !schedOpen; TT.store.set('kb-nav-sched-open', schedOpen); focusNext = 'toggle:kb-nav-sched'; paintAll(true); },
-        _t('排程（甘特）'), state, cls, () => scheduleBlock({ key: `s:${c.id}`, editable: !!s.can_edit && !hist(), onDep: goDep,
-          item: { ...s, milestone: !!V(c, 'milestone'), deps: V(c, 'deps') || [], win: V(c, 'win') ?? null, started_at: V(c, 'started_at') ?? null, due_at: V(c, 'due_at') },
+        _t('排程（甘特）'), state, cls, () => scheduleBlock({ key: `s:${c.id}`, editable: !!s.can_edit && !hist(), onDep: goDep, sub: !!s.can_edit && !hist(),
+          item: { ...s, milestone: !!V(c, 'milestone'), deps: V(c, 'deps') || [], win: V(c, 'win') ?? null, started_at: V(c, 'started_at') ?? null, due_at: V(c, 'due_at'),
+            start_at: V(c, 'start_at') ?? null, base_start: V(c, 'base_start') ?? null, base_due: V(c, 'base_due') ?? null },
           onChange: (part, all) => {
             if (part.milestone && !V(c, 'due_at')) { toast(_t('里程碑需要到期日'), true); paintAll(true); return; }
             put(c, part, part.deps ? { deps: all.deps } : part);       // the predecessors keep their names on screen

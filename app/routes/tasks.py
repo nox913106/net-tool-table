@@ -2286,11 +2286,13 @@ async def set_baseline(task_id: int, body: BaselineIn, request: Request):
         await _require_edit(db, task_id, user)
         if body.clear:
             await db.execute("UPDATE tasks SET base_start = NULL, base_due = NULL WHERE id = ?", (task_id,))
-            await db.execute("UPDATE task_comments SET base_start = NULL, base_due = NULL WHERE task_id = ? AND is_task = 1", (task_id,))
+            async with activity(db, AUTO_OFF):        # the card's entry says it all; not one more per subtask
+                await db.execute("UPDATE task_comments SET base_start = NULL, base_due = NULL WHERE task_id = ? AND is_task = 1", (task_id,))
         else:
             await db.execute("UPDATE tasks SET base_start = COALESCE(start_at, due_at), base_due = due_at WHERE id = ?", (task_id,))
-            await db.execute("""UPDATE task_comments SET base_start = COALESCE(start_at, due_at), base_due = due_at
-                                WHERE task_id = ? AND is_task = 1""", (task_id,))
+            async with activity(db, AUTO_OFF):
+                await db.execute("""UPDATE task_comments SET base_start = COALESCE(start_at, due_at), base_due = due_at
+                                    WHERE task_id = ? AND is_task = 1""", (task_id,))
         await db.execute("UPDATE tasks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
         await db.commit()
         return await _one(db, task_id, user)
@@ -2686,6 +2688,8 @@ class SubtaskIn(BaseModel):
     milestone: Optional[bool] = None        # a single date (the due date)
     deps: Optional[List[DepIn]] = None      # predecessors
     started_at: Optional[str] = None        # actual start (set automatically; can be corrected)
+    base_start: Optional[str] = None        # baseline (planned dates) of this item alone; null = none
+    base_due: Optional[str] = None
     win: Optional[str] = None               # the shared window it needs ("" = none)
     if_match: Optional[Dict[str, Any]] = None   # {field: the value last seen}: 409 when one changed since (never written)
 
@@ -2694,7 +2698,7 @@ class SubtaskIn(BaseModel):
     def v_win(cls, v):
         return _win(v)
 
-    @field_validator("started_at")
+    @field_validator("started_at", "base_start", "base_due")
     @classmethod
     def v_started(cls, v):
         return _date(v)
@@ -3227,6 +3231,13 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
             fields["milestone"] = 1 if body.milestone else 0
         if "win" in sent:
             fields["win"] = body.win or None
+        if sent & {"base_start", "base_due"}:       # this item's own baseline (the card's button sets the whole tree)
+            for k in ("base_start", "base_due"):
+                if k in sent:
+                    fields[k] = getattr(body, k)
+            bs, bd = fields.get("base_start", c["base_start"]), fields.get("base_due", c["base_due"])
+            if bs and bd and bs[:10] > bd[:10]:
+                raise HTTPException(status_code=400, detail="基準線的開始日不能晚於到期日")
         if fields.get("milestone") or (c["milestone"] and "start_at" in fields):
             fields["start_at"] = None
         if "deps" in sent:
