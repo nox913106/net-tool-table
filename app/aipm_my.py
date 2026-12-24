@@ -554,7 +554,7 @@ def daily_text(items: list, d0: date, lang: str = "zh-TW") -> tuple:
 async def daily(force: bool = False) -> int:
     """Once a day at the 巡檢 time: a personal check-in for everyone with open items of their own. Only to that
     person, only about their own items. No AI call."""
-    from .routes.tasks import hist_sql, notify
+    from .routes.tasks import hist_sql, notify, project_titles
     s = ai.settings()
     if not s.get("aipm_daily", True) and not force:
         return 0
@@ -568,22 +568,23 @@ async def daily(force: bool = False) -> int:
         users = await _rows(db, "SELECT id, display_name, username FROM users WHERE active = 1 AND role != 'guest'")
         for u in users:
             subs = await _rows(db, f"""SELECT c.id, c.task_id, c.title, c.status, c.start_at, c.due_at, c.started_at, c.milestone, t.title AS card_title,
-                                       t.blocked_reason, (SELECT p.title FROM tasks p WHERE p.id = t.project_id) AS project_title
+                                       t.blocked_reason, t.project_id
                                        FROM task_comments c JOIN tasks t ON t.id = c.task_id
                                        WHERE c.is_task = 1 AND c.assignee_id = ? AND c.status NOT IN ('complete', 'canceled')
                                        AND t.status NOT IN ('complete', 'canceled') AND NOT {hist_sql()}
                                        AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_parent_id = c.id AND k.is_task = 1)
                                        ORDER BY COALESCE(c.due_at, '9999'), c.id LIMIT 200""", (u["id"],))
             cards = await _rows(db, f"""SELECT t.id, t.title, t.status, t.start_at, t.due_at, t.milestone, t.blocked_reason,
-                                        (SELECT p.title FROM tasks p WHERE p.id = t.project_id) AS project_title FROM tasks t
+                                        t.project_id FROM tasks t
                                         WHERE t.status NOT IN ('complete', 'canceled') AND t.kind != 'project' AND NOT {hist_sql()}
                                         AND t.id IN (SELECT task_id FROM task_members WHERE user_id = ? AND role = 'assignee')
                                         AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_id = t.id AND k.is_task = 1)
                                         ORDER BY COALESCE(t.due_at, '9999'), t.id LIMIT 200""", (u["id"],))
             if not subs and not cards:
                 continue
-            items = [*({**c, "where": c.get("project_title") or ""} for c in cards),
-                     *({**c, "where": " › ".join(x for x in (c.get("project_title"), c["card_title"]) if x)} for c in subs)]
+            names = await project_titles(db, await aipm._user(db, u["id"]) or {}, [x["project_id"] for x in (*cards, *subs)])
+            items = [*({**c, "where": names.get(c["project_id"]) or ""} for c in cards),
+                     *({**c, "where": " › ".join(x for x in (names.get(c["project_id"]), c["card_title"]) if x)} for c in subs)]
             text, total, urgent = daily_text(items, date.today(), await i18n.person_lang(db, u["id"]))
             if not total:
                 continue                                 # nothing in the next 14 days, nothing late or stuck: no message

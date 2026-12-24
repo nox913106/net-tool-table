@@ -157,8 +157,8 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
             born_card = next((r["at"] for r in before if r["field"] == "+"), "")
         lead, collab = lead_and_collaborators(c, rows)
         pid = c["id"] if (c.get("kind") or "ops") == "project" else c.get("project_id")
-        pj_title = titles.get(pid) or (c["title"] if pid == c["id"] else tr("專案") if pid else None)
-        if pj_title is None:
+        pj_title = titles.get(pid) or (c["title"] if pid == c["id"] else None)
+        if pj_title is None:                                         # not theirs to open: 一般工作, as on a standalone copy
             pid = None
         auto_made = c["id"] in spawned                               # the next occurrence of a recurring card
         card_new = born_card >= t0 and not auto_made

@@ -288,9 +288,11 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
         # the project the report is about: the scope's project, else the card's own project
         root = cards[0]
         if root.get("kind") != "project" and root.get("project_id"):
-            cur = await db.execute("SELECT * FROM tasks WHERE id = ?", (root["project_id"],))
-            r = await cur.fetchone()
-            root = dict(r) if r else root
+            from .tasks import _get_visible
+            try:                                         # a project they may not open: the report is about the card itself
+                root = await _get_visible(db, root["project_id"], user)
+            except HTTPException:
+                pass
         key = f"p{root['id']}"
         cur = await db.execute("SELECT data FROM report_defaults WHERE key = ?", (key,))
         r = await cur.fetchone()

@@ -765,6 +765,18 @@ def _visible_sql(user: dict, alias: str = "t"):
     return _scope_sql(user, "view", alias)
 
 
+async def project_titles(db, user: dict, ids) -> dict:
+    """{project card id: title} of the projects cards belong to, only those this user may open: a card shared with
+    someone does not tell them the name of its project (a standalone copy does not even get to know there is one)."""
+    ids, out = sorted({i for i in ids if i}), {}
+    where, args = _visible_sql(user)
+    for i in range(0, len(ids), 400):
+        part = ids[i:i + 400]
+        cur = await db.execute(f"SELECT t.id, t.title FROM tasks t WHERE t.id IN ({','.join('?' * len(part))}) AND {where}", (*part, *args))
+        out.update({r[0]: r[1] for r in await cur.fetchall()})
+    return out
+
+
 async def _require_edit(db, task_id: int, user: dict):
     where, args = _scope_sql(user, "edit")
     cur = await db.execute(f"SELECT 1 FROM tasks t WHERE t.id = ? AND {where}", (task_id, *args))
@@ -1369,11 +1381,8 @@ async def export_xlsx(body: ExportIn, request: Request):
         if i18n.lang() == "en":                    # the default names (本機管理員 …) as the English report shows them
             names = {k: i18n.seeded_name(v) for k, v in names.items()}
             cards, analysis = i18n.seeded_names(cards), i18n.seeded_names(analysis)
-        pids = list({c["project_id"] for c in (sent if rng else cards) if c.get("project_id")})
-        project_titles = {}
-        if pids:
-            cur = await db.execute(f"SELECT id, title FROM tasks WHERE id IN ({','.join('?' * len(pids))})", pids)
-            project_titles = {r[0]: r[1] for r in await cur.fetchall()}
+        pids = {c["project_id"] for c in (sent if rng else cards) if c.get("project_id")}
+        pj_titles = await project_titles(db, user, pids)
     finally:
         await db.close()
     from datetime import datetime
@@ -1402,7 +1411,7 @@ async def export_xlsx(body: ExportIn, request: Request):
     ctx = contextvars.copy_context()                   # the worker thread keeps the request's language
     data = await asyncio.get_running_loop().run_in_executor(
         None, lambda: ctx.run(xlsx_export.build_report, cards, subtasks, comments, times, names, author, sub_deps=sub_deps,
-                              analysis=analysis, project_titles=project_titles, scope_note=scope_note, gantt=gantt, period=per))
+                              analysis=analysis, project_titles=pj_titles, scope_note=scope_note, gantt=gantt, period=per))
     safe = re.sub(r'[\\/:*?"<>|\s]+', "_", cards[0]["title"])[:60]
     name = i18n.tr("工作進度報告-{0}.xlsx", stamp) if len(cards) > 1 else f"{safe}-{stamp}.xlsx"
     if scope_note:

@@ -248,17 +248,15 @@ async def _task_prompt(body: TaskSuggestIn, user: dict):
     """(target title, prompt) for one card or subtask the person can see."""
     from .. import ai_assist as A
     from ..database import get_db
-    from .tasks import _get_visible
+    from .tasks import _get_visible, project_titles
     db = await get_db()
     try:
         t = await _get_visible(db, body.card_id, user)
         cur = await db.execute("SELECT id, title, body, task_parent_id FROM task_comments WHERE task_id = ? AND is_task = 1", (body.card_id,))
         subs = {r["id"]: dict(r) for r in await cur.fetchall()}
         proj = None
-        if t.get("project_id"):
-            cur = await db.execute("SELECT title FROM tasks WHERE id = ?", (t["project_id"],))
-            r = await cur.fetchone()
-            proj = r["title"] if r else None
+        if t.get("project_id"):                          # the AI's answer must not name a project they may not open
+            proj = (await project_titles(db, user, [t["project_id"]])).get(t["project_id"])
     finally:
         await db.close()
     desc = richtext.to_plain(t.get("description"), links="name (url)").strip()        # the AI reads plain text

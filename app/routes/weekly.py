@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import i18n, period, weekly
 from ..auth import current_user
 from ..database import ACTIVITY_SINCE, get_db
-from .tasks import CHAIN_GUARD, COLUMNS, _enrich, _visible_sql, deps_out, row_dict
+from .tasks import CHAIN_GUARD, COLUMNS, _enrich, _visible_sql, deps_out, project_titles, row_dict
 
 router = APIRouter(prefix="/api/weekly", tags=["weekly"])
 
@@ -81,14 +81,10 @@ async def _load(db, user: dict, day: Optional[str], zone: period.Zone) -> dict:
                     for u in await cur.fetchall()}
     spawned = set()
     pids = {c["project_id"] for c in out["cards"] if c.get("project_id")} | {c["id"] for c in out["cards"] if c.get("kind") == "project"}
-    titles = {}
     for part, marks in _chunks([c["id"] for c in out["cards"]]):
         cur = await db.execute(f"SELECT next_id FROM tasks WHERE next_id IN ({marks})", part)
         spawned |= {r[0] for r in await cur.fetchall()}
-    for part, marks in _chunks(pids):
-        # a card may belong to a project this user may not open: as on the board, its title is not told
-        cur = await db.execute(f"SELECT t.id, t.title FROM tasks t WHERE t.id IN ({marks}) AND {where}", (*part, *args))
-        titles.update({r[0]: r[1] for r in await cur.fetchall()})
+    titles = await project_titles(db, user, pids)
     from .. import projects as pj
     # the completion % as 專案總覽 shows it (only the projects this user sees)
     seen = [c["id"] for c in out["cards"] if c.get("kind") == "project"]
