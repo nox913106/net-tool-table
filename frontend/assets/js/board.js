@@ -127,7 +127,23 @@ const TTBoard = window.TTBoard = (() => {
   /** A card with (non-canceled) subtasks is a summary task: its status is computed from them. */
   const isSummary = t => (t.subtasks?.items || []).some(s => s.status !== 'canceled');
   const SUMMARY_HINT = _t('有子任務：子任務或協作人有變動時，狀態會自動更新；也可以自己改');
-  const openSubs = t => (t.subtasks?.items || []).filter(s => s.status !== 'complete' && s.status !== 'canceled').length;
+  /** still open under a card, at every level */
+  const openSubs = t => [...(t.subtasks?.items || []), ...(t.subtasks?.below || [])].filter(s => !CLOSED.has(s.status)).length;
+  /** Closing (complete / canceled) also closes everything still open below: say so first. n: how many are open. */
+  function confirmClosing(status, title, n) {
+    if (!CLOSED.has(status) || !n) return true;
+    return confirm(status === 'complete' ? _t('「{0}」底下還有 {1} 個子任務沒結案，會一起改成 Complete（完成）。要繼續嗎？', title, n)
+      : _t('「{0}」底下還有 {1} 個子任務沒結案，會一起改成 Canceled（取消）。要繼續嗎？', title, n));
+  }
+  /** still open under an item, at every level (kids: id → the items right below; st: an item's status) */
+  const openBelow = (kids, id, st) => kids(id).reduce((n, k) => n + !CLOSED.has(st(k) || 'new') + openBelow(kids, k.id, st), 0);
+  /** An item under something canceled cannot be open: what is above it has to change first. above: the statuses of
+   *  its card and of the items above it. */
+  function canceledAbove(above, status) {
+    if (CLOSED.has(status) || !above.includes('canceled')) return false;
+    toast(_t('上層已取消，這一項不能重新打開；請先改上層的狀態'), true);
+    return true;
+  }
   /** 卡住: how long a card has been stuck ("今天" / "3 天"). since is a UTC SQLite timestamp. */
   const isBlocked = t => !!t.blocked && !CLOSED.has(t.status);
   function blockedDays(since) {
@@ -150,7 +166,8 @@ const TTBoard = window.TTBoard = (() => {
     const collab = involvement(t).filter(x => x.kind === 'collab' && x.counts);
     const total = subs.length + collab.length;
     if (!total) return null;
-    const done = subs.filter(s => s.status === 'complete').length + collab.filter(x => x.done).length;
+    // a finished card is 100 %, whoever did not tick their own part
+    const done = t.status === 'complete' ? total : subs.filter(s => s.status === 'complete').length + collab.filter(x => x.done).length;
     return { done, total, pct: Math.round(done / total * 100), subs: subs.length, collab: collab.length };
   }
   async function setCollabDone(t, p, done) {
@@ -594,9 +611,8 @@ const TTBoard = window.TTBoard = (() => {
     document.body.classList.remove('kb-is-dragging');
     const t = tasks.find(x => x.id === id);
     if (!t) return;
-    if (status === 'complete' && t.status !== 'complete' && openSubs(t) && !confirm(_t("「{0}」還有 {1} 個子任務沒完成，仍要把整張卡片改成 Complete？", t.title, openSubs(t)))) {
-      changed(); return;
-    }
+    const below = t.status !== status && CLOSED.has(status) ? openSubs(t) : 0;
+    if (!confirmClosing(status, t.title, below)) { changed(); return; }
     const col = byStatus(status).filter(x => x.id !== id);
     col.splice(Math.max(0, Math.min(index, col.length)), 0, t);
     const wasClosed = CLOSED.has(t.status);
@@ -606,6 +622,7 @@ const TTBoard = window.TTBoard = (() => {
     try {
       const r = await api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id) } });
       if (r.created && r.created.length) { await load(true); announceNext(t); }
+      else if (below) { await load(true); toast(status === 'complete' ? _t("「{0}」完成 🎉", t.title) : _t('「{0}」已取消', t.title)); }
       else if (status === 'complete' && !wasClosed) toast(_t("「{0}」完成 🎉", t.title));
     } catch (err) { toast(err.message, true); load(true); }
   }
@@ -633,7 +650,8 @@ const TTBoard = window.TTBoard = (() => {
   }
 
   /** Close a card through the server (recurring → next occurrence is created once) */
-  async function complete(t) {
+  async function complete(t, asked = false) {
+    if (!asked && !confirmClosing('complete', t.title, openSubs(t))) return null;
     const r = await api(`/api/tasks/${t.id}/complete`, { method: 'POST', body: { today: isoDate(now()) } });
     await load(true);
     if (r.next) announceNext(r.task, r.next); else toast(_t("「{0}」完成 🎉", t.title));
@@ -860,7 +878,7 @@ const TTBoard = window.TTBoard = (() => {
         const openBtn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('edit') + _t('開啟') });
         doneBtn.addEventListener('click', async () => {
           doneBtn.disabled = openBtn.disabled = true;
-          try { await complete(t); paintRows(); } catch (err) { toast(err.message, true); doneBtn.disabled = openBtn.disabled = false; }
+          try { if (await complete(t)) paintRows(); else doneBtn.disabled = openBtn.disabled = false; } catch (err) { toast(err.message, true); doneBtn.disabled = openBtn.disabled = false; }
         });
         openBtn.addEventListener('click', () => { close(); openEditor(t); });
         return el('div', { class: 'kb-od-row' },
@@ -940,9 +958,10 @@ const TTBoard = window.TTBoard = (() => {
     later.addEventListener('click', () => { snooze(t, 60); close(); toast(_t('1 小時後會再問一次')); });
     open.addEventListener('click', () => { snooze(t, 10); close(); openEditor(t); });
     done.addEventListener('click', async () => {
+      if (!confirmClosing('complete', t.title, openSubs(t))) return;
       [done, later, open].forEach(b => { b.disabled = true; });
       done.innerHTML = svg('check') + _t('處理中…');
-      try { await complete(t); close(); } catch (err) { toast(err.message, true); [done, later, open].forEach(b => { b.disabled = false; }); }
+      try { await complete(t, true); close(); } catch (err) { toast(err.message, true); [done, later, open].forEach(b => { b.disabled = false; }); }
     });
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);
@@ -2851,7 +2870,7 @@ const TTBoard = window.TTBoard = (() => {
         stCtl.value = stKey;
         stCtl.addEventListener('change', () => {
           const v = stCtl.value;
-          if (v === 'complete' && kit.kids(c.id).some(k => !CLOSED.has(k.task.status)) && !confirm(_t('底下還有子任務沒完成，仍要改成 Complete？'))) { stCtl.value = stKey; return; }
+          if (canceledAbove(kit.above(c), v) || !confirmClosing(v, c.task.title, openBelow(kit.kids, c.id, k => k.task.status))) { stCtl.value = stKey; return; }
           sv.put(c, { status: v });
         });
       } else stCtl = el('span', { class: 'kb-sf-ro kb-sf-st', style: { '--c': st.color } }, el('span', { class: 'kb-sf-dot', 'aria-hidden': 'true' }), el('span', { text: stName(st) }));
@@ -3320,8 +3339,7 @@ const TTBoard = window.TTBoard = (() => {
       ...STATUSES.map(s => ({ text: stText(s), c: s.color, on: V('status') === s.key, run: () => setStatus(s.key) }))], _t('狀態'));
     function setStatus(v) {
       if (v === V('status')) return;
-      if (task && v === 'complete' && t.status !== 'complete' && openSubs(t)
-          && !confirm(_t("還有 {0} 個子任務沒完成，仍要把整張卡片改成 Complete？", openSubs(t)))) return;
+      if (task && !confirmClosing(v, t.title, openSubs(t))) return;
       commit('status', { status: v });
     }
     menuButton(prBtn, () => PRIORITIES.map(([v, label]) => ({ html: (v === 'high' ? svg('flag') : '') + TT.esc(label), on: (V('priority') || 'normal') === v,
@@ -4312,6 +4330,7 @@ const TTBoard = window.TTBoard = (() => {
       const kit = {
         saver: subSv, people: !!meInfo.people, drafts,
         kids: id => kidsOf(id),
+        above: c => { const out = [task.status]; for (let x = byId(c.task_parent_id), n = 0; x && n < 50; x = byId(x.task_parent_id), n++) out.push(x.task?.status); return out; },
         get fetchedAt() { return fetchedAt; },
         prompt: () => prompt,
         setPrompt: v => { prompt = v; },
@@ -5277,6 +5296,7 @@ const TTBoard = window.TTBoard = (() => {
     const kit = {
       saver: { ...sv, put: (c, body, view = body) => put(c, body, view) }, people, drafts,
       kids: id => kids(id),
+      above: c => [cardNow().status, ...chain(c.task_parent_id).map(x => V(x, 'status'))],
       get fetchedAt() { return fetchedAt; },
       prompt: () => null,                // asked in the 工時 box, not in the facts
       setPrompt: v => { prompt = v; },
@@ -5778,7 +5798,7 @@ const TTBoard = window.TTBoard = (() => {
     }
     function setStatus(c, v) {
       if (v === (V(c, 'status') || 'new')) return;
-      if (v === 'complete' && kids(c.id).some(k => !CLOSED.has(V(k, 'status'))) && !confirm(_t('底下還有子任務沒完成，仍要改成 Complete？'))) return;
+      if (canceledAbove(kit.above(c), v) || !confirmClosing(v, c.task.title, openBelow(kids, c.id, k => V(k, 'status')))) return;
       put(c, { status: v });
     }
     function moreItems(c) {
@@ -6316,5 +6336,5 @@ const TTBoard = window.TTBoard = (() => {
     loadComments(true).then(() => { lastSig = sigOf(find(card.id)); });
   }
 
-  return { rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
+  return { confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
 })();

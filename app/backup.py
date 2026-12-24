@@ -400,10 +400,11 @@ def _keep_audit(staged: Path):
 
 
 def _rich_text(db_file: Path):
-    from .database import rich_text_once
+    from .database import close_open_once, rich_text_once
     con = sqlite3.connect(db_file)
     try:
         rich_text_once(con)
+        close_open_once(con)                             # … and closed cards' subtasks left open (before 26.13.0)
         con.commit()
     finally:
         con.close()

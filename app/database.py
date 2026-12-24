@@ -314,6 +314,32 @@ def rich_text_once(con) -> int:
     return changed
 
 
+def close_open_once(con) -> int:
+    """Cards closed before 26.13.0 may still have open subtasks; in the 歷史區 nobody can change them any more and the
+    case looks unfinished. Once per database: every open item of a closed card is closed the same way (complete /
+    canceled), as closing a card now does (routes/tasks.close_below), dated when the card was closed. Not logged in
+    活動紀錄 and the card itself is not touched. A copy linked to a server gets this from the server. con: a sqlite3
+    connection (init_db at start, backup.restore on the restored file). Returns the items changed."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(tasks)")}
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "closed_at" not in cols or not {"settings", "sync_state", "task_comments", "task_time"} <= tables \
+            or con.execute("SELECT 1 FROM settings WHERE key = '_migr_close_open'").fetchone():
+        return 0
+    n = 0
+    if not con.execute("SELECT 1 FROM sync_state WHERE k = 'token' AND COALESCE(v, '') != ''").fetchone():
+        at = "(SELECT COALESCE(t.completed_at, t.closed_at, t.updated_at) FROM tasks t WHERE t.id = task_id)"
+        todo = """SELECT c.id FROM task_comments c JOIN tasks t ON t.id = c.task_id WHERE c.is_task = 1
+                  AND t.status IN ('complete', 'canceled') AND COALESCE(c.status, 'new') NOT IN ('complete', 'canceled')"""
+        con.execute(f"""UPDATE task_time SET ended_at = MAX(started_at, {at}),
+                               minutes = MAX(1, CAST(ROUND((julianday(MAX(started_at, {at})) - julianday(started_at)) * 1440) AS INTEGER))
+                        WHERE ended_at IS NULL AND started_at IS NOT NULL AND comment_id IN ({todo})""")
+        n = con.execute(f"""UPDATE task_comments SET status = (SELECT t.status FROM tasks t WHERE t.id = task_id),
+                                   completed_at = CASE WHEN (SELECT t.status FROM tasks t WHERE t.id = task_id) = 'complete' THEN {at} END
+                            WHERE id IN ({todo})""").rowcount
+    con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('_migr_close_open', '1')")
+    return n
+
+
 _WRITES = re.compile(r"(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|REPLACE|WITH|BEGIN|SAVEPOINT)\b", re.I | re.S)
 _SQL_CALLS = {"execute", "executemany", "executescript", "_execute_insert", "_execute_fetchall"}
 
@@ -778,6 +804,10 @@ async def init_db():
         con.commit()
         if n:
             print(f"Rich text: {n} older descriptions / comments kept as they were typed")
+        n = close_open_once(con)
+        con.commit()
+        if n:
+            print(f"Closed cards: {n} subtasks still open under them closed too")
     finally:
         con.close()
     print(f"Database initialized at {DB_PATH}")

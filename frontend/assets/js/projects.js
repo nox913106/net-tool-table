@@ -593,8 +593,8 @@
             if (archived) return;
             const [k, v] = (e.dataTransfer.getData('text/plain') || '').split(':');
             try {
-              if (k === 's') { const r = byId.get(+v); await api(`/api/tasks/${r.card}/comments/${r.id}/task`, { method: 'PUT', body: { status: s } }); }
-              else if (k === 't') await TTBoard.save(+v, { status: s });
+              if (k === 's') { const r = byId.get(+v); const above = [TTBoard.find(r.card)?.status]; for (let p = byId.get(r.parent), n = 0; p && n < 50; p = byId.get(p.parent), n++) above.push(p.status); if (TTBoard.canceledAbove(above, s)) return; await api(`/api/tasks/${r.card}/comments/${r.id}/task`, { method: 'PUT', body: { status: s } }); }
+              else if (k === 't') { const t = ops.find(x => x.id === +v); if (t && !TTBoard.confirmClosing(s, t.title, TTBoard.openSubs(t))) return; await TTBoard.save(+v, { status: s }); }
               await TTBoard.load(true);
               await TTBoard.ganttRows(true);
               paintPane(); paintHead();

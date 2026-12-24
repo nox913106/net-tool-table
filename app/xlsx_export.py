@@ -289,6 +289,8 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
         counted = [s for s in top if (s["status"] or "new") != "canceled"]
         done = sum(1 for s in counted if s["status"] == "complete") + sum(1 for c in collab if c.get("done"))
         total = len(counted) + len(collab)
+        if t["status"] == "complete":                # a finished card is 100 %, whoever did not tick their own part
+            done = total
         pct = (done / total) if total else (1.0 if t["status"] == "complete" else None)
         card_times = times.get(t["id"], [])
         est = sum(s["estimate_minutes"] or 0 for s in subs)

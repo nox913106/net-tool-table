@@ -222,8 +222,8 @@ window.TT_HELP_EN = [
         <tr><td>On going</td><td>The first time a card goes On going its actual start is recorded</td></tr>
         <tr><td>Pending</td><td>Waiting for a reply or sign-off</td></tr>
         <tr><td>On hold</td><td>Paused</td></tr>
-        <tr><td>Complete</td><td>Closed; a recurring card schedules the next one; asks first if subtasks are still open</td></tr>
-        <tr><td>Canceled</td><td>Dropped; not counted toward completion</td></tr>
+        <tr><td>Complete</td><td>Closed; a recurring card schedules the next one; subtasks still open (at every level) become Complete too, and you are told how many first</td></tr>
+        <tr><td>Canceled</td><td>Dropped; not counted toward completion; subtasks still open become Canceled too, finished ones stay Complete</td></tr>
       </table>On a card with subtasks the top of the menu says “the status updates by itself; you can also change it” (rules under “Summary cards”).` },
       { h: 'Priority', b: 'The “Priority: …” button next to the status opens Low / Normal / High; picking one saves it. High shows 🚩 on cards and subtasks and ranks higher on the radar.' },
       { h: '⛔ Mark as blocked…', b: `<ul>
@@ -276,11 +276,12 @@ window.TT_HELP_EN = [
         <li>A <b>new card</b> uses the same window with “Cancel” and “Create” at the bottom: after “Create” (or <kbd>Enter</kbd> in the title) the window stays open and each field then saves as it changes.</li>
       </ul>` },
       { h: 'Keyboard and closing', b: '<kbd>Enter</kbd> saves the title (creates a new card). <kbd>Esc</kbd> first drops the field being edited or closes a menu; pressed again it closes the window. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> no longer saves the whole card: it finishes the description and sends a comment or reply. Closing (×, “Close”, <kbd>Esc</kbd>, a click outside) first finishes the saves on their way; if a field could not be saved, or a comment, reply or time entry is not sent, it asks “Something is not saved or sent yet. Close anyway?” (Cancel is the default). While another dialog or menu is open over it (Jarvis, AI suggestions, daily report, the @ list, a “!” note), keys act on the one on top only. <kbd>Tab</kbd>/<kbd>Shift</kbd>+<kbd>Tab</kbd> stay inside the window, and closing returns the focus to where it was or to the card on the board; an <kbd>Enter</kbd> or <kbd>Esc</kbd> that picks an IME candidate never saves, sends or closes. Opening another card’s or subtask’s link while the card editor or task window is open first saves and closes the current one (it asks if something is not saved or sent), so a second window never opens on top.' },
-      { h: 'Checks on each field', b: 'A start after the due date, a milestone or a repeat without a due date, or a change the server refuses (no permission, for example) outlines the field in red with the reason below and is not saved; fix it and it saves, or press <kbd>Esc</kbd> for the previous value. When someone else just changed the same field it says “Someone just changed “field” to …”: “Use mine” saves your value, “Use theirs” takes theirs. When the server cannot be reached your change is kept; press “Retry”. Setting Complete while subtasks are open asks once.' },
+      { h: 'Checks on each field', b: 'A start after the due date, a milestone or a repeat without a due date, or a change the server refuses (no permission, for example) outlines the field in red with the reason below and is not saved; fix it and it saves, or press <kbd>Esc</kbd> for the previous value. When someone else just changed the same field it says “Someone just changed “field” to …”: “Use mine” saves your value, “Use theirs” takes theirs. When the server cannot be reached your change is kept; press “Retry”. Complete or Canceled also changes the subtasks still open, and asks once.' },
       { h: 'Summary cards: automatic status', b: `Once a card has subtasks it is a summary task, recalculated whenever subtasks or collaborators change: <ul>
         <li>All subtasks done and all collaborators ticked → Complete; subtasks done but a collaborator not ticked → Pending.</li>
         <li>Nothing started → New; otherwise On going > Pending > On hold (canceled ones ignored).</li>
         <li>You can still set the status or drag the card; it holds until the next subtask change.</li>
+        <li>When you set Complete or Canceled (or drag the card there, or press “Close”), every subtask still open, at every level, gets the same status and running timers stop; those already complete or canceled stay as they are. Reopening the card later does not reopen them: do that yourself; the activity log shows what they were.</li>
         <li>With subtasks, the card's start and due dates come from them.</li>
       </ul>` },
       { h: 'Read-only and history', b: `<ul>
@@ -317,7 +318,7 @@ window.TT_HELP_EN = [
       </ul>` },
       { h: 'An open row: fields', b: `<ul>
         <li><b>Name</b>: click the name of an open row to rename it; <kbd>Enter</kbd> or leaving the box saves, <kbd>Esc</kbd> puts it back; an empty name is put back.</li>
-        <li><b>Status</b>: New, On going, Pending, On hold, Complete, Canceled (subtasks have no Recurring or Overdue); Complete while items below are still open asks first.</li>
+        <li><b>Status</b>: New, On going, Pending, On hold, Complete, Canceled (subtasks have no Recurring or Overdue); with Complete or Canceled, everything still open below changes too (you are told how many first); an item under something canceled can only be reopened after what is above it.</li>
         <li><b>Assignee</b> (where people can be looked up): avatar and name; “Assign / Reassign” takes a name or account (<kbd>Esc</kbd> cancels), × unassigns. The new assignee is notified.</li>
         <li><b>Estimate (hours)</b>: 0–1000, halves allowed; empty = no estimate.</li>
         <li><b>Start / Due</b>: pick a date; an existing time of day is kept (change it in the task window). With items below, they show as text marked “from the lower items”.</li>
@@ -369,7 +370,7 @@ window.TT_HELP_EN = [
         <li>Each row: status color, number, name, (team mode) assignee; done / total of everything below (canceled not counted) when it has items below, else the due date; red when it or anything below is overdue; › means there are items below.</li>
       </ul>` },
       { h: 'The right side: the chosen item', b: `<ul>
-        <li>Top: number, <b>status</b> (click to choose; asks first if you set Complete while items below are open), days overdue, “More ⋯” (copy link, turn into a card (it becomes a new card with everything below it; see “Turning a subtask into a card” under Subtasks), move under another item… (choose another item of this card or the top level; it moves with everything below it, its number follows and the window stays on it; see “Moving a subtask” under Subtasks), AI suggestions, Jarvis, back to a plain comment (top level with nothing below), delete (with everything below; it asks first and lists the subtasks below, time, comments and files that go too; with subtasks below you type “Delete”; afterwards the window shows the next item at the same level, else the one before, else the one above, or the card's overview at the top)).</li>
+        <li>Top: number, <b>status</b> (click to choose; Complete or Canceled also changes everything still open below, and asks first), days overdue, “More ⋯” (copy link, turn into a card (it becomes a new card with everything below it; see “Turning a subtask into a card” under Subtasks), move under another item… (choose another item of this card or the top level; it moves with everything below it, its number follows and the window stays on it; see “Moving a subtask” under Subtasks), AI suggestions, Jarvis, back to a plain comment (top level with nothing below), delete (with everything below; it asks first and lists the subtasks below, time, comments and files that go too; with subtasks below you type “Delete”; afterwards the window shows the next item at the same level, else the one before, else the one above, or the card's overview at the top)).</li>
         <li><b>Name</b>: click to change it; <kbd>Enter</kbd> or leaving saves, <kbd>Esc</kbd> cancels.</li>
         <li>A row of fields: <b>assignee</b> (team mode), <b>start</b> / <b>due</b> (a date plus an optional time; worked out from below when it has items below), <b>priority</b>, <b>logged / estimate</b>.</li>
         <li><b>Subtasks below</b>: the list and “Add a subtask under …, press Enter”; click a row to go down a level.</li>
@@ -460,7 +461,7 @@ window.TT_HELP_EN = [
   {
     id: 'history', icon: 'archive', title: 'History',
     items: [
-      { h: 'What moves to History', b: 'A main card that has been Complete or Canceled longer than the configured time (72 hours by default; administrators can change it) leaves the board, Projects and radar and moves to “History”. Reopening (changing the status back) is only possible before that.' },
+      { h: 'What moves to History', b: 'A main card that has been Complete or Canceled longer than the configured time (72 hours by default; administrators can change it) leaves the board, Projects and radar and moves to “History”. Reopening (changing the status back) is only possible before that. Subtasks still open are completed or canceled with the card, so a history case has no unfinished work; cases closed before v26.13.0 were corrected at the upgrade, dated when the card was closed.' },
       { h: 'Using it', b: 'Two tabs, “Ops” and “Projects”; search titles, tags and people, filter by complete / canceled and closing year, and “Export Excel” the filtered results. Click an ops card to view it; click a project to open its page (Gantt, project board and list are all there).' },
       { h: 'View only', b: 'Nobody can change, comment on or delete a history case (the server refuses it, including changes synced from the portable edition). Attachments, time and comments are all kept and can be viewed and exported.' },
     ],

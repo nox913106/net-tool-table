@@ -1583,7 +1583,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                             changes.pop("start_at", None)
                         if it.get("status") and it["status"] != t["status"]:
                             changes["status"] = it["status"]; out["changes"].append(_diff("狀態", ZH.get(t["status"]), ZH.get(it["status"])))
-                            if ctx["summary"]:
+                            if ctx["summary"] and it["status"] not in CLOSED:
                                 out["warnings"].append("有子任務的卡片：之後子任務有變動時，狀態會再依子任務自動更新")
                         if it.get("tags") is not None:
                             try:
@@ -1620,7 +1620,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                         except ValueError as e:
                             out["errors"].append(str(e))
                     if it.get("status"):
-                        if it["row"] in has_sub_rows and it["status"] != "canceled":
+                        if it["row"] in has_sub_rows and it["status"] not in CLOSED:
                             out["warnings"].append("有子任務的卡片狀態依子任務自動計算")
                         else:
                             fields["status"] = it["status"]
@@ -1833,6 +1833,17 @@ async def _import_rows(plan: List[dict], request: Request, made: set):
             o["action"] = "error"
             o["errors"].append(str(e.detail))
             o["done"] = False
+    # a card the file closes stays closed, and what is still open below it follows (its rows, written after it, rolled it up)
+    for o in plan:
+        op = o["_op"]
+        if o["kind"] != "card" or not op or not o.get("done") or not o.get("_cardid"):
+            continue
+        want = op[1 if op[0] == "card_create" else 2].get("status")
+        if want in CLOSED:
+            try:
+                await update_task(o["_cardid"], TaskUpdate(status=want), request)
+            except HTTPException as e:
+                o["warnings"].append(str(e.detail))
     # predecessors last: every row they point to exists by now
     for o in plan:
         if "_deps" not in o or o["action"] == "error" or not o.get("id") or not o.get("_cardid"):
@@ -2527,6 +2538,8 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
             if "description" in changes:               # only people newly @mentioned by this edit are told
                 await add_mentions(db, task_id, changes["description"], user, merged["title"], "說明",
                                    before=await canon_mentions(db, cur_task.get("description")) or "")
+        if "status" in changes:
+            await close_below(db, changes["status"], task_id)
         if changes.get("status") == "complete" and cur_task["status"] != "complete":
             await spawn_next(db, task_id)
         if "status" not in changes and (assignees is not None or "description" in changes):
@@ -2591,9 +2604,9 @@ async def reorder(r: Reorder, request: Request):
             await db.execute(f"""UPDATE tasks SET overdue_ack = due_at, overdue_from = NULL
                                  WHERE status = 'overdue' AND id IN ({marks})""", ids)
         closing = []
-        if r.status == "complete" and ids:
+        if r.status in CLOSED and ids:
             marks = ",".join("?" * len(ids))
-            cur = await db.execute(f"SELECT id FROM tasks WHERE status != 'complete' AND id IN ({marks})", ids)
+            cur = await db.execute(f"SELECT id FROM tasks WHERE status != ? AND id IN ({marks})", (r.status, *ids))
             closing = [row["id"] for row in await cur.fetchall()]
         for i, task_id in enumerate(ids):
             await db.execute(
@@ -2603,9 +2616,10 @@ async def reorder(r: Reorder, request: Request):
                        status = ?, sort_order = ?
                    WHERE id = ?""",
                 (r.status, r.status, r.status, i, task_id))
-        created = [n for n in [await spawn_next(db, tid) for tid in closing] if n]
+        closed = sum([await close_below(db, r.status, tid) for tid in closing])
+        created = [n for n in [await spawn_next(db, tid) for tid in closing if r.status == "complete"] if n]
         await db.commit()
-        return {"success": True, "created": created}
+        return {"success": True, "created": created, "closed_subtasks": closed}
     finally:
         await db.close()
 
@@ -2660,6 +2674,7 @@ async def complete_task(task_id: int, request: Request, body: Optional[CompleteI
             order = (await cur.fetchone())["n"]
             await db.execute("""UPDATE tasks SET status = 'complete', sort_order = ?, completed_at = CURRENT_TIMESTAMP,
                                 updated_at = CURRENT_TIMESTAMP WHERE id = ?""", (order, task_id))
+        await close_below(db, "complete", task_id)
         today = date.fromisoformat(body.today) if body and body.today else None
         next_id = await spawn_next(db, task_id, today)
         await db.commit()
@@ -3298,6 +3313,7 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
             await db.execute(STOP_SQL + "comment_id = ? AND user_id = ?", (comment_id, c["assignee_id"]))
         if fields.get("status") in CLOSED:      # closing stops running timers
             await db.execute("UPDATE task_time SET ended_at = CURRENT_TIMESTAMP, minutes = MAX(1, CAST(ROUND((julianday('now') - julianday(started_at)) * 1440) AS INTEGER)) WHERE comment_id = ? AND ended_at IS NULL AND started_at IS NOT NULL", (comment_id,))
+            await close_below(db, fields["status"], task_id, comment_id)
         await _sync_subtask_members(db, task_id)
         if c["task_parent_id"] and "status" in fields:      # a subtask of a subtask: its parents follow
             await rollup_subtask(db, c["task_parent_id"])
@@ -3690,6 +3706,30 @@ async def _subtask_states(db, task_id: int) -> List[str]:
     return [r["s"] for r in await cur.fetchall()]
 
 
+async def close_below(db, status: str, card_id: int, item_id: Optional[int] = None) -> int:
+    """What is still open under something closed is closed the same way (complete / canceled), at every level: the card's
+    subtasks, or only those below item_id. Items already complete or canceled stay as they are. Without this a case in
+    the 歷史區, where nothing can be changed any more, would look unfinished for good. Returns how many it closed."""
+    if status not in CLOSED:
+        return 0
+    if item_id is None:
+        cur = await db.execute("SELECT id FROM task_comments WHERE task_id = ? AND is_task = 1 AND COALESCE(status, 'new') NOT IN ('complete', 'canceled')",
+                               (card_id,))
+    else:
+        cur = await db.execute("""WITH RECURSIVE tree(id) AS (SELECT id FROM task_comments WHERE task_parent_id = ? AND is_task = 1
+                                      UNION SELECT c.id FROM task_comments c JOIN tree ON c.task_parent_id = tree.id WHERE c.is_task = 1)
+                                  SELECT id FROM task_comments WHERE id IN (SELECT id FROM tree)
+                                  AND COALESCE(status, 'new') NOT IN ('complete', 'canceled')""", (item_id,))
+    ids = [r[0] for r in await cur.fetchall()]
+    for i in range(0, len(ids), 400):
+        part = ids[i:i + 400]
+        marks = ",".join("?" * len(part))
+        await db.execute(f"""UPDATE task_comments SET status = ?, completed_at = CASE WHEN ? = 'complete' THEN CURRENT_TIMESTAMP END
+                             WHERE id IN ({marks})""", (status, status, *part))
+        await db.execute(STOP_SQL + f"comment_id IN ({marks})", part)
+    return len(ids)
+
+
 async def _open_collaborators(db, task_id: int, owner_id) -> int:
     """Collaborators who have not marked their part done (people with a subtask are counted by it)."""
     cur = await db.execute("""SELECT user_id, role, done_at FROM task_members WHERE task_id = ? AND role IN ('assignee', 'mention')
@@ -3724,6 +3764,9 @@ async def rollup_status(db, task_id: int) -> Optional[str]:
     """Set a summary card's status from its subtasks (no-op for cards without subtasks or canceled ones)."""
     cur = await db.execute("SELECT id, status, repeat, owner_id FROM tasks WHERE id = ?", (task_id,))
     t = await cur.fetchone()
+    if t and t["status"] == "canceled":               # what was added or reopened under a canceled card is canceled too
+        async with activity(db, AUTO_SYSTEM):
+            await close_below(db, "canceled", task_id)
     if not t or t["status"] == "canceled":
         return None
     states = await _subtask_states(db, task_id)
@@ -3742,6 +3785,8 @@ async def rollup_status(db, task_id: int) -> Optional[str]:
     await db.execute("""UPDATE tasks SET status = ?, sort_order = ?, updated_at = CURRENT_TIMESTAMP,
                         completed_at = CASE WHEN ? = 'complete' THEN CURRENT_TIMESTAMP END WHERE id = ?""", (want, order, want, task_id))
     if want == "complete":
+        async with activity(db, AUTO_SYSTEM):
+            await close_below(db, want, task_id)
         await spawn_next(db, task_id)
     return want
 
@@ -3766,11 +3811,13 @@ async def subtask_depth(db, comment_id) -> int:
 @rolls_up
 async def rollup_dates(db, task_id: int, comment_id=None):
     """A subtask with subtasks spans them (earliest start → latest due), up the chain;
-    a project card spans all its subtasks. Items without dates do not count."""
+    a project card spans all its subtasks. Items without dates do not count; what is itself canceled keeps its dates
+    (everything open below it was canceled with it and no longer counts)."""
     cid, n = comment_id, 0
     while cid and n <= CHAIN_GUARD:
         cur = await db.execute("""SELECT MIN(COALESCE(start_at, due_at)), MAX(COALESCE(due_at, start_at)) FROM task_comments
-                                  WHERE task_parent_id = ? AND is_task = 1 AND COALESCE(status, 'new') != 'canceled'""", (cid,))
+                                  WHERE task_parent_id = ?1 AND is_task = 1 AND COALESCE(status, 'new') != 'canceled'
+                                  AND (SELECT COALESCE(status, 'new') FROM task_comments WHERE id = ?1) != 'canceled'""", (cid,))
         lo, hi = await cur.fetchone()
         if lo or hi:
             await db.execute("""UPDATE task_comments SET start_at = ?, due_at = ?, milestone = 0
@@ -3779,9 +3826,9 @@ async def rollup_dates(db, task_id: int, comment_id=None):
         cur = await db.execute("SELECT task_parent_id FROM task_comments WHERE id = ?", (cid,))
         r = await cur.fetchone()
         cid, n = (r[0] if r else None), n + 1
-    cur = await db.execute("SELECT kind FROM tasks WHERE id = ?", (task_id,))
+    cur = await db.execute("SELECT kind, status FROM tasks WHERE id = ?", (task_id,))
     r = await cur.fetchone()
-    if r and r[0] == "project":
+    if r and r[0] == "project" and r[1] != "canceled":
         cur = await db.execute("""SELECT MIN(COALESCE(start_at, due_at)), MAX(COALESCE(due_at, start_at)) FROM task_comments
                                   WHERE task_id = ? AND task_parent_id IS NULL AND is_task = 1 AND parent_id IS NULL
                                   AND COALESCE(status, 'new') != 'canceled'""", (task_id,))
@@ -3854,6 +3901,9 @@ async def rollup_subtask(db, comment_id: int):
     for _ in range(CHAIN_GUARD):
         cur = await db.execute("SELECT id, status, task_parent_id FROM task_comments WHERE id = ? AND is_task = 1", (comment_id,))
         c = await cur.fetchone()
+        if c and (c["status"] or "new") == "canceled":
+            async with activity(db, AUTO_SYSTEM):
+                await close_below(db, "canceled", 0, comment_id)
         if not c or (c["status"] or "new") == "canceled":
             return
         cur = await db.execute("""SELECT COALESCE(status, 'new') AS s FROM task_comments

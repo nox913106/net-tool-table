@@ -550,11 +550,25 @@ async def apply_action(act: Dict, request) -> Dict:
               "set_status": lambda: {"status": act["status"]},
               "set_priority": lambda: {"priority": act["priority"]},
               "set_assignee": lambda: {"assignee": act["assignee"]} if sub else {"assignees": [act["assignee"]]}}[a]()
+    below = await _open_below(card, sub) if a == "set_status" and act["status"] in A.CLOSED else []
     if sub:
         await T.update_subtask(card, sub, T.SubtaskIn(**fields), request)
     else:
         await T.update_task(card, T.TaskUpdate(**fields), request)
-    return {"old": act.get("old")}
+    return {"old": act.get("old"), **({"below": below} if below else {})}
+
+
+async def _open_below(card: int, sub: Optional[int]) -> List[list]:
+    """[[id, status]] of the open items under a card / an item, the deepest first: closing it closes them (undo needs them)."""
+    db = await get_db()
+    try:
+        cur = await db.execute("""WITH RECURSIVE tree(id, d) AS (SELECT id, 1 FROM task_comments WHERE task_id = ?1 AND is_task = 1 AND task_parent_id IS ?2
+                                      UNION SELECT c.id, tree.d + 1 FROM task_comments c JOIN tree ON c.task_parent_id = tree.id WHERE c.is_task = 1 AND tree.d < 1000)
+                                  SELECT c.id, COALESCE(c.status, 'new') FROM task_comments c JOIN tree ON tree.id = c.id
+                                  WHERE COALESCE(c.status, 'new') NOT IN ('complete', 'canceled') ORDER BY tree.d DESC, c.id""", (card, sub))
+        return [[r[0], r[1]] for r in await cur.fetchall()]
+    finally:
+        await db.close()
 
 
 async def undo_action(act: Dict, undo: Dict, request):
@@ -586,10 +600,21 @@ async def undo_action(act: Dict, undo: Dict, request):
         else:
             fields = {"set_status": {"status": old}, "set_priority": {"priority": old},
                       "set_assignee": ({"assignee": old or ""} if sub else {"assignees": [old] if old else []})}[a]
-        if sub:
-            await T.update_subtask(card, sub, T.SubtaskIn(**fields), request)
-        else:
-            await T.update_task(card, T.TaskUpdate(**fields), request)
+        async def put():
+            if sub:
+                await T.update_subtask(card, sub, T.SubtaskIn(**fields), request)
+            else:
+                await T.update_task(card, T.TaskUpdate(**fields), request)
+        await put()
+        if undo.get("below"):                      # what was closed with it opens again, then its own status once more
+            # from the top down (an item stays canceled while the one above it is), then from the bottom up (an item above
+            # follows those below it each time: its own status is set after theirs)
+            for i, st in undo["below"][::-1] + undo["below"]:
+                try:
+                    await T.update_subtask(card, i, T.SubtaskIn(status=st), request)
+                except HTTPException:              # deleted or moved to another card since
+                    pass
+            await put()
 
 
 def _err(e) -> str:

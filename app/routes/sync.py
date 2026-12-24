@@ -1502,7 +1502,8 @@ async def _recompute(db, guard: "_Guard", rep: sync.Report):
             items.update(await up(cid))
         for cid in sorted(items, key=depth, reverse=True):
             lo, hi = await one("""SELECT MIN(COALESCE(start_at, due_at)), MAX(COALESCE(due_at, start_at)) FROM task_comments
-                                  WHERE task_parent_id = ? AND is_task = 1 AND COALESCE(status, 'new') != 'canceled'""", (cid,))
+                                  WHERE task_parent_id = ?1 AND is_task = 1 AND COALESCE(status, 'new') != 'canceled'
+                                  AND (SELECT COALESCE(status, 'new') FROM task_comments WHERE id = ?1) != 'canceled'""", (cid,))
             if lo or hi:
                 await db.execute("""UPDATE task_comments SET start_at = ?, due_at = ?, milestone = 0
                                     WHERE id = ? AND (COALESCE(start_at, '') != COALESCE(?, '') OR COALESCE(due_at, '') != COALESCE(?, ''))""",
@@ -1510,8 +1511,8 @@ async def _recompute(db, guard: "_Guard", rep: sync.Report):
             card_span.add(chain[cid][0])
         # a project card spans its subtasks
         for card in card_span - {None}:
-            r = await one("SELECT kind FROM tasks WHERE id = ?", (card,))
-            if not r or r[0] != "project":
+            r = await one("SELECT kind, status FROM tasks WHERE id = ?", (card,))
+            if not r or r[0] != "project" or r[1] == "canceled":
                 continue
             lo, hi = await one("""SELECT MIN(COALESCE(start_at, due_at)), MAX(COALESCE(due_at, start_at)) FROM task_comments
                                   WHERE task_id = ? AND task_parent_id IS NULL AND is_task = 1 AND parent_id IS NULL
@@ -1554,7 +1555,7 @@ async def _unspawn(db, guard: "_Guard", rep: sync.Report):
 async def _after(db, rep: sync.Report, user: dict, notes: bool = True, guard: Optional[_Guard] = None):
     """What the board's endpoints do besides writing: subtask viewers, the roll-ups (_recompute), summary status,
     notifications (a copy that sends its own notifications — notes=False — is not guessed for)."""
-    from .tasks import _members, _sync_subtask_members, _who, notify, rollup_status
+    from .tasks import _members, _sync_subtask_members, _who, close_below, notify, rollup_status
     cards = set()
     for card in {c for c in rep.cards if c}:
         cur = await db.execute("SELECT 1 FROM tasks WHERE id = ?", (card,))
@@ -1568,6 +1569,18 @@ async def _after(db, rep: sync.Report, user: dict, notes: bool = True, guard: Op
         # a status the copy's own roll-up worked out is worked out here instead
         if (card in rep.rollup and card not in rep.own_status) or card in derived:
             await rollup_status(db, card)
+    # what is still open under something closed follows it (as the routes do): a copy of an older version sends only
+    # the card's own status, and an item may have been added here while the copy closed the card
+    for card in cards | derived:
+        cur = await db.execute("SELECT status FROM tasks WHERE id = ?", (card,))
+        r = await cur.fetchone()
+        if r:
+            await close_below(db, r[0], card)
+        cur = await db.execute("""SELECT id, status FROM task_comments WHERE task_id = ? AND is_task = 1 AND status IN ('complete', 'canceled')
+                                  AND id IN (SELECT task_parent_id FROM task_comments WHERE task_id = ? AND is_task = 1
+                                             AND COALESCE(status, 'new') NOT IN ('complete', 'canceled'))""", (card, card))
+        for i, st in await cur.fetchall():
+            await close_below(db, st, card, i)
     if guard:
         await _unspawn(db, guard, rep)
     if not notes:

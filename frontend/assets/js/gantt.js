@@ -518,7 +518,12 @@
         status = el('select', { class: 'select gs-in', 'aria-label': _t('狀態') },
           ...(TTBoard.STATUSES || []).filter(s => s.key !== 'recurring' && (s.key !== 'overdue' || x.status === 'overdue'))
             .map(s => el('option', { value: s.key, text: s.zh || s.label, selected: s.key === x.status })));
-        status.addEventListener('change', () => saveItem(x, { status: status.value }, _t('狀態')));
+        status.addEventListener('change', () => {
+          const above = [x.kind === 't' ? null : x.card?.status];
+          for (let p = up, n = 0; p && n < 50; p = parentOfKey(p.key), n++) if (p.kind !== 't') above.push(p.status);
+          if (TTBoard.canceledAbove(above, status.value)) { status.value = x.status; return; }
+          saveItem(x, { status: status.value }, _t('狀態'));
+        });
       } else status = el('span', { class: 'g-st', style: { '--c': st.color }, title: x.kids.length ? _t('由下層彙總') : '' }, el('i'), st.zh || x.status);
       // ---- owner
       const owners = x.kind === 't' ? (x.card?.assignees || []) : (x.raw?.assignee ? [x.raw.assignee] : []);
