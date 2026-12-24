@@ -194,6 +194,8 @@ app.include_router(settings.router)
 app.include_router(local.router)
 app.include_router(tasks.router)
 app.include_router(tasks.notes_router)
+from .routes import weekly as weekly_routes  # noqa: E402
+app.include_router(weekly_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(dashboard.router)
 app.include_router(system.router)

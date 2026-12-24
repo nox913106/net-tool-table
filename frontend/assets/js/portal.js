@@ -277,6 +277,7 @@
       boardOn() && { href: '#/mine', icon: 'user', label: _t('我的工作'), mine: true },
       boardOn() && { href: '#/board', icon: 'kanban', label: _t('待辦看板'), board: true },
       boardOn() && { href: '#/projects', icon: 'layout', label: _t('專案總覽'), projects: true },
+      boardOn() && window.TTWeekly && { href: '#/weekly', icon: 'calendar', label: _t('每週回顧') },
       boardOn() && { href: '#/history', icon: 'archive', label: _t('歷史區') },
       boardOn() && window.TTAI?.on && window.TTAIPMMY && { href: '#/aipm', icon: 'message', label: _t('我的賈維斯'), aipm: true },
       boardOn() && window.TTAI?.on && { href: '#/ai', icon: 'sparkles', label: _t('AI 助理') },
@@ -439,6 +440,7 @@
     else if (hash === '#/mine' && boardOn() && window.TTProjects) TTProjects.renderMine(view);
     else if (hash === '#/projects' && boardOn() && window.TTProjects) TTProjects.renderProjects(view);
     else if ((m = hash.match(/^#\/project\/(\d+)/)) && boardOn() && window.TTProjects) TTProjects.renderProject(view, Number(m[1]));
+    else if (hash === '#/weekly' && boardOn() && window.TTWeekly) TTWeekly.render(view);
     else if (hash === '#/history' && boardOn() && window.TTProjects) TTProjects.renderHistory(view);
     else if ((m = hash.match(/^#\/help(?:\/([\w-]+))?$/)) && window.TTHelp) TTHelp.render(view, m[1]);
     else if ((m = hash.match(/^#\/aipm(?:\/(\w+)(?:\/(\d+))?)?$/)) && window.TTAIPMMY) TTAIPMMY.render(view, { tab: m[1] || 'chat', id: m[2] ? Number(m[2]) : null });

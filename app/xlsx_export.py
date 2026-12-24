@@ -498,7 +498,9 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
     from . import i18n
     if i18n.lang() == "en":
         localize_workbook(wb)
-    if period:                                         # written in the reader's language itself, after the rest is translated
+    if period and period.get("weekly"):                # 每週回顧: its own first sheet
+        add_weekly_sheet(wb, author, now, **period["weekly"])
+    elif period:                                       # written in the reader's language itself, after the rest is translated
         add_period_summary(wb, cards, subtasks, times, names, author, now, period, project_titles)
     wb.save(out)
     return out.getvalue()
@@ -770,6 +772,92 @@ def add_period_summary(wb, cards: List[dict], subtasks: Dict[int, list], times: 
                 ws.cell(row=r, column=3).font = Font(bold=True)
         row += 1
     # ---- printing: A4 landscape, one page wide
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_area = f"A1:{last}{max(row - 1, 3)}"
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.page_margins.top, ws.page_margins.bottom, ws.page_margins.footer = 0.6, 0.75, 0.3
+    ws.oddFooter.center.text = tr("第 &P 頁，共 &N 頁")
+    ws.oddFooter.right.text = f"{now:%Y-%m-%d}"
+
+
+# ------------------------------------------------------------------ 每週回顧: its first sheet
+WEEKLY_COLS = {                                        # list → [(header, width)] after 項目 (all lists share the 6 columns)
+    "changed": ("本週異動", ["本週異動", "目前狀態", "到期"]),
+    "new": ("本週新建", ["建立", "目前狀態", "到期"]),
+    "next": ("下週預計", ["原因", "目前狀態", "預計日期"])}
+
+
+def add_weekly_sheet(wb, author: str, now: datetime, data: dict, groups: List[dict], who: str, by: str):
+    """Sheet 1 of the 每週回顧 file: per person (or project) 本週異動 / 本週新建 / 下週預計, worded as on the page
+    (app/weekly.py). Written in the reader's language, the statuses as they were at the end of the week."""
+    from .i18n import lang
+    en, w, items = lang() == "en", data["week"], data["items"]
+    names = {g["id"]: g["name"] for g in data["people"]}
+    ws = wb.create_sheet(tr("每週回顧")[:31], 0)
+    wb.active = 0
+    for x in wb.worksheets:                          # only this one is selected when the file opens
+        x.sheet_view.tabSelected = x is ws
+    widths = [40, 32, 22, 46, 14, 20]                # 項目, 所屬, 負責人, what, 狀態, 日期
+    last = get_column_letter(len(widths))
+    for i, width in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = width
+    days = lambda a, b: f"{int(a[5:7])}/{int(a[8:10])} – {int(b[5:7])}/{int(b[8:10])}"      # noqa: E731
+    ws["A1"] = _txt(f"{tr('每週回顧')} W{w['no']}　{who}")
+    ws["A1"].font = Font(bold=True, size=16, color="1E3A8A")
+    ws["A2"] = _txt(f"{days(w['from'], w['to'])}　　{tr('匯出者')}{': ' if en else '：'}{seeded_name(author) or '—'}　　{now:%Y-%m-%d %H:%M}"
+                    + ("" if w["current"] else "　　" + tr("狀態為該週結束時")))
+    ws["A2"].font = Font(color="475569")
+    for r in (1, 2):
+        ws.merge_cells(f"A{r}:{last}{r}")
+        ws.row_dimensions[r].height = 26 if r == 1 else 18
+    row = 4
+    red = Font(bold=True, color="DC2626")
+    for g in groups:
+        c = ws.cell(row=row, column=1, value=_txt(g["name"] + "　　" + tr("異動 {0}・完成 {1}・新建 {2}・下週 {3}", len(g["changed"]), g["done"], len(g["new"]), len(g["next"]))))
+        c.font = Font(bold=True, size=13, color="1E3A8A")
+        for i in range(1, len(widths) + 1):
+            ws.cell(row=row, column=i).fill = CARD_FILL
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=len(widths))
+        ws.row_dimensions[row].height = 22
+        row += 1
+        for key, (title, heads) in WEEKLY_COLS.items():
+            if not g[key]:
+                continue
+            c = ws.cell(row=row, column=1, value=_txt(tr("{0}（{1}）", tr(title) + (f" {days(w['next_from'], w['next_to'])}" if key == "next" else ""), len(g[key]))))
+            c.font = Font(bold=True, size=12)
+            row += 1
+            for i, h in enumerate(["項目", "所屬", "負責人", *heads], start=1):
+                c = ws.cell(row=row, column=i, value=tr(h))
+                c.font, c.fill, c.border = Font(bold=True, color="FFFFFF"), HEAD_FILL, BOX
+                c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            row += 1
+            for k in g[key]:
+                it = items[k]
+                sep = "; " if en else "；"
+                what = {"changed": sep.join(it["changes"]), "new": it["created"]["on"], "next": it["next_text"]}[key]
+                if key == "new" and it["created"]["by"] and it["created"]["by_id"] != it["lead"]:
+                    what += f" ({it['created']['by']})" if en else f"（{it['created']['by']}）"
+                if it["subs"] and key == "new":
+                    what += sep + tr("含 {0} 項子任務", it["subs"])
+                if key != "new" and it["hot"]:
+                    what = sep.join(x for x in [what, *it["brief" if key == "changed" else "hot"]] if x)
+                place = [it["project_title"] if it["project"] and not it["is_project"] else "", it["trail"]]
+                vals = [it["title"], " › ".join(x for x in place if x), (", " if en else "、").join(names[p] for p in it["people"] if p in names),
+                        what, it["status_text"] + ((" ({0})" if en else "（{0}）").format(tr("現在：{0}", it["now"])) if it["now"] else ""), it["span"] if key == "next" else it["due_text"]]
+                for i, v in enumerate(vals, start=1):
+                    c = ws.cell(row=row, column=i, value=_txt(v) or None)
+                    c.border = BOX
+                    c.alignment = Alignment(vertical="top", wrap_text=True, horizontal="center" if i > 4 else None)
+                if it["status"] in STATUS_FILL or it["status"] == "blocked":
+                    ws.cell(row=row, column=5).fill = PatternFill("solid", fgColor=STATUS_FILL.get(it["status"], "FEF3C7"))
+                if it["late"]:
+                    ws.cell(row=row, column=6).font = red
+                row += 1
+            row += 1
     ws.page_setup.orientation = "landscape"
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.fitToWidth = 1

@@ -190,7 +190,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 │   ├── sync.py / syncclient.py / syncfiles.py   同步引擎、單機版用戶端、附件傳輸
 │   ├── localapps.py / presence.py   單機版：本機程式、視窗關閉即結束
 │   ├── node_access.py         入口節點可見範圍
-│   ├── projects.py period.py numbering.py richtext.py   IPMS 看板領域邏輯
+│   ├── projects.py period.py weekly.py numbering.py richtext.py   IPMS 看板領域邏輯
 │   ├── xlsx_export.py gantt_export.py dailyreport.py    匯出（IPMS 專屬）
 │   ├── ai_assist.py aipm.py aipm_my.py                  AI 助理、AI PM（IPMS 專屬）
 │   └── routes/                API 路由（16 個模組，見 5.4）
@@ -546,7 +546,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |
 | `portal.js` | `TTPortal` | 入口網站外殼、路由、側欄、搜尋面板 | 外殼可重用 |
-| `board.js`（最大，約 435 KB）、`gantt.js`、`projects.js`、`radar.js`、`aiassist.js`、`aipm.js`、`aipm-my.js`、`dailyreport.js`、`dashboard.js` | `TTBoard` 等 | 看板領域功能 | IPMS 專屬 |
+| `board.js`（最大，約 435 KB）、`gantt.js`、`projects.js`、`weekly.js`、`radar.js`、`aiassist.js`、`aipm.js`、`aipm-my.js`、`dailyreport.js`、`dashboard.js` | `TTBoard` 等 | 看板領域功能 | IPMS 專屬 |
 
 模組之間用全域溝通（`window.TTAI?.on`、`TTBoard.find(...)`）和自訂 DOM 事件（`tt:theme`、`tt:perf`）。
 

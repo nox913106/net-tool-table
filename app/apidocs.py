@@ -138,6 +138,9 @@ SUMMARY = {
     # Excel
     "POST /api/tasks/export.xlsx": "匯出工作進度報告",
     "POST /api/tasks/import.xlsx": "匯入報告（先預覽，再套用）",
+    # 每週回顧
+    "GET /api/weekly": "每週回顧：一週內每個人、每個專案的異動、新建、下週預計與要討論的項目（week 為該週任一天）",
+    "POST /api/weekly/export.xlsx": "每週回顧匯出 Excel（一個人、一個專案或全部）",
     # 通知
     "GET /api/notifications": "我的通知",
     "POST /api/notifications/read": "標記已讀（不帶 ids＝全部）",
@@ -232,7 +235,7 @@ def _tag(method: str, path: str, old: Optional[list]) -> str:
         return "入口網站"
     if path.startswith("/api/notifications"):
         return "通知"
-    if path.startswith("/api/tasks"):
+    if path.startswith(("/api/tasks", "/api/weekly")):
         if path.endswith((".xlsx",)):
             return "Excel 報告"
         if "/images" in path:

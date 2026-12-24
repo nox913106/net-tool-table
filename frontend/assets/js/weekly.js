@@ -1,0 +1,343 @@
+/* =============================================================================
+   IPMS — 每週回顧 (#/weekly)
+   One week per person or per project: what to talk about, 本週異動, 本週新建, 下週預計. Made for going through it
+   together in a meeting (next person, conclusions kept as comments), and for the weekly mail: the same
+   lists as text to paste into the mail program, and as Excel. The lists are worked out by the server (app/weekly.py).
+   ============================================================================= */
+(() => {
+  const { el, api, svg, toast, esc } = TT;
+  const NARROW = matchMedia('(max-width: 860px)');
+  // kept while the app is open: coming back to the page shows the same week and person
+  const S = { week: null /* chosen with the arrows; null: the server's default */, by: TT.store.get('weekly-by', 'people') === 'projects' ? 'projects' : 'people', cur: undefined, dept: '', hot: false, meet: false, open: null, data: null };
+  const zone = () => { let n = ''; try { n = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* old browser */ } return { tz: new Date().getTimezoneOffset(), tz_name: n }; };
+  const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+  const range = (a, b) => `${md(a)} – ${md(b)}`;
+  const shift = (d, n) => { const [y, m, x] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, x + n)).toISOString().slice(0, 10); };
+  const COLOR = { blocked: '#d97706' };
+  const color = s => COLOR[s] || (TTBoard.STATUSES || []).find(x => x.key === s)?.color || '#64748b';
+  const gid = g => String(g.id ?? 'none');
+
+  // what has been discussed: of one week, in my profile
+  const seenOf = () => { const v = TT.store.get('weekly-seen', null); return v && v.week === S.data?.week.from ? v.keys : []; };
+  const markSeen = k => TT.store.set('weekly-seen', { week: S.data.week.from, keys: [...new Set([...seenOf(), k])] });
+
+  async function download(url, body, fallback) {
+    const res = await fetch(url, { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) { let m = `HTTP ${res.status}`; try { m = (await res.json()).detail || m; } catch { /* not json */ } throw new Error(m); }
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(res.headers.get('Content-Disposition') || '');
+    const href = URL.createObjectURL(await res.blob());
+    const a = el('a', { href, download: m ? decodeURIComponent(m[1]) : fallback });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 10000);
+  }
+  const excel = (g, all = false) => download('/api/weekly/export.xlsx', { week: S.data.week.from, ...zone(), by: S.by === 'projects' ? 'project' : 'person', id: g?.id ?? null, all }, 'weekly.xlsx')
+    .then(() => toast(_t('已下載 Excel'))).catch(e => toast(e.message, true));
+
+  /** A dialog: Esc and a click outside close it, the focus goes back where it was. */
+  function dialog(cls, title, icon, body, foot) {
+    const back = document.activeElement, id = 'wk-dlg-' + Math.random().toString(36).slice(2, 8);
+    const wrap = el('div', { class: 'modal wk-modal' }, el('div', { class: `modal-card ${cls}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id },
+      el('div', { class: 'modal-head' }, el('h3', { id, html: svg(icon) + `<span>${esc(title)}</span>` })),
+      el('div', { class: 'modal-body' }, ...body), el('div', { class: 'modal-foot' }, ...foot)));
+    const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); if (back?.isConnected) back.focus({ preventScroll: true }); };
+    const onKey = e => { if (e.key === 'Escape' && TT.topModal() === wrap) { e.preventDefault(); e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    let down = null;                                   // a selection dragged out of the dialog does not close it
+    wrap.addEventListener('mousedown', e => { down = e.target; });
+    wrap.addEventListener('click', e => { if (e.target === wrap && down === wrap) close(); });
+    document.body.append(wrap);
+    return close;
+  }
+
+  function askExcel(g) {
+    const list = S.data[S.by];
+    if (list.length < 2) { excel(g); return; }
+    const one = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + esc(_t('只有{0}', g.name)) });
+    const every = el('button', { class: 'btn', type: 'button', html: svg('download') + esc(S.by === 'people' ? _t('全部 {0} 人', list.length) : _t('全部 {0} 個專案', list.length)) });
+    const no = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
+    const close = dialog('wk-ask', _t('下載 Excel'), 'download', [el('p', { class: 'wk-p', text: _t('第一頁是這一週的異動、新建與下週預計，第二頁是同樣項目的工作報告。') })], [no, every, one]);
+    one.addEventListener('click', () => { close(); excel(g); });
+    every.addEventListener('click', () => { close(); excel(null, true); });
+    no.addEventListener('click', close);
+    one.focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------------------------ the mail (inline styles only: Outlook drops style sheets)
+  const F = "font-family:'Microsoft JhengHei','Segoe UI',sans-serif;";
+  const TD = F + 'font-size:13px;line-height:1.5;color:#1c231f;padding:6px 9px;border-bottom:1px solid #cfd6d0;vertical-align:top;';
+  const TH = F + 'font-size:13px;font-weight:bold;color:#ffffff;background:#2c4c3f;padding:6px 9px;text-align:left;';
+  const BADGE = { complete: ['#d5f0df', '#14532d'], ongoing: ['#dbeafe', '#1e3a8a'], pending: ['#fdf0c4', '#6b4a00'], blocked: ['#fbe0c8', '#7a3b00'], onhold: ['#eadcf5', '#4b2670'],
+    new: ['#e9ecea', '#33403a'], overdue: ['#fbdad7', '#8f1d14'], recurring: ['#ccfbf1', '#115e59'], canceled: ['#e9ecea', '#5f6b64'] };
+  const badge = i => { const [b, c] = BADGE[i.status] || BADGE.new; return `<span style="background:${b};color:${c};font-weight:bold;padding:1px 6px;white-space:nowrap">${esc(i.status_text)}</span>`; };
+  const mute = t => `<span style="color:#5f6b64;font-size:12px">${t}</span>`;
+  const red = t => `<span style="color:#b42318;font-weight:bold">${t}</span>`;
+  const P = (t, x = '') => `<p style="${F}font-size:14px;line-height:1.6;color:#1c231f;margin:0 0 10px;${x}">${t}</p>`;
+  const H = t => P(`<b>${t}</b>`, 'font-size:16px;margin:22px 0 6px;');
+
+  function mailHtml(g, { hi, note, notes }) {
+    const d = S.data, w = d.week, items = keys => keys.map(k => d.items[k]);
+    const pctOf = id => d.projects.find(p => p.id === id)?.pct;
+    const name = i => {
+      const small = [i.trail && esc(i.trail), i.lead !== g.id && g.id != null && esc(_tc('role', '協作'))].filter(Boolean).join('　');
+      const links = i.links.map(l => `<a href="${esc(l.url)}" style="color:#1d4ed8">${esc(l.key)}</a>`).join('　');
+      return `<b style="font-weight:normal">${esc(i.title)}</b>` + (i.added ? '　' + mute(esc(_t('新'))) : '') + (small ? '<br>' + mute(small) : '') + (links ? '<br>' + links : '')
+        + (notes && i.note ? '<br>' + mute(esc(i.note.body)) : '');
+    };
+    const table = (heads, width, list, cells) => {
+      const many = list.some(i => i.project);
+      let last;
+      const rows = list.map(i => {
+        let head = '';
+        if (many && i.project !== last) {
+          const pct = i.project ? pctOf(i.project) : null;
+          head = `<tr><td colspan="4" style="${TD}background:#e6ebe5;font-weight:bold">${esc(i.project ? i.project_title : _t('一般工作'))}${pct != null ? `　<span style="font-weight:normal;color:#5f6b64">${esc(_t('完成 {0}%', pct))}</span>` : ''}</td></tr>`;
+          last = i.project;
+        }
+        return head + `<tr>${cells(i).map(v => `<td style="${TD}">${v}</td>`).join('')}</tr>`;
+      }).join('');
+      return `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;width:100%"><tr>${heads.map((h, n) => `<td width="${width[n]}" style="${TH}">${esc(h)}</td>`).join('')}</tr>${rows}</table>`;
+    };
+    const when = (i, t) => i.late ? red(esc(t)) : esc(t);
+    const chg = items(g.changed), fresh = items(g.new), next = items(g.next);
+    const late = items(g.hot).filter(i => i.late);
+    const B = n => `<b>${n}</b>`;
+    let out = hi ? P(esc(_t('Hi {0}，', hi))) : '';
+    out += P(_t('W{0}（{1}）異動 {2} 項，完成 {3} 項，新建 {4} 項；W{5} 預計 {6} 項。', w.no, range(w.from, w.to), B(chg.length), B(g.done), B(fresh.length), w.next_no, B(next.length))
+      + (late.length ? ' ' + red(esc(_t('{0} 項過期未結案', late.length))) + esc(_tc('sep', '：')) + late.map(i => esc(i.title)).join(esc(_t('、'))) + esc(_t('。')) : ''));
+    if (chg.length) out += H(esc(_t('本週異動'))) + table([_tc('col', '項目'), _t('本週異動'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'], chg,
+      i => [name(i), i.changes.map(esc).join('<br>'), badge(i), when(i, i.due_text)]);
+    if (fresh.length) out += H(esc(_t('本週新建'))) + table([_tc('col', '項目'), _tc('col', '建立'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'], fresh,
+      i => [name({ ...i, added: false }) + (i.subs ? '　' + mute(esc(subsText(i))) : ''), esc(madeText(i)), badge(i), when(i, i.due_text)]);
+    if (next.length) out += H(esc(_t('下週預計（{0}）', range(w.next_from, w.next_to)))) + table([_tc('col', '項目'), _t('原因'), _t('目前狀態'), _t('預計日期')], ['42%', '20%', '14%', '24%'], next,
+      i => [name({ ...i, note: null, added: false }), [i.next_text, i.stuck].filter(Boolean).map(esc).join('<br>'), badge(i), when(i, i.span)]);
+    if (note.trim()) out += H(esc(_t('補充說明'))) + P(esc(note.trim()).replace(/\n/g, '<br>'));
+    return out + P(mute(esc(_t('完整清單請見附件 Excel。'))), 'margin-top:18px;');
+  }
+  const subsText = i => (i.is_project ? _t('專案，') : '') + (i.subs_done ? _t('含 {0} 項子任務，完成 {1} 項', i.subs, i.subs_done) : _t('含 {0} 項子任務', i.subs));
+  const madeText = i => i.created.on + (i.created.by && i.created.by_id !== i.lead ? (TT_LANG === 'en' ? ` (${i.created.by})` : `（${i.created.by}）`) : '');
+
+  function openMail(g) {
+    const d = S.data, w = d.week, saved = TT.store.get('weekly-mail', {}) || {};
+    const boss = d.manager?.email ? d.manager.email : '';
+    const field = (label, input, hint) => el('label', { class: 'field' }, el('span', { class: 'field-label', text: label }), input, hint ? el('span', { class: 'hint', text: hint }) : null);
+    const inp = (v, ph) => el('input', { class: 'input', type: 'text', value: v || '', placeholder: ph || '', autocomplete: 'off' });
+    const to = inp(saved.to, _t('多人用分號隔開')), cc = inp(saved.cc ?? boss, _t('多人用分號隔開')), hi = inp(saved.hi, _t('例如：小明'));
+    const subj = inp(_t('Weekly Output W{0} - {1} 工作進度', w.no, g.name));
+    const note = el('textarea', { class: 'input wk-note', rows: '4', placeholder: _t('看板上沒有的工作，空白就不會出現在信裡') });
+    const notes = el('input', { type: 'checkbox', checked: saved.notes === true });
+    const mail = el('div', { class: 'wk-mail', lang: TT_LANG });
+    const paint = () => { mail.innerHTML = mailHtml(g, { hi: hi.value.trim(), note: note.value, notes: notes.checked }); };
+    const keep = () => TT.store.set('weekly-mail', { to: to.value.trim(), cc: cc.value.trim(), hi: hi.value.trim(), notes: notes.checked });
+    [hi, note, notes].forEach(x => x.addEventListener('input', paint));
+    const copy = el('button', { class: 'btn btn-primary', type: 'button', html: svg('copy') + esc(_t('複製信件內容')) });
+    const open = el('button', { class: 'btn', type: 'button', html: svg('external') + esc(_t('開啟新郵件')), title: _t('用這台電腦預設的郵件程式開一封新信，填好收件人、副本與主旨') });
+    const xls = el('button', { class: 'btn', type: 'button', html: svg('download') + esc(_t('下載附件 Excel')) });
+    const shut = el('button', { class: 'btn btn-ghost', type: 'button', text: _tc('close', '關閉') });
+    paint();
+    const close = dialog('wk-mail-card', _t('寄出我的週報'), 'send', [
+      el('p', { class: 'wk-p', text: _t('按「開啟新郵件」，再按「複製信件內容」貼到信裡，最後把 Excel 拖進去當附件，就是用你自己的帳號寄出。') }),
+      el('div', { class: 'wk-mail-grid' },
+        el('div', { class: 'wk-mail-form' }, field(_t('收件人'), to), field(_t('副本'), cc, boss && saved.cc === undefined ? _t('已帶入你的主管 {0}', d.manager.name) : null), field(_t('稱呼'), hi), field(_t('主旨'), subj), field(_t('補充說明'), note),
+          el('label', { class: 'check wk-check' }, notes, el('span', { text: _t('附上每個異動項目的最新留言') }))),
+        el('div', { class: 'wk-mail-view' }, mail))], [shut, el('span', { class: 'spacer' }), xls, open, copy]);
+    shut.addEventListener('click', () => { keep(); close(); });
+    xls.addEventListener('click', () => { const by = S.by; S.by = 'people'; excel(g); S.by = by; });
+    open.addEventListener('click', () => {
+      keep();
+      const list = v => v.split(/[;,；，、\n]+/).map(x => x.trim()).filter(Boolean).map(encodeURIComponent).join(',').replace(/%40/g, '@');
+      const c = list(cc.value);
+      const a = el('a', { href: `mailto:${list(to.value)}?${c ? `cc=${c}&` : ''}subject=${encodeURIComponent(subj.value)}` });
+      document.body.append(a); a.click(); a.remove();
+    });
+    copy.addEventListener('click', () => {
+      keep();
+      const put = e => { e.preventDefault(); e.stopPropagation(); e.clipboardData.setData('text/html', mail.innerHTML); e.clipboardData.setData('text/plain', mail.innerText); };
+      const sel = getSelection(), r = document.createRange();
+      r.selectNodeContents(mail); sel.removeAllRanges(); sel.addRange(r);      // Safari copies nothing without a selection
+      document.addEventListener('copy', put, true);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { /* refused */ }
+      document.removeEventListener('copy', put, true);
+      if (ok) sel.removeAllRanges();
+      toast(ok ? _t('已複製，到信件裡貼上即可') : _t('瀏覽器不允許複製：內容已選取，請按 Ctrl+C'), !ok);
+    });
+    to.focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------------------------ the page
+  async function render(view) {
+    const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' },
+      el('span', { class: 'page-icon', html: svg('calendar') }),
+      el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('每週回顧') }),
+        el('p', { class: 'page-desc', text: _t('一週的異動、新建與下週預計，開會時一位一位看過去。你看到的範圍和看板相同。') }))));
+    const top = el('div', { class: 'wk-top' }), body = el('div', { class: 'wk-body' }, el('p', { class: 'hint', text: _t('載入中…') }));
+    const root = el('div', { class: 'wk' }, top, body);
+    view.replaceChildren(head, root);
+    if (TTBoard.load) TTBoard.load().catch(() => {});
+    let ask = 0;
+
+    async function load(quiet = false) {
+      const n = ++ask, z = zone();
+      if (!quiet) root.classList.add('is-busy');
+      try {
+        const q = new URLSearchParams({ tz: z.tz, tz_name: z.tz_name, ...(S.week ? { week: S.week } : {}) });
+        const d = await api('/api/weekly?' + q);
+        if (n !== ask) return;
+        S.data = d;
+        paint();
+      } catch (e) {
+        if (n !== ask) return;
+        if (quiet) return;
+        body.replaceChildren(el('p', { class: 'hint', text: e.message }));
+      } finally { if (n === ask) root.classList.remove('is-busy'); }
+    }
+    const depts = () => S.by === 'people' ? [...new Set(S.data.people.map(g => g.department).filter(Boolean))].sort() : [];
+    const groups = () => {
+      const list = S.data[S.by].filter(g => S.by === 'projects' || !S.dept || g.department === S.dept);
+      const mine = S.by === 'people' ? list.findIndex(g => g.id === S.data.me && g.id != null) : -1;
+      return mine > 0 ? [list[mine], ...list.filter((_, i) => i !== mine)] : list;       // my own first
+    };
+    const at = gs => Math.max(0, gs.findIndex(g => gid(g) === S.cur));
+    const go = (gs, i) => { S.cur = gid(gs[i]); S.open = null; paint(); if (NARROW.matches || root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' }); };
+    const step = k => {
+      if (!S.data) return;
+      const gs = groups(); if (!gs.length) return;
+      const i = at(gs);
+      if (k > 0) markSeen(S.by + ':' + gid(gs[i]));
+      if (k > 0 && i === gs.length - 1) { paint(); toast(S.by === 'people' ? _t('每一位都討論完了') : _t('每個專案都討論完了')); return; }
+      go(gs, Math.min(gs.length - 1, Math.max(0, i + k)));
+    };
+
+    const btn = (label, on, fn, o = {}) => {
+      const b = el('button', { class: 'btn btn-sm' + (o.cls ? ' ' + o.cls : ''), type: 'button', html: (o.icon ? svg(o.icon) : '') + (label ? `<span>${esc(label)}</span>` : ''),
+        ...(on == null ? {} : { 'aria-pressed': String(on) }), ...(o.title ? { title: o.title, 'aria-label': o.title } : {}), disabled: !!o.off });
+      b.addEventListener('click', fn);
+      return b;
+    };
+    function paintTop(g) {
+      const w = S.data.week, d = depts();
+      const dept = d.length > 1 ? el('select', { class: 'select wk-dept', 'aria-label': _t('部門') }, el('option', { value: '', text: _t('所有部門') }), ...d.map(x => el('option', { value: x, text: x }))) : null;
+      if (dept) { dept.value = S.dept; dept.addEventListener('change', () => { S.dept = dept.value; S.open = null; paint(); }); }
+      const by = k => () => { S.by = k; S.cur = undefined; S.open = null; TT.store.set('weekly-by', k); paint(); };
+      const mine = S.data.me != null ? S.data.people.find(p => p.id === S.data.me) : (S.by === 'people' ? g : S.data.people[0]);
+      const week = n => () => { S.week = shift(w.from, n); S.open = null; load(); };
+      top.replaceChildren(
+        el('span', { class: 'wk-grp' }, btn('', null, week(-7), { icon: 'chevron-left', cls: 'btn-icon', title: _t('上一週') }),
+          el('span', { class: 'wk-week' }, el('b', { text: `W${w.no}` }), el('span', { text: range(w.from, w.to) })),
+          btn('', null, week(7), { icon: 'chevron-right', cls: 'btn-icon', title: _t('下一週'), off: w.current })),
+        el('span', { class: 'wk-grp' }, btn(_t('依人員'), S.by === 'people', by('people')), btn(_t('依專案'), S.by === 'projects', by('projects'))),
+        ...(dept ? [dept] : []),
+        btn(_t('只看要討論的'), S.hot, () => { S.hot = !S.hot; S.open = null; paint(); }),
+        el('span', { class: 'spacer' }),
+        el('span', { class: 'wk-grp' },
+          ...(S.meet ? [] : [btn(_t('寄出我的週報'), null, () => openMail(mine), { icon: 'send', off: !mine, title: mine ? '' : _t('這一週沒有與你有關的項目') }),
+            btn(_t('下載 Excel'), null, () => askExcel(g), { icon: 'download', off: !g })]),
+          btn(S.meet ? _t('結束開會模式') : _t('開會模式'), null, () => { S.meet = !S.meet; paint(); }, { cls: 'btn-primary', title: S.meet ? '' : _t('放大文字，隱藏寄信與下載，適合投影') })));
+    }
+
+    function row(k, key, g) {
+      const i = S.data.items[k], id = key + ':' + k, on = S.open === id;
+      const small = [S.by === 'people' && i.project && !i.is_project ? i.project_title : '', i.trail].filter(Boolean).join(' › ');
+      const names = S.by === 'projects' ? i.people.map(p => S.data.people.find(x => x.id === p)?.name).filter(Boolean).join(_t('、')) : (g.id != null && i.lead !== g.id ? _tc('role', '協作') : '');
+      const what = key === 'next' ? [i.next_text] : key === 'new' ? [madeText(i), ...(i.subs ? [subsText(i)] : [])]
+        : i.changed ? i.changes : i.new ? [madeText(i)] : [_t('本週沒有異動')];
+      const warn = key === 'hot' ? i.brief : key === 'next' ? [] : i.hot.length ? i.brief : [];
+      const b = el('button', { class: 'wk-row', type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
+        el('span', { class: 'wk-t' }, el('b', { text: i.title }), i.added && (key === 'hot' || key === 'changed') ? el('span', { class: 'wk-new', text: _t('新') }) : null,
+          small || names ? el('small', { text: [small, names].filter(Boolean).join('　') }) : null),
+        el('span', { class: 'wk-c' }, ...what.map(t => el('span', { text: t })), ...warn.map(t => el('span', { class: 'wk-late', text: t }))),
+        el('span', { class: 'wk-s' }, el('span', { class: 'wk-st', style: { '--c': color(i.status) }, text: i.status_text }), i.now ? el('small', { text: _t('現在：{0}', i.now) }) : null),
+        el('span', { class: 'wk-d' + (i.late ? ' wk-late' : ''), text: key === 'next' ? i.span : i.due_text || '—' }));
+      b.addEventListener('click', () => { S.open = on ? null : id; paint(id); });
+      return on ? [b, more(i, id)] : [b];
+    }
+    function more(i, id) {
+      const open = el('button', { class: 'btn', type: 'button', html: svg('external') + esc(_t('開啟任務')) });
+      open.addEventListener('click', () => TTBoard.openTaskWindow(i.card, i.sub));
+      const box = el('div', { class: 'wk-more' },
+        i.note ? el('p', {}, el('b', { text: _t('最新留言') + _tc('sep', '：') }), i.note.body, el('small', { text: `　${[i.note.by, i.note.day].filter(Boolean).join(' ')}` })) : el('p', { class: 'hint', text: _t('還沒有留言') }),
+        i.links.length ? el('p', {}, ...i.links.flatMap(l => [el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.key }), '　'])) : null);
+      if (!i.can_comment) { box.append(el('div', { class: 'wk-in' }, el('span', { class: 'hint', text: i.history ? _t('已移到歷史區，只能檢視') : '' }), open)); return box; }
+      const t = el('input', { class: 'input', type: 'text', maxlength: '2000', placeholder: _t('輸入會議結論，存成這個項目的留言'), 'aria-label': _t('會議結論') });
+      const save = el('button', { class: 'btn btn-primary', type: 'button', text: _t('存成留言') });
+      const run = async () => {
+        const v = t.value.trim();
+        if (!v) { t.focus(); return; }
+        save.disabled = t.disabled = true;
+        try {
+          await api(`/api/tasks/${i.card}/comments`, { method: 'POST', body: { body: _t('會議結論') + _tc('sep', '：') + v, parent_id: i.sub } });
+          toast(_t('已存成留言'));
+          t.value = '';
+          await load(true);
+          root.querySelector('.wk-in input')?.focus({ preventScroll: true });
+        } catch (e) { toast(e.message, true); save.disabled = t.disabled = false; }
+      };
+      save.addEventListener('click', run);
+      t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); run(); } });
+      box.append(el('div', { class: 'wk-in' }, t, save, open));
+      return box;
+    }
+
+    function paint(focus = null) {
+      const d = S.data, w = d.week, gs = groups(), i = at(gs), g = gs[i];
+      if (S.dept && !depts().includes(S.dept)) { S.dept = ''; return paint(focus); }
+      root.classList.toggle('is-meet', S.meet);
+      document.body.classList.toggle('wk-meeting', S.meet);
+      const keepTop = body.querySelector('.wk-list')?.scrollLeft || 0;
+      paintTop(g);
+      const warn = d.log_since ? el('p', { class: 'wk-warn', text: _t('活動紀錄從 {0} 才開始，這一週的異動可能不完整。', d.log_since.replace(/-/g, '/')) }) : null;
+      if (!g) { body.replaceChildren(el('div', { class: 'wk-main' }, warn, el('p', { class: 'wk-none', text: _t('這一週沒有項目。') }))); return; }
+      S.cur = gid(g);
+      const seen = new Set(seenOf());
+      const list = el('nav', { class: 'wk-list', 'aria-label': S.by === 'people' ? _t('人員') : _t('專案') }, ...gs.map((x, n) => {
+        const b = el('button', { class: 'wk-who', type: 'button', 'aria-current': String(n === i) },
+          el('span', { class: 'wk-ck', text: seen.has(S.by + ':' + gid(x)) ? '✓' : '', title: seen.has(S.by + ':' + gid(x)) ? _t('已討論') : '' }),
+          el('b', { text: x.name }), el('span', { class: 'wk-hot', text: x.hot.length ? _t('{0} 項討論', x.hot.length) : '' }),
+          el('small', { text: _t('異動 {0}・完成 {1}・新建 {2}・下週 {3}', x.changed.length, x.done, x.new.length, x.next.length) }));
+        b.addEventListener('click', () => go(gs, n));
+        return b;
+      }));
+      const hot = new Set(g.hot);
+      const sec = (t, sub, key, keys) => keys.length ? [el('h3', { class: 'wk-sec' }, t, el('small', { text: sub })), ...keys.flatMap(k => row(k, key, g))] : [];
+      const parts = [
+        ...(g.hot.length ? sec(_t('要討論的'), _t('過期、卡住或一再延期'), 'hot', g.hot) : S.hot ? [el('p', { class: 'wk-none', text: _t('沒有過期、卡住或一再延期的項目。') })] : []),
+        ...(S.hot ? [] : [...sec(_t('本週異動'), '', 'changed', g.changed.filter(k => !hot.has(k))), ...sec(_t('本週新建'), '', 'new', g.new.filter(k => !hot.has(k))),
+          ...sec(_t('下週預計'), range(w.next_from, w.next_to), 'next', g.next)])];
+      const last = i === gs.length - 1;
+      body.replaceChildren(list, el('section', { class: 'wk-main', 'aria-label': g.name }, warn,
+        el('div', { class: 'wk-h' }, el('h2', { text: g.name }), g.pct != null ? el('span', { text: _t('完成 {0}%', g.pct) }) : null, el('span', { text: `${i + 1} / ${gs.length}` }),
+          w.current ? null : el('span', { class: 'hint', text: _t('狀態為該週結束時') })),
+        ...parts,
+        el('div', { class: 'wk-foot' }, btn(S.by === 'people' ? _t('← 上一位') : _t('← 上一個'), null, () => step(-1), { off: !i }),
+          btn(last ? _t('討論完') : S.by === 'people' ? _t('討論完，下一位 →') : _t('討論完，下一個 →'), null, () => step(1), { cls: 'btn-primary' }))));
+      list.scrollLeft = keepTop;
+      if (NARROW.matches) { const c = list.children[i]; if (c && (c.offsetLeft < list.scrollLeft || c.offsetLeft + c.offsetWidth > list.scrollLeft + list.clientWidth)) list.scrollLeft = c.offsetLeft - 12; }
+      if (focus) [...body.querySelectorAll('.wk-row')].find(x => x.dataset.key === focus)?.focus({ preventScroll: true });
+    }
+
+    const onKey = e => {
+      if (!root.isConnected) { document.removeEventListener('keydown', onKey); return; }
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || TT.topModal() || e.target.closest?.('input, textarea, select, [contenteditable="true"], dialog')) return;
+      e.preventDefault();
+      step(e.key === 'ArrowRight' ? 1 : -1);
+    };
+    document.addEventListener('keydown', onKey);
+    // something changed on the board: read the week again, never under someone's typing
+    let timer = 0, mark = null;
+    const stamp = () => TTBoard.tasks.reduce((a, t) => a + '|' + t.id + t.updated_at + t.status + t.comments, '');
+    const onTasks = () => {
+      if (!root.isConnected) { document.removeEventListener('tt:tasks', onTasks); document.body.classList.remove('wk-meeting'); return; }
+      const now = stamp();
+      if (mark === null || now === mark) { mark = now; return; }
+      mark = now;
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (root.isConnected && S.data && !root.querySelector('.wk-in input')?.value) load(true); }, 400);
+    };
+    document.addEventListener('tt:tasks', onTasks);
+    await load();
+  }
+
+  window.addEventListener('hashchange', () => { if (!/^#\/weekly/.test(location.hash)) { S.meet = false; document.body.classList.remove('wk-meeting'); } });
+  window.TTWeekly = { render };
+})();

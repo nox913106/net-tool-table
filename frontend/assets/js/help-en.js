@@ -19,7 +19,7 @@ window.TT_HELP_EN = [
         <li><b>Account menu</b>: profile, admin console (admins), sign out.</li>
       </ul>` },
       { h: 'Sidebar', b: `<ul>
-        <li>Home, Favorites, Recent, My work, Task board, Projects, History, Help, followed by the <b>Public</b> area (shared link folders) and the <b>Personal</b> area (only you see it).</li>
+        <li>Home, Favorites, Recent, My work, Task board, Projects, Weekly Review, History, Help, followed by the <b>Public</b> area (shared link folders) and the <b>Personal</b> area (only you see it).</li>
         <li>The red number next to Task board and Projects: your overdue + due-today items.</li>
         <li>The top-left button or <kbd>Ctrl</kbd>+<kbd>B</kbd> collapses it to an icon rail; hover over the rail to see the full sidebar.</li>
       </ul>` },
@@ -428,6 +428,14 @@ window.TT_HELP_EN = [
         <li>At the top: completion, vs. baseline, next milestone and items with problems; plus how many items you have due today or overdue elsewhere. <b>Adjust baseline</b> under “vs. baseline” changes the project's own planned start / due dates (its subtasks stay as they are), sets the baseline of the project and all its subtasks to their current dates, or clears it (only people who can edit the project card see it).</li>
         <li><b>Gantt</b> (this project and the cards that belong to it), <b>project board</b> (work at every level by status; drag to change status), <b>list</b> (a running number: the project itself is 0, then 1, 2, 3 … down the list; titles carry the project's level prefix, see “Card numbering”. Click a row to open the task window, or the card editor for an ops card).</li>
         <li>Buttons: task window, edit project card, Excel report, <b>Delete project</b> (shown to its creator and managers; all its subtasks go too, cannot be undone), and this project\'s <b>notification settings</b>. A project card on the board opens this page, not the editor, so delete a project here.</li>
+      </ul>` },
+      { h: 'Weekly Review', b: `One page with a week of work, to go through person by person in a meeting and to send your own weekly report. You see the same cards as on the board.<ul>
+        <li><b>Week</b>: on Monday and Tuesday it opens the previous week, on other days the current one; the arrows change the week. Past weeks show the status <b>as of the end of that week</b>, with “Now: …” if it has changed since.</li>
+        <li><b>Changed this week</b>: the main changes only (status, dates, owners, blocked, hours…); changes that were undone and automatic updates are left out. Subtasks added to older cards are here too, marked “New”. <b>New this week</b>: cards created in the week. <b>Next week</b>: work that starts, is due or runs next week; unfinished work that moves on is marked “Carried over”.</li>
+        <li><b>To discuss</b>: overdue, blocked, or due date moved back 2 times or more; always at the top. “To discuss only” shows just these.</li>
+        <li><b>In the meeting</b>: “Done, next person” or the left and right arrow keys change the person; discussed people get a tick (kept with your account, only you see it; it starts over once you tick someone in another week). Click an item to see its latest comment and save the <b>meeting conclusion</b> as a comment on it. “Meeting mode” enlarges the text and hides the mail and download buttons and the radar.</li>
+        <li><b>Send my weekly report</b>: choose “New mail”, then “Copy mail content” and paste it into the mail, so it is sent from your own account; drag the Excel file in as the attachment. Recipients and CC are remembered; CC starts with your manager.</li>
+        <li><b>Download Excel</b>: sheet 1 has the week's three lists, sheet 2 the work report of the same items.</li>
       </ul>` },
       { h: 'What counts as a problem', b: 'The radar, alert list, Projects, Excel and notifications all use the same set: <b>overdue</b>, <b>blocked</b>, <b>schedule conflict</b> (starts before a predecessor ends), <b>late cross-project predecessor</b>, <b>window conflict</b>, <b>overloaded person</b>.' },
       { h: 'Project notifications', b: 'At the top right of the project page: All / Only mine / Daily digest / Off (owners default to All, other participants to Only mine). Sent daily at the reminder time: behind baseline, late cross-project predecessors, window conflicts, milestones due within 3 days; each event is sent once.' },
