@@ -140,6 +140,7 @@ SUMMARY = {
     "POST /api/tasks/import.xlsx": "匯入報告（先預覽，再套用）",
     # 每週回顧
     "GET /api/weekly": "每週回顧：一週內每個人、每個專案的異動、新建、下週預計與要討論的項目（week 為該週任一天）",
+    "GET /api/weekly/mailbook": "週報收件人搜尋：姓名、帳號或信箱（系統帳號＋AD／Entra 的人員與群組、AD 聯絡人，只讀）",
     "POST /api/weekly/export.xlsx": "每週回顧匯出 Excel（一個人、一個專案或全部）",
     # 通知
     "GET /api/notifications": "我的通知",
@@ -206,6 +207,7 @@ SUMMARY = {
     "POST /api/sync/push": "上傳本機的修改",
     "POST /api/sync/pull": "下載伺服器的修改（來源位址在後台設定的網段內時附 net：lan／vpn）",
     "GET /api/sync/people": "人員搜尋（給單機版）",
+    "GET /api/sync/mailbook": "週報收件人搜尋（給單機版）",
     "PUT /api/sync/blob/{uid}": "上傳附件檔案",
     "GET /api/sync/blob/{uid}": "下載附件檔案（Range 可分段下載、中斷後接續）",
     "PUT /api/sync/icon/{name}": "上傳個人區連結用的圖示",

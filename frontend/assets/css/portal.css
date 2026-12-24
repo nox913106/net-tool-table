@@ -2865,6 +2865,14 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .wk-note { height: auto; min-height: 92px; padding-block: 8px; resize: vertical; }
 .wk-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; cursor: pointer; }
 .wk-check input { margin-top: 3px; flex: none; }
+.wk-to { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; height: auto; min-height: 40px; padding: 5px 8px; cursor: text; }
+.wk-to:focus-within { border-color: var(--accent); }
+.wk-to input { flex: 1 1 90px; min-width: 60px; width: auto; height: 28px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; outline: none; box-shadow: none; }
+.wk-to-chip { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; border: 1px solid var(--border-strong); background: var(--surface); font-size: 13px; line-height: 1.4; }
+.wk-to-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 2px 3px 8px; }
+.wk-to-x { flex: none; width: 24px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-3); font-size: 11px; cursor: pointer; }
+.wk-to-x:hover, .wk-to-x:focus-visible { color: var(--danger); }
+.wk-boss { justify-self: start; align-self: flex-start; }
 .wk-mail-view { min-width: 0; max-height: 62vh; overflow: auto; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; }
 .wk-mail { min-width: 560px; padding: 16px 18px; background: #fff; color: #1c231f; }
 @media (max-width: 860px) {

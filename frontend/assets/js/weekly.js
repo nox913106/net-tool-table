@@ -44,7 +44,7 @@
       el('div', { class: 'modal-head' }, el('h3', { id, html: svg(icon) + `<span>${esc(title)}</span>` })),
       el('div', { class: 'modal-body' }, ...body), el('div', { class: 'modal-foot' }, ...foot)));
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); if (back?.isConnected) back.focus({ preventScroll: true }); };
-    const onKey = e => { if (e.key === 'Escape' && TT.topModal() === wrap) { e.preventDefault(); e.stopPropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && TT.topModal() === wrap && !document.querySelector('.wk-to-pop:not([hidden])')) { e.preventDefault(); e.stopPropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
     let down = null;                                   // a selection dragged out of the dialog does not close it
     wrap.addEventListener('mousedown', e => { down = e.target; });
@@ -120,8 +120,108 @@
   const subsText = i => (i.is_project ? _t('專案，') : '') + (i.subs_done ? _t('含 {0} 項子任務，完成 {1} 項', i.subs, i.subs_done) : _t('含 {0} 項子任務', i.subs));
   const madeText = i => i.created.on + (i.created.by && i.created.by_id !== i.lead ? (TT_LANG === 'en' ? ` (${i.created.by})` : `（${i.created.by}）`) : '');
 
-  /** "a@x; 名字 <b@y>" → the bare addresses */
-  const addresses = v => v.split(/[;,；，、\n]+/).map(x => (/<([^<>]+)>/.exec(x)?.[1] || x).replace(/\s+/g, '')).filter(Boolean);
+  /** One of "名字 <b@y>" / "b@y" → { name, email }; null when there is no address in it */
+  const MAIL = /^[^\s@<>",;:()[\]\\]+@[^\s@<>",;:()[\]\\]+\.[^\s@<>",;:()[\]\\.]+$/;
+  const person = v => {
+    const m = /^([^<>]*)<([^<>]+)>$/.exec(v.trim()), email = (m ? m[2] : v).trim();
+    return MAIL.test(email) ? { name: m ? m[1].replace(/["\\]/g, '').trim() : '', email } : null;
+  };
+  const SPLIT = /[;,；，、\n\r\t]+/;
+
+  /** Recipients like in Outlook: typing searches the address book (accounts here, AD / Entra), a choice or a typed
+   *  address becomes a bubble with ✕. value(): the people; flush(): what is still typed (text left over = not an address). */
+  function mailBox(id, text, onChange) {
+    let list = [], found = [], at = 0, moved = false, timer = null, seq = 0, ready = false;
+    const input = el('input', { id, type: 'text', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
+    const box = el('div', { class: 'input wk-to' }, input);
+    const pop = el('div', { class: 'mention-pop wk-to-pop', role: 'listbox', hidden: true });
+    const hide = () => { pop.hidden = true; found = []; seq++; clearTimeout(timer); input.setAttribute('aria-expanded', 'false'); };
+    const has = mail => list.some(x => x.email.toLowerCase() === mail.toLowerCase());
+    const paint = () => {
+      box.querySelectorAll('.wk-to-chip').forEach(x => x.remove());
+      list.forEach(p => {
+        const x = el('button', { class: 'wk-to-x', type: 'button', tabindex: '-1', 'aria-label': _t('移除 {0}', p.name || p.email), text: '✕' });
+        x.addEventListener('click', () => { list = list.filter(o => o !== p); paint(); onChange?.(); input.focus(); });
+        input.before(el('span', { class: 'wk-to-chip', title: p.email }, el('span', { class: 'wk-to-name', text: p.name || p.email }), x));
+      });
+      input.placeholder = list.length ? '' : _t('輸入姓名或信箱搜尋');
+    };
+    const add = p => {
+      if (has(p.email)) return;
+      list.push(p); paint(); if (ready) onChange?.();
+      if (!p.name) api('/api/weekly/mailbook?q=' + encodeURIComponent(p.email)).then(r => {        // a typed address: show whose it is
+        const hit = (r || []).find(x => x.email.toLowerCase() === p.email.toLowerCase());
+        if (hit && hit.name !== hit.email && list.includes(p)) { p.name = hit.name; paint(); }
+      }).catch(() => {});
+    };
+    const flush = () => {                                   // every whole address typed becomes a bubble; the rest stays to be corrected
+      const rest = [];
+      input.value.split(SPLIT).map(x => x.trim()).filter(Boolean).forEach(v => { const p = person(v); if (p) add(p); else rest.push(v); });
+      input.value = rest.join('; ');
+      return rest;
+    };
+    const place = () => {
+      const r = box.getBoundingClientRect(), w = Math.min(Math.max(r.width, 340), innerWidth - 16);
+      pop.style.width = `${w}px`;
+      pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+      pop.style.top = `${r.bottom + 4}px`;
+    };
+    const show = () => {
+      pop.replaceChildren(...found.map((p, i) => {
+        const row = el('div', { class: 'mention-item' + (i === at ? ' active' : ''), role: 'option', 'aria-selected': String(i === at) },
+          TT.avatar({ username: p.email, display_name: p.name }, 24),
+          el('span', { class: 'mention-text' }, el('strong', { text: p.name }), el('small', { text: p.email + (p.department ? ` · ${p.department}` : '') })),
+          p.kind === 'group' ? el('em', { class: 'mention-rel', text: _t('群組') }) : p.kind === 'contact' ? el('em', { class: 'mention-rel', text: _t('聯絡人') }) : null);
+        row.addEventListener('mousedown', e => { e.preventDefault(); pick(i); });
+        return row;
+      }));
+      pop.hidden = !found.length;
+      input.setAttribute('aria-expanded', String(!!found.length));
+      if (found.length) place();
+    };
+    const pick = i => { const p = found[i]; input.value = ''; hide(); add({ name: p.name === p.email ? '' : p.name, email: p.email }); input.focus(); };
+    input.addEventListener('input', e => {
+      if (e.isComposing) return;
+      if (SPLIT.test(input.value)) flush();
+      const q = input.value.trim(), low = q.toLowerCase();
+      clearTimeout(timer); seq++;                                                       // an answer still on its way is for older text
+      if (!q) { hide(); return; }
+      found = found.filter(p => `${p.name}\n${p.email}`.toLowerCase().includes(low)); at = 0; moved = false; show();
+      timer = setTimeout(async () => {
+        const my = ++seq;
+        try {
+          const r = await api('/api/weekly/mailbook?q=' + encodeURIComponent(q));
+          if (my !== seq || document.activeElement !== input) return;
+          found = (r || []).filter(p => !has(p.email)); at = 0; moved = false; show();
+        } catch { hide(); }
+      }, 180);
+    });
+    input.addEventListener('compositionend', () => input.dispatchEvent(new Event('input')));
+    input.addEventListener('keydown', e => {
+      if (e.isComposing || e.keyCode === 229) return;                                   // the IME's keys stay the IME's
+      if (!pop.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); moved = true; at = (at + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length; show(); pop.children[at].scrollIntoView({ block: 'nearest' }); }
+      else if (!pop.hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hide(); }
+      else if ((e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey)) && input.value.trim()) {
+        // the highlighted row wins when it was chosen with the arrows, or the text is only the start of its address
+        const typed = input.value.trim().toLowerCase(), hit = !pop.hidden && found[at];
+        if (hit && (moved || (hit.email.length > typed.length && hit.email.toLowerCase().startsWith(typed)))) { e.preventDefault(); pick(at); }
+        else if (person(input.value)) { hide(); flush(); if (e.key === 'Enter') e.preventDefault(); }
+        else if (!pop.hidden) { e.preventDefault(); pick(at); }
+        else if (e.key === 'Enter') e.preventDefault();
+      } else if (e.key === ' ' && person(input.value)) { e.preventDefault(); hide(); flush(); }
+      else if (e.key === 'Backspace' && !input.value && list.length) { e.preventDefault(); list.pop(); paint(); onChange?.(); }
+    });
+    input.addEventListener('blur', () => { flush(); setTimeout(() => { if (document.activeElement !== input) hide(); }, 120); });
+    box.addEventListener('mousedown', e => { if (e.target === box) { e.preventDefault(); input.focus(); } });
+    document.body.append(pop);
+    let shown = false;                                                                  // the list goes when the dialog does
+    const gone = new MutationObserver(() => { if (box.isConnected) shown = true; else if (shown) { pop.remove(); gone.disconnect(); } });
+    gone.observe(document.body, { childList: true, subtree: true });
+    text.split(SPLIT).map(person).filter(Boolean).forEach(add);
+    paint();
+    ready = true;
+    return { box, input, add, has, flush, value: () => list, text: () => list.map(p => p.name ? `${p.name.replace(new RegExp(SPLIT, 'g'), ' ')} <${p.email}>` : p.email).join('; ') };
+  }
 
   /** A finished mail as an .eml file: X-Unsent makes Outlook open it as a new mail to edit and send, from the person's own
    *  account (no From line). Every part is plain ASCII (base64), as some mail programs misread anything else. */
@@ -135,7 +235,10 @@
       for (const c of t) { if (utf8(out.at(-1) + c).length > 42) out.push(''); out[out.length - 1] += c; }
       return out.map(x => `=?UTF-8?B?${b64(utf8(x))}?=`).join('\r\n ');
     };
-    const list = a => a.map(x => /^[\x21-\x7e]+$/.test(x) ? x : word(x)).join(',\r\n ');
+    const list = a => a.map(p => {
+      const name = word(p.name);
+      return !name || !/^[\x21-\x7e]+$/.test(p.email) ? p.email : `${name.startsWith('=?') ? name : `"${name.replace(/["\\]/g, '')}"`}\r\n <${p.email}>`;
+    }).join(',\r\n ');
     const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''), mark = `=_${id}`;
     const name = word(file.name).replace(/"/g, "'");
     return [
@@ -153,13 +256,30 @@
     const boss = d.manager?.email ? d.manager.email : '';
     const field = (label, input, hint) => el('label', { class: 'field' }, el('span', { class: 'field-label', text: label }), input, hint ? el('span', { class: 'hint', text: hint }) : null);
     const inp = (v, ph) => el('input', { class: 'input', type: 'text', value: v || '', placeholder: ph || '', autocomplete: 'off' });
-    const to = inp(saved.to, _t('多人用分號隔開')), cc = inp(saved.cc ?? boss, _t('多人用分號隔開')), hi = inp(saved.hi, _t('例如：小明'));
+    const who = (id, label, value, extra) => {
+      const b = mailBox(id, value, () => extra?.());
+      return Object.assign(b, { field: el('div', { class: 'field' }, el('label', { class: 'field-label', for: id, text: label }), b.box) });
+    };
+    const to = who('wk-to', _t('收件人'), saved.to || '');
+    const addBoss = el('button', { class: 'btn btn-sm btn-ghost wk-boss', type: 'button' });
+    const cc = who('wk-cc', _t('副本'), saved.cc ?? (boss ? `${d.manager.name.replace(SPLIT, ' ')} <${boss}>` : ''), () => { addBoss.hidden = !boss || cc.has(boss); });
+    addBoss.textContent = _t('＋ 主管 {0}', d.manager?.name || '');
+    addBoss.hidden = !boss || cc.has(boss);
+    addBoss.addEventListener('click', () => cc.add({ name: d.manager.name, email: boss }));
+    cc.field.append(addBoss);
+    /** Everything typed is an address: else say which text is not, and stay */
+    const allSet = () => {
+      const rest = [...to.flush(), ...cc.flush()];
+      if (rest.length) { toast(_t('「{0}」不是完整的信箱：請從清單選，或改成完整的信箱', rest[0]), true); (to.input.value ? to : cc).input.focus(); }
+      return !rest.length;
+    };
+    const hi = inp(saved.hi, _t('例如：小明'));
     const subj = inp(_t('Weekly Output W{0} - {1} 工作進度', w.no, g.name));
     const note = el('textarea', { class: 'input wk-note', rows: '4', placeholder: _t('看板上沒有的工作，空白就不會出現在信裡') });
     const notes = el('input', { type: 'checkbox', checked: saved.notes === true });
     const mail = el('div', { class: 'wk-mail', lang: TT_LANG });
     const paint = () => { mail.innerHTML = mailHtml(g, { hi: hi.value.trim(), note: note.value, notes: notes.checked }); };
-    const keep = () => TT.store.set('weekly-mail', { to: to.value.trim(), cc: cc.value.trim(), hi: hi.value.trim(), notes: notes.checked });
+    const keep = () => TT.store.set('weekly-mail', { to: (to.flush(), to.text()), cc: (cc.flush(), cc.text()), hi: hi.value.trim(), notes: notes.checked });
     [hi, note, notes].forEach(x => x.addEventListener('input', paint));
     const phone = matchMedia('(hover: none) and (pointer: coarse)').matches;   // phones open an .eml only to read it
     const ready = el('button', { class: phone ? 'btn' : 'btn btn-primary', type: 'button', html: svg('send') + esc(_t('備妥整封信')), title: _t('下載一封完整的信：收件人、副本、主旨、內容與 Excel 附件都已放好，打開後按「傳送」') });
@@ -170,24 +290,27 @@
     const close = dialog('wk-mail-card', _t('寄出我的週報'), 'send', [
       el('p', { class: 'wk-p', text: _t('按「備妥整封信」，再打開下載的檔案：收件人、副本、主旨、內容與 Excel 附件都已放好，在 Outlook 按「傳送」就用你自己的帳號寄出。打不開或不能編輯時（例如手機），改按「開新信自己貼上」。') }),
       el('div', { class: 'wk-mail-grid' },
-        el('div', { class: 'wk-mail-form' }, field(_t('收件人'), to), field(_t('副本'), cc, boss && saved.cc === undefined ? _t('已帶入你的主管 {0}', d.manager.name) : null), field(_t('稱呼'), hi), field(_t('主旨'), subj), field(_t('補充說明'), note),
+        el('div', { class: 'wk-mail-form' }, to.field, cc.field, field(_t('稱呼'), hi), field(_t('主旨'), subj), field(_t('補充說明'), note),
           el('label', { class: 'check wk-check' }, notes, el('span', { text: _t('附上每個異動項目的最新留言') }))),
         el('div', { class: 'wk-mail-view' }, mail))], [shut, el('span', { class: 'spacer' }), xls, ...(phone ? [ready, open] : [open, ready])]);
     shut.addEventListener('click', () => { keep(); close(); });
     xls.addEventListener('click', () => excel(g, false, 'people'));
     open.addEventListener('click', () => {                                     // a mailto link carries no tables: the content is pasted
+      if (!allSet()) return;
       keep();
-      const ok = copyMail(), c = addresses(cc.value).map(encodeURIComponent).join(',').replace(/%40/g, '@');
-      const a = el('a', { href: `mailto:${addresses(to.value).map(encodeURIComponent).join(',').replace(/%40/g, '@')}?${c ? `cc=${c}&` : ''}subject=${encodeURIComponent(subj.value)}` });
+      const join = b => b.value().map(p => encodeURIComponent(p.email)).join(',').replace(/%40/g, '@');
+      const ok = copyMail(), c = join(cc);
+      const a = el('a', { href: `mailto:${join(to)}?${c ? `cc=${c}&` : ''}subject=${encodeURIComponent(subj.value)}` });
       document.body.append(a); a.click(); a.remove();
       toast(ok ? _t('新信已開啟，內容已複製：在信裡按 Ctrl+V 貼上') : _t('瀏覽器不允許複製：內容已選取，請按 Ctrl+C，再到信裡貼上'), !ok);
     });
     ready.addEventListener('click', async () => {
+      if (!allSet()) return;
       keep();
       ready.disabled = true;
       try {
         const x = await fetchFile('/api/weekly/export.xlsx', excelBody(g, false, 'people'), 'weekly.xlsx');
-        const eml = await mailFile({ to: addresses(to.value), cc: addresses(cc.value), subject: subj.value, html: mail.innerHTML, file: x });
+        const eml = await mailFile({ to: to.value(), cc: cc.value(), subject: subj.value, html: mail.innerHTML, file: x });
         saveFile(new Blob([eml], { type: 'message/rfc822' }), x.name.replace(/\.xlsx$/i, '') + '.eml');
         toast(_t('信已備妥並下載：打開它，按「傳送」就寄出'));
       } catch (e) { toast(e.message, true); }
@@ -204,7 +327,7 @@
       if (ok) sel.removeAllRanges();
       return ok;
     }
-    to.focus({ preventScroll: true });
+    to.input.focus({ preventScroll: true });
   }
 
   // ------------------------------------------------------------------ the page

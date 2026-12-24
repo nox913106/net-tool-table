@@ -38,7 +38,7 @@ PENDING_TTL = 600
 
 
 class EntraError(RuntimeError):
-    pass
+    status = 0                     # the HTTP status Microsoft answered with; 0 when it was not reached
 
 
 def cfg() -> sysconfig.Entra:
@@ -74,7 +74,9 @@ def _http(method: str, url: str, data=None, headers=None, timeout: float = 15):
             err = {}
         inner = err.get("error")
         msg = err.get("error_description") or (inner.get("message") if isinstance(inner, dict) else inner) or ""
-        raise EntraError(f"HTTP {e.code}：{str(msg)[:300]}") from None
+        ex = EntraError(f"HTTP {e.code}：{str(msg)[:300]}")
+        ex.status = e.code
+        raise ex from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise EntraError(f"連不到 Microsoft（{getattr(e, 'reason', e)}）") from None
 
@@ -220,6 +222,25 @@ def search_directory(text: str, limit: int = 15) -> List[dict]:
     res = _http("GET", f"{GRAPH}/users?$search={q}&$top={limit}&$select=userPrincipalName,displayName,mail,department,onPremisesSamAccountName,accountEnabled",
                 headers={"Authorization": f"Bearer {app_token()}", "ConsistencyLevel": "eventual"})
     return [_account(u) for u in res.get("value") or [] if u.get("accountEnabled", True)]
+
+
+_groups_off = {"until": 0.0}      # the app may not read groups: ask again only after a while
+
+
+def search_groups(text: str, limit: int = 8) -> List[dict]:
+    """Mail groups whose name or address starts with text (only when the app may also read groups; else none)."""
+    t = text.replace('"', "").strip()
+    if not t or time.time() < _groups_off["until"]:
+        return []
+    q = urllib.parse.quote(f'"displayName:{t}" OR "mail:{t}"')
+    try:
+        res = _http("GET", f"{GRAPH}/groups?$search={q}&$top={limit}&$select=displayName,mail,mailEnabled",
+                    headers={"Authorization": f"Bearer {app_token()}", "ConsistencyLevel": "eventual"})
+    except EntraError as e:
+        if e.status == 403:
+            _groups_off["until"] = time.time() + 600
+        return []
+    return [{"name": g.get("displayName") or g["mail"], "email": g["mail"]} for g in res.get("value") or [] if g.get("mail") and g.get("mailEnabled", True)]
 
 
 def test(values: dict, secret: Optional[str]) -> List[str]:

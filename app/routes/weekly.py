@@ -126,6 +126,54 @@ async def get_week(request: Request, week: Optional[str] = None, tz: Optional[in
         await db.close()
 
 
+@router.get("/mailbook")
+async def mailbook(request: Request, q: str = ""):
+    """The mail dialog's address search: accounts here, then AD / Entra (people, mail groups, AD contacts; only read)."""
+    return await find_mail(current_user(request), q)
+
+
+async def find_mail(user: dict, q: str) -> list:
+    """→ [{name, email, department, kind}], at most 12, each address once: names that start with the text first."""
+    import logging
+    from .. import config as C, entra, ldapauth, syncclient
+    text = (q or "").strip()[:80]
+    if len(text) < (2 if text.isascii() else 1):
+        return []
+    like = "%" + re.sub(r"([\\%_])", r"\\\1", text.lower()) + "%"
+    db = await get_db()
+    try:
+        cur = await db.execute("""SELECT display_name, username, email, department FROM users WHERE active = 1 AND email LIKE '%_@_%'
+                                  AND (lower(username) LIKE ?1 ESCAPE '\\' OR lower(display_name) LIKE ?1 ESCAPE '\\' OR lower(email) LIKE ?1 ESCAPE '\\')
+                                  ORDER BY display_name LIMIT 12""", (like,))
+        found = [{"name": r[0] or r[1], "email": r[2], "department": r[3] or "", "kind": "user"} for r in await cur.fetchall()]
+    finally:
+        await db.close()
+    if not C.AUTH:                                   # a linked standalone copy: the server's address book while online
+        found += await syncclient.remote_mailbook(text)
+    loop = asyncio.get_running_loop()
+    ask = []
+    if ldapauth.directory_enabled():
+        ask.append(loop.run_in_executor(None, ldapauth.search_mailbook, text))
+    if C.AUTH and entra.directory_enabled():
+        ask.append(loop.run_in_executor(None, lambda: [{"name": a["display_name"], "email": a["email"], "department": a["department"], "kind": "user"}
+                                                       for a in entra.search_directory(text, 12)]))
+        ask.append(loop.run_in_executor(None, lambda: [{**g, "department": "", "kind": "group"} for g in entra.search_groups(text)]))
+    for got in await asyncio.gather(*ask, return_exceptions=True):
+        if isinstance(got, BaseException):
+            logging.getLogger("tool_table.weekly").warning("address search failed: %s", got)
+        else:
+            found += got
+    out, seen = [], set()
+    for p in found:
+        mail = str(p.get("email") or "").strip()
+        if "@" in mail and mail.lower() not in seen:
+            seen.add(mail.lower())
+            out.append({"name": str(p.get("name") or mail), "email": mail, "department": str(p.get("department") or ""), "kind": p.get("kind") or "user"})
+    t = text.lower()
+    out.sort(key=lambda p: not (p["email"].lower().startswith(t) or p["name"].lower().startswith(t)))
+    return out[:12]
+
+
 class WeeklyExportIn(BaseModel):
     week: Optional[str] = None
     tz: Optional[int] = None

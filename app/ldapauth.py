@@ -210,6 +210,37 @@ def search_directory(text: str, limit: int = 15, cfg=None, raise_errors: bool = 
         return []
 
 
+def search_mailbook(text: str, limit: int = 12, cfg=None) -> List[dict]:
+    """Addresses for a mail: people, mail groups and contacts whose name, account or address contains `text`
+    (service account required; only read). → {name, email, department, kind: user | group | contact}"""
+    c = _cfg(cfg)
+    if not directory_enabled(c):
+        return []
+    from ldap3.utils.conv import escape_filter_chars
+    t = escape_filter_chars((text or "").strip())
+    if not t:
+        return []
+    flt = (f"(&({c.mail_attr}=*)(|({c.name_attr}=*{t}*)(cn=*{t}*)({c.login_attr}=*{t}*)({c.mail_attr}=*{t}*))"
+           f"(|(&(objectClass=person){c.user_filter or ''})(objectClass=group)(objectClass=contact)))")
+    try:
+        conn = _connect(c.bind_dn, c.bind_password, c)
+        try:
+            conn.search(c.base_dn, flt, attributes=[*_attrs(c), "objectClass"], size_limit=limit)
+            out = []
+            for e in conn.entries:
+                a = _account(e, c)
+                classes = {str(x).lower() for x in e.entry_attributes_as_dict.get("objectClass") or []}
+                kind = "group" if "group" in classes else "contact" if "contact" in classes else "user"
+                if a["email"]:
+                    out.append({"name": a["display_name"] or a["email"], "email": a["email"], "department": a["department"] if kind == "user" else "", "kind": kind})
+            return out
+        finally:
+            conn.unbind()
+    except Exception as e:
+        log.warning("LDAP address search failed: %s", e)
+        return []
+
+
 def lookup(username: str, cfg=None) -> Optional[dict]:
     c = _cfg(cfg)
     if not directory_enabled(c) or not USERNAME_RE.match(normalize(username)):

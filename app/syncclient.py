@@ -802,6 +802,22 @@ async def remote_people(q: str) -> list:
         return []
 
 
+async def remote_mailbook(q: str) -> list:
+    """The server's address search (AD / Entra included) while it is reachable; [] otherwise."""
+    db = await get_db()
+    try:
+        cfg = await _cfg(db)
+    finally:
+        await db.close()
+    if not _linked(cfg) or not _status.get("online"):
+        return []
+    try:
+        res = await _call(cfg, "GET", f"/api/sync/mailbook?q={urllib.parse.quote(q)}", timeout=6)
+        return [p for p in res if isinstance(p, dict)] if isinstance(res, list) else []
+    except Exception:
+        return []
+
+
 async def _reconcile(db, visible: set) -> list:
     """Cards the account can no longer see (reassigned, role changed) leave this copy — unless
     they still hold edits made here, which go up first."""

@@ -1710,6 +1710,14 @@ async def people_search(request: Request, q: str = ""):
     return [{k: p.get(k) for k in ("username", "display_name", "department", "relation")} for p in await people(q, user)]
 
 
+@router.get("/mailbook")
+async def mail_search(request: Request, q: str = ""):
+    """The weekly mail's address search for a linked copy."""
+    _server_only()
+    from .weekly import find_mail
+    return await find_mail(_signed_in(request), q)
+
+
 @router.post("/pull")
 async def pull(request: Request):
     _server_only()
