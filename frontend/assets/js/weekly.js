@@ -21,17 +21,21 @@
   const seenOf = () => { const v = TT.store.get('weekly-seen', null); return v && v.week === S.data?.week.from ? v.keys : []; };
   const markSeen = k => TT.store.set('weekly-seen', { week: S.data.week.from, keys: [...new Set([...seenOf(), k])] });
 
-  async function download(url, body, fallback) {
+  async function fetchFile(url, body, fallback) {
     const res = await fetch(url, { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) { let m = `HTTP ${res.status}`; try { m = (await res.json()).detail || m; } catch { /* not json */ } throw new Error(m); }
     const m = /filename\*=UTF-8''([^;]+)/i.exec(res.headers.get('Content-Disposition') || '');
-    const href = URL.createObjectURL(await res.blob());
-    const a = el('a', { href, download: m ? decodeURIComponent(m[1]) : fallback });
+    return { blob: await res.blob(), name: m ? decodeURIComponent(m[1]) : fallback };
+  }
+  function saveFile(blob, name) {
+    const href = URL.createObjectURL(blob);
+    const a = el('a', { href, download: name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 10000);
   }
-  const excel = (g, all = false) => download('/api/weekly/export.xlsx', { week: S.data.week.from, ...zone(), by: S.by === 'projects' ? 'project' : 'person', id: g?.id ?? null, all }, 'weekly.xlsx')
-    .then(() => toast(_t('已下載 Excel'))).catch(e => toast(e.message, true));
+  const excelBody = (g, all, by) => ({ week: S.data.week.from, ...zone(), by: by === 'projects' ? 'project' : 'person', id: g?.id ?? null, all });
+  const excel = (g, all = false, by = S.by) => fetchFile('/api/weekly/export.xlsx', excelBody(g, all, by), 'weekly.xlsx')
+    .then(x => saveFile(x.blob, x.name)).then(() => toast(_t('已下載 Excel'))).catch(e => toast(e.message, true));
 
   /** A dialog: Esc and a click outside close it, the focus goes back where it was. */
   function dialog(cls, title, icon, body, foot) {
@@ -116,6 +120,34 @@
   const subsText = i => (i.is_project ? _t('專案，') : '') + (i.subs_done ? _t('含 {0} 項子任務，完成 {1} 項', i.subs, i.subs_done) : _t('含 {0} 項子任務', i.subs));
   const madeText = i => i.created.on + (i.created.by && i.created.by_id !== i.lead ? (TT_LANG === 'en' ? ` (${i.created.by})` : `（${i.created.by}）`) : '');
 
+  /** "a@x; 名字 <b@y>" → the bare addresses */
+  const addresses = v => v.split(/[;,；，、\n]+/).map(x => (/<([^<>]+)>/.exec(x)?.[1] || x).replace(/\s+/g, '')).filter(Boolean);
+
+  /** A finished mail as an .eml file: X-Unsent makes Outlook open it as a new mail to edit and send, from the person's own
+   *  account (no From line). Every part is plain ASCII (base64), as some mail programs misread anything else. */
+  async function mailFile({ to, cc, subject, html, file }) {
+    const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+    const utf8 = t => new TextEncoder().encode(t), lines = t => t.replace(/.{76}(?=.)/g, '$&\r\n');
+    const word = t => {                                     // a header text: ASCII as it is, else encoded words of whole characters
+      t = t.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
+      if (/^[\x20-\x7e]*$/.test(t) && !t.includes('=?')) return t;
+      const out = [''];
+      for (const c of t) { if (utf8(out.at(-1) + c).length > 42) out.push(''); out[out.length - 1] += c; }
+      return out.map(x => `=?UTF-8?B?${b64(utf8(x))}?=`).join('\r\n ');
+    };
+    const list = a => a.map(x => /^[\x21-\x7e]+$/.test(x) ? x : word(x)).join(',\r\n ');
+    const id = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''), mark = `=_${id}`;
+    const name = word(file.name).replace(/"/g, "'");
+    return [
+      'X-Unsent: 1', ...(to.length ? [`To: ${list(to)}`] : []), ...(cc.length ? [`Cc: ${list(cc)}`] : []), `Subject: ${word(subject)}`,
+      `Message-ID: <${id}@weekly.invalid>`, 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${mark}"`, '',
+      `--${mark}`, 'Content-Type: text/html; charset="utf-8"', 'Content-Transfer-Encoding: base64', '',
+      lines(b64(utf8(`<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>${html}</body></html>`))), '',
+      `--${mark}`, `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;\r\n name="${name}"`, 'Content-Transfer-Encoding: base64',
+      `Content-Disposition: attachment;\r\n filename="${name}"`, '',
+      lines(b64(new Uint8Array(await file.blob.arrayBuffer()))), '', `--${mark}--`, ''].join('\r\n');
+  }
+
   function openMail(g) {
     const d = S.data, w = d.week, saved = TT.store.get('weekly-mail', {}) || {};
     const boss = d.manager?.email ? d.manager.email : '';
@@ -129,27 +161,37 @@
     const paint = () => { mail.innerHTML = mailHtml(g, { hi: hi.value.trim(), note: note.value, notes: notes.checked }); };
     const keep = () => TT.store.set('weekly-mail', { to: to.value.trim(), cc: cc.value.trim(), hi: hi.value.trim(), notes: notes.checked });
     [hi, note, notes].forEach(x => x.addEventListener('input', paint));
-    const copy = el('button', { class: 'btn', type: 'button', html: svg('copy') + esc(_t('只複製內容')) });
-    const open = el('button', { class: 'btn btn-primary', type: 'button', html: svg('send') + esc(_t('開啟郵件寄出')), title: _t('用這台電腦預設的郵件程式開一封新信，填好收件人、副本與主旨；信件內容同時複製好') });
+    const phone = matchMedia('(hover: none) and (pointer: coarse)').matches;   // phones open an .eml only to read it
+    const ready = el('button', { class: phone ? 'btn' : 'btn btn-primary', type: 'button', html: svg('send') + esc(_t('備妥整封信')), title: _t('下載一封完整的信：收件人、副本、主旨、內容與 Excel 附件都已放好，打開後按「傳送」') });
+    const open = el('button', { class: phone ? 'btn btn-primary' : 'btn', type: 'button', html: svg('external') + esc(_t('開新信自己貼上')), title: _t('用這台電腦預設的郵件程式開一封新信，填好收件人、副本與主旨；信件內容同時複製好') });
     const xls = el('button', { class: 'btn', type: 'button', html: svg('download') + esc(_t('下載附件 Excel')) });
     const shut = el('button', { class: 'btn btn-ghost', type: 'button', text: _tc('close', '關閉') });
     paint();
     const close = dialog('wk-mail-card', _t('寄出我的週報'), 'send', [
-      el('p', { class: 'wk-p', text: _t('按「開啟郵件寄出」會開一封填好收件人、副本與主旨的新信，內容也已複製：在信裡按 Ctrl+V 貼上，把 Excel 拖進去當附件，再按郵件程式的「傳送」，就是用你自己的帳號寄出。') }),
+      el('p', { class: 'wk-p', text: _t('按「備妥整封信」，再打開下載的檔案：收件人、副本、主旨、內容與 Excel 附件都已放好，在 Outlook 按「傳送」就用你自己的帳號寄出。打不開或不能編輯時（例如手機），改按「開新信自己貼上」。') }),
       el('div', { class: 'wk-mail-grid' },
         el('div', { class: 'wk-mail-form' }, field(_t('收件人'), to), field(_t('副本'), cc, boss && saved.cc === undefined ? _t('已帶入你的主管 {0}', d.manager.name) : null), field(_t('稱呼'), hi), field(_t('主旨'), subj), field(_t('補充說明'), note),
           el('label', { class: 'check wk-check' }, notes, el('span', { text: _t('附上每個異動項目的最新留言') }))),
-        el('div', { class: 'wk-mail-view' }, mail))], [shut, el('span', { class: 'spacer' }), xls, copy, open]);
+        el('div', { class: 'wk-mail-view' }, mail))], [shut, el('span', { class: 'spacer' }), xls, ...(phone ? [ready, open] : [open, ready])]);
     shut.addEventListener('click', () => { keep(); close(); });
-    xls.addEventListener('click', () => { const by = S.by; S.by = 'people'; excel(g); S.by = by; });
-    open.addEventListener('click', () => {
+    xls.addEventListener('click', () => excel(g, false, 'people'));
+    open.addEventListener('click', () => {                                     // a mailto link carries no tables: the content is pasted
       keep();
-      const ok = copyMail();                                                   // a mailto link carries no tables: the content is pasted
-      const list = v => v.split(/[;,；，、\n]+/).map(x => x.trim()).filter(Boolean).map(encodeURIComponent).join(',').replace(/%40/g, '@');
-      const c = list(cc.value);
-      const a = el('a', { href: `mailto:${list(to.value)}?${c ? `cc=${c}&` : ''}subject=${encodeURIComponent(subj.value)}` });
+      const ok = copyMail(), c = addresses(cc.value).map(encodeURIComponent).join(',').replace(/%40/g, '@');
+      const a = el('a', { href: `mailto:${addresses(to.value).map(encodeURIComponent).join(',').replace(/%40/g, '@')}?${c ? `cc=${c}&` : ''}subject=${encodeURIComponent(subj.value)}` });
       document.body.append(a); a.click(); a.remove();
       toast(ok ? _t('新信已開啟，內容已複製：在信裡按 Ctrl+V 貼上') : _t('瀏覽器不允許複製：內容已選取，請按 Ctrl+C，再到信裡貼上'), !ok);
+    });
+    ready.addEventListener('click', async () => {
+      keep();
+      ready.disabled = true;
+      try {
+        const x = await fetchFile('/api/weekly/export.xlsx', excelBody(g, false, 'people'), 'weekly.xlsx');
+        const eml = await mailFile({ to: addresses(to.value), cc: addresses(cc.value), subject: subj.value, html: mail.innerHTML, file: x });
+        saveFile(new Blob([eml], { type: 'message/rfc822' }), x.name.replace(/\.xlsx$/i, '') + '.eml');
+        toast(_t('信已備妥並下載：打開它，按「傳送」就寄出'));
+      } catch (e) { toast(e.message, true); }
+      ready.disabled = false;
     });
     function copyMail() {
       const put = e => { e.preventDefault(); e.stopPropagation(); e.clipboardData.setData('text/html', mail.innerHTML); e.clipboardData.setData('text/plain', mail.innerText); };
@@ -162,11 +204,6 @@
       if (ok) sel.removeAllRanges();
       return ok;
     }
-    copy.addEventListener('click', () => {
-      keep();
-      const ok = copyMail();
-      toast(ok ? _t('已複製，到信件裡貼上即可') : _t('瀏覽器不允許複製：內容已選取，請按 Ctrl+C'), !ok);
-    });
     to.focus({ preventScroll: true });
   }
 
