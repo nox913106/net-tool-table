@@ -129,28 +129,29 @@
     const paint = () => { mail.innerHTML = mailHtml(g, { hi: hi.value.trim(), note: note.value, notes: notes.checked }); };
     const keep = () => TT.store.set('weekly-mail', { to: to.value.trim(), cc: cc.value.trim(), hi: hi.value.trim(), notes: notes.checked });
     [hi, note, notes].forEach(x => x.addEventListener('input', paint));
-    const copy = el('button', { class: 'btn btn-primary', type: 'button', html: svg('copy') + esc(_t('複製信件內容')) });
-    const open = el('button', { class: 'btn', type: 'button', html: svg('external') + esc(_t('開啟新郵件')), title: _t('用這台電腦預設的郵件程式開一封新信，填好收件人、副本與主旨') });
+    const copy = el('button', { class: 'btn', type: 'button', html: svg('copy') + esc(_t('只複製內容')) });
+    const open = el('button', { class: 'btn btn-primary', type: 'button', html: svg('send') + esc(_t('開啟郵件寄出')), title: _t('用這台電腦預設的郵件程式開一封新信，填好收件人、副本與主旨；信件內容同時複製好') });
     const xls = el('button', { class: 'btn', type: 'button', html: svg('download') + esc(_t('下載附件 Excel')) });
     const shut = el('button', { class: 'btn btn-ghost', type: 'button', text: _tc('close', '關閉') });
     paint();
     const close = dialog('wk-mail-card', _t('寄出我的週報'), 'send', [
-      el('p', { class: 'wk-p', text: _t('按「開啟新郵件」，再按「複製信件內容」貼到信裡，最後把 Excel 拖進去當附件，就是用你自己的帳號寄出。') }),
+      el('p', { class: 'wk-p', text: _t('按「開啟郵件寄出」會開一封填好收件人、副本與主旨的新信，內容也已複製：在信裡按 Ctrl+V 貼上，把 Excel 拖進去當附件，再按郵件程式的「傳送」，就是用你自己的帳號寄出。') }),
       el('div', { class: 'wk-mail-grid' },
         el('div', { class: 'wk-mail-form' }, field(_t('收件人'), to), field(_t('副本'), cc, boss && saved.cc === undefined ? _t('已帶入你的主管 {0}', d.manager.name) : null), field(_t('稱呼'), hi), field(_t('主旨'), subj), field(_t('補充說明'), note),
           el('label', { class: 'check wk-check' }, notes, el('span', { text: _t('附上每個異動項目的最新留言') }))),
-        el('div', { class: 'wk-mail-view' }, mail))], [shut, el('span', { class: 'spacer' }), xls, open, copy]);
+        el('div', { class: 'wk-mail-view' }, mail))], [shut, el('span', { class: 'spacer' }), xls, copy, open]);
     shut.addEventListener('click', () => { keep(); close(); });
     xls.addEventListener('click', () => { const by = S.by; S.by = 'people'; excel(g); S.by = by; });
     open.addEventListener('click', () => {
       keep();
+      const ok = copyMail();                                                   // a mailto link carries no tables: the content is pasted
       const list = v => v.split(/[;,；，、\n]+/).map(x => x.trim()).filter(Boolean).map(encodeURIComponent).join(',').replace(/%40/g, '@');
       const c = list(cc.value);
       const a = el('a', { href: `mailto:${list(to.value)}?${c ? `cc=${c}&` : ''}subject=${encodeURIComponent(subj.value)}` });
       document.body.append(a); a.click(); a.remove();
+      toast(ok ? _t('新信已開啟，內容已複製：在信裡按 Ctrl+V 貼上') : _t('瀏覽器不允許複製：內容已選取，請按 Ctrl+C，再到信裡貼上'), !ok);
     });
-    copy.addEventListener('click', () => {
-      keep();
+    function copyMail() {
       const put = e => { e.preventDefault(); e.stopPropagation(); e.clipboardData.setData('text/html', mail.innerHTML); e.clipboardData.setData('text/plain', mail.innerText); };
       const sel = getSelection(), r = document.createRange();
       r.selectNodeContents(mail); sel.removeAllRanges(); sel.addRange(r);      // Safari copies nothing without a selection
@@ -159,6 +160,11 @@
       try { ok = document.execCommand('copy'); } catch { /* refused */ }
       document.removeEventListener('copy', put, true);
       if (ok) sel.removeAllRanges();
+      return ok;
+    }
+    copy.addEventListener('click', () => {
+      keep();
+      const ok = copyMail();
       toast(ok ? _t('已複製，到信件裡貼上即可') : _t('瀏覽器不允許複製：內容已選取，請按 Ctrl+C'), !ok);
     });
     to.focus({ preventScroll: true });
