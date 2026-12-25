@@ -2788,8 +2788,8 @@
  "開新信自己貼上": "New mail, paste it",
  "信已備妥並下載：打開它，按「傳送」就寄出": "The mail is ready and downloaded: open it and press Send",
  "用這台電腦預設的郵件程式開一封新信，填好收件人、副本與主旨；信件內容同時複製好": "Opens a new mail in this computer's default mail program with the recipients, CC and subject filled in, and copies the content",
-  "新信已開啟，內容已複製：在信裡按 Ctrl+V 貼上": "New mail opened and content copied: press Ctrl+V in the mail to paste it",
-  "瀏覽器不允許複製：內容已選取，請按 Ctrl+C，再到信裡貼上": "The browser did not allow copying. The content is selected: press Ctrl+C, then paste it into the mail.",
+ "新信已開啟，內容已複製：在信裡按 Ctrl+V 貼上": "New mail opened and content copied: press Ctrl+V in the mail to paste it",
+ "瀏覽器不允許複製：內容已選取，請按 Ctrl+C，再到信裡貼上": "The browser did not allow copying. The content is selected: press Ctrl+C, then paste it into the mail.",
  "下載附件 Excel": "Download attachment",
  "寄出我的週報": "Send my weekly report",
  "收件人": "To",
@@ -2836,5 +2836,13 @@
  "col|建立": "Created",
  "role|協作": "Collaborator",
  "sep|：": ": ",
- "close|關閉": "Close"
+ "close|關閉": "Close",
+ "排程跨過下週 {0} 項": "{0} running through next week",
+ "延續 {0} 項": "{0} carried over",
+ "取消 {0} 項": "{0} canceled",
+ "完成 {0} 項": "{0} completed",
+ "等 {0} 項": "… {0} in all",
+ "另有 {0} 項延續，上面已列出": "{0} more carried over, listed above",
+ "另有 {0} 項延續，上面已列出。": "{0} more carried over, listed above.",
+ "其他": "Other"
 }

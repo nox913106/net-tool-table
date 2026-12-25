@@ -317,6 +317,7 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
             total = below(k)
             items[f"t{c['id']}" if x is None else f"s{k}"] = {
                 "card": c["id"], "sub": k, "title": (c["title"] if x is None else x["title"]) or tr("子任務"), "trail": " › ".join(trail),
+                "card_title": c["title"], "theme": up[0] if up else None,          # the page folds finished work by card, told by theme
                 "project": pid, "project_title": pj_title, "is_project": x is None and pid == c["id"],
                 "lead": first, "people": mine, "status": st, "status_text": tr("卡住") if st == "blocked" else label(st),
                 "now": (tr("卡住") if st_now == "blocked" else label(st_now)) if st_now != st and not w["current"] else None,

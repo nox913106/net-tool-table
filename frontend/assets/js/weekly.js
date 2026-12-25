@@ -8,7 +8,7 @@
   const { el, api, svg, toast, esc } = TT;
   const NARROW = matchMedia('(max-width: 860px)');
   // kept while the app is open: coming back to the page shows the same week and person
-  const S = { week: null /* chosen with the arrows; null: the server's default */, by: TT.store.get('weekly-by', 'people') === 'projects' ? 'projects' : 'people', cur: undefined, dept: '', hot: false, meet: false, open: null, data: null };
+  const S = { week: null /* chosen with the arrows; null: the server's default */, by: TT.store.get('weekly-by', 'people') === 'projects' ? 'projects' : 'people', cur: undefined, dept: '', hot: false, meet: false, open: null, folds: new Set() /* unfolded */, data: null };
   const zone = () => { let n = ''; try { n = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* old browser */ } return { tz: new Date().getTimezoneOffset(), tz_name: n }; };
   const md = d => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
   const range = (a, b) => `${md(a)} – ${md(b)}`;
@@ -16,6 +16,46 @@
   const COLOR = { blocked: '#d97706' };
   const color = s => COLOR[s] || (TTBoard.STATUSES || []).find(x => x.key === s)?.color || '#64748b';
   const gid = g => String(g.id ?? 'none');
+
+  // ------------------------------------------------------------------ short lists: the page and the mail fold the same way
+  const FOLD = 3;                                      // so many alike become one line
+  const did = i => i.added && i.changes.length > 1 ? i.changes.slice(1) : i.changes;   // 「新」 says 本週新增的子任務 already
+  /** 本週異動: the finished (canceled) items of one card are one line → [key | { id, keys, status, card, project }], by project, open items first */
+  function foldDone(keys) {
+    const items = S.data.items, by = new Map(), out = new Map();
+    const shut = k => (items[k].status === 'complete' || items[k].status === 'canceled') && !items[k].hot.length ? items[k].card + ':' + items[k].status : null;
+    keys.forEach(k => { const f = shut(k); if (f) by.set(f, [...(by.get(f) || []), k]); });
+    keys.forEach(k => {
+      const i = items[k], f = shut(k), p = out.get(i.project) || out.set(i.project, { rows: [], folds: [] }).get(i.project);
+      const all = f && by.get(f);
+      if (!all || all.length < FOLD) p.rows.push(k);
+      else if (all[0] === k) p.folds.push({ id: 'changed:' + f, keys: all, status: i.status, card: i.card_title, project: i.project });
+    });
+    return [...out.values()].flatMap(p => [...p.rows, ...p.folds]);
+  }
+  /** 下週預計: what starts or is due next week by itself; what only runs on (span, carry) as one line each.
+   *  `above`: keys the reader has seen already: 延續 does not list them again. */
+  function foldNext(keys, above) {
+    const items = S.data.items, rows = [], folds = [], again = keys.filter(k => items[k].next === 'carry' && above.has(k));
+    const rest = keys.filter(k => !again.includes(k));
+    rows.push(...rest.filter(k => items[k].next === 'start' || items[k].next === 'due'));
+    for (const why of ['span', 'carry']) {
+      const some = rest.filter(k => items[k].next === why);
+      if (some.length > FOLD) folds.push({ id: 'next:' + why, keys: some, why }); else rows.push(...some);
+    }
+    return { rows, folds, again: again.length };
+  }
+  const foldTitle = f => f.why === 'span' ? _t('排程跨過下週 {0} 項', f.keys.length) : f.why === 'carry' ? _t('延續 {0} 項', f.keys.length)
+    : f.status === 'canceled' ? _t('取消 {0} 項', f.keys.length) : _t('完成 {0} 項', f.keys.length);
+  /** What is in it: the themes (first level below the card) with their counts, else the titles */
+  function gist(f) {
+    const list = f.keys.map(k => S.data.items[k]), n = new Map(), sep = _t('、');
+    if (!f.why && list.some(i => i.theme)) {
+      list.forEach(i => n.set(i.theme || _t('其他'), (n.get(i.theme || _t('其他')) || 0) + 1));
+      return [...n].map(([t, c]) => n.size > 1 ? `${t} ${c}` : t).join(sep);
+    }
+    return list.slice(0, 5).map(i => i.title).join(sep) + (list.length > 5 ? ' ' + _t('等 {0} 項', list.length) : '');
+  }
 
   // what has been discussed: of one week, in my profile
   const seenOf = () => { const v = TT.store.get('weekly-seen', null); return v && v.week === S.data?.week.from ? v.keys : []; };
@@ -88,7 +128,7 @@
         + (notes && i.note ? '<br>' + mute(esc(i.note.body)) : '');
     };
     const table = (heads, width, list, cells) => {
-      const many = list.some(i => i.project);
+      const many = list.some(i => i.project), wide = heads.length;
       let last;
       const rows = list.map(i => {
         let head = '';
@@ -97,6 +137,7 @@
           head = `<tr><td colspan="4" style="${TD}background:#e6ebe5;font-weight:bold">${esc(i.project ? i.project_title : _t('一般工作'))}${pct != null ? `　<span style="font-weight:normal;color:#5f6b64">${esc(_t('完成 {0}%', pct))}</span>` : ''}</td></tr>`;
           last = i.project;
         }
+        if (i.keys) return head + `<tr><td colspan="${wide}" style="${TD}"><b>${esc(foldTitle(i))}</b>${i.card !== i.project_title ? '　' + esc(i.card) : ''}<br>${mute(esc(gist(i)))}</td></tr>`;
         return head + `<tr>${cells(i).map(v => `<td style="${TD}">${v}</td>`).join('')}</tr>`;
       }).join('');
       return `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;width:100%"><tr>${heads.map((h, n) => `<td width="${width[n]}" style="${TH}">${esc(h)}</td>`).join('')}</tr>${rows}</table>`;
@@ -108,12 +149,17 @@
     let out = hi ? P(esc(_t('Hi {0}，', hi))) : '';
     out += P(_t('W{0}（{1}）異動 {2} 項，完成 {3} 項，新建 {4} 項；W{5} 預計 {6} 項。', w.no, range(w.from, w.to), B(chg.length), B(g.done), B(fresh.length), w.next_no, B(next.length))
       + (late.length ? ' ' + red(esc(_t('{0} 項過期未結案', late.length))) + esc(_tc('sep', '：')) + late.map(i => esc(i.title)).join(esc(_t('、'))) + esc(_t('。')) : ''));
-    if (chg.length) out += H(esc(_t('本週異動'))) + table([_tc('col', '項目'), _t('本週異動'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'], chg,
-      i => [name(i), i.changes.map(esc).join('<br>'), badge(i), when(i, i.due_text)]);
+    if (chg.length) out += H(esc(_t('本週異動'))) + table([_tc('col', '項目'), _t('本週異動'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'],
+      foldDone(g.changed).map(x => x.keys ? { ...x, project_title: d.items[x.keys[0]].project_title } : d.items[x]),
+      i => [name(i), did(i).map(esc).join('<br>'), badge(i), when(i, i.due_text)]);
     if (fresh.length) out += H(esc(_t('本週新建'))) + table([_tc('col', '項目'), _tc('col', '建立'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'], fresh,
       i => [name({ ...i, added: false }) + (i.subs ? '　' + mute(esc(subsText(i))) : ''), esc(madeText(i)), badge(i), when(i, i.due_text)]);
-    if (next.length) out += H(esc(_t('下週預計（{0}）', range(w.next_from, w.next_to)))) + table([_tc('col', '項目'), _t('原因'), _t('目前狀態'), _t('預計日期')], ['42%', '20%', '14%', '24%'], next,
+    const plan = foldNext(g.next, new Set([...g.changed, ...g.new])), soon = items(plan.rows);
+    if (next.length) out += H(esc(_t('下週預計（{0}）', range(w.next_from, w.next_to))));
+    if (soon.length) out += table([_tc('col', '項目'), _t('原因'), _t('目前狀態'), _t('預計日期')], ['42%', '20%', '14%', '24%'], soon,
       i => [name({ ...i, note: null, added: false }), [i.next_text, i.stuck].filter(Boolean).map(esc).join('<br>'), badge(i), when(i, i.span)]);
+    out += plan.folds.map(f => P(`<b>${esc(foldTitle(f))}</b>${esc(_tc('sep', '：'))}${esc(f.keys.map(k => d.items[k].title).join(_t('、')))}`, 'font-size:13px;margin:8px 0 0;')).join('');
+    if (plan.again) out += P(mute(esc(_t('另有 {0} 項延續，上面已列出。', plan.again))), 'margin:8px 0 0;');
     if (note.trim()) out += H(esc(_t('補充說明'))) + P(esc(note.trim()).replace(/\n/g, '<br>'));
     return out + P(mute(esc(_t('完整清單請見附件 Excel。'))), 'margin-top:18px;');
   }
@@ -401,21 +447,39 @@
           btn(S.meet ? _t('結束開會模式') : _t('開會模式'), null, () => { S.meet = !S.meet; paint(); }, { cls: 'btn-primary', title: S.meet ? '' : _t('放大文字，隱藏寄信與下載，適合投影') })));
     }
 
-    function row(k, key, g) {
+    function row(k, key, g, sub = false) {
       const i = S.data.items[k], id = key + ':' + k, on = S.open === id;
-      const small = [S.by === 'people' && i.project && !i.is_project ? i.project_title : '', i.trail].filter(Boolean).join(' › ');
+      const small = sub ? '' : [S.by === 'people' && i.project && !i.is_project ? i.project_title : '', i.trail].filter(Boolean).join(' › ');
       const names = S.by === 'projects' ? i.people.map(p => S.data.people.find(x => x.id === p)?.name).filter(Boolean).join(_t('、')) : (g.id != null && i.lead !== g.id ? _tc('role', '協作') : '');
       const what = key === 'next' ? [i.next_text] : key === 'new' ? [madeText(i), ...(i.subs ? [subsText(i)] : [])]
-        : i.changed ? i.changes : i.new ? [madeText(i)] : [_t('本週沒有異動')];
+        : i.changed ? did(i) : i.new ? [madeText(i)] : i.brief.length ? [] : [_t('本週沒有異動')];
       const warn = key === 'hot' ? i.brief : key === 'next' ? [] : i.hot.length ? i.brief : [];
-      const b = el('button', { class: 'wk-row', type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
+      const b = el('button', { class: 'wk-row' + (sub ? ' is-sub' : ''), type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
         el('span', { class: 'wk-t' }, el('b', { text: i.title }), i.added && (key === 'hot' || key === 'changed') ? el('span', { class: 'wk-new', text: _t('新') }) : null,
           small || names ? el('small', { text: [small, names].filter(Boolean).join('　') }) : null),
         el('span', { class: 'wk-c' }, ...what.map(t => el('span', { text: t })), ...warn.map(t => el('span', { class: 'wk-late', text: t }))),
         el('span', { class: 'wk-s' }, el('span', { class: 'wk-st', style: { '--c': color(i.status) }, text: i.status_text }), i.now ? el('small', { text: _t('現在：{0}', i.now) }) : null),
-        el('span', { class: 'wk-d' + (i.late ? ' wk-late' : ''), text: key === 'next' ? i.span : i.due_text || '—' }));
+        el('span', { class: 'wk-d' + (i.late ? ' wk-late' : key !== 'next' && !i.due_text ? ' wk-nil' : ''), text: key === 'next' ? i.span : i.due_text || '—' }));
       b.addEventListener('click', () => { S.open = on ? null : id; paint(id); });
       return on ? [b, more(i, id)] : [b];
+    }
+    /** One line for many items alike; a click shows them, finished ones under their theme */
+    function fold(f, key, g) {
+      const id = gid(g) + '|' + f.id, on = S.folds.has(id), items = S.data.items, i = items[f.keys[0]];
+      const place = f.why ? '' : [S.by === 'people' && f.project && i.project_title !== f.card ? i.project_title : '', f.card].filter(Boolean).join(' › ');
+      const b = el('button', { class: 'wk-row wk-fold', type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
+        el('span', { class: 'wk-t' }, el('b', { text: foldTitle(f) }), place ? el('small', { text: place }) : null),
+        el('span', { class: 'wk-c' }, el('span', { text: gist(f) })),
+        el('span', { class: 'wk-more-btn', html: svg(on ? 'chevron-down' : 'chevron-right') + `<span>${esc(on ? _t('收合') : _t('展開'))}</span>` }));
+      b.addEventListener('click', () => { if (on) S.folds.delete(id); else S.folds.add(id); paint(id); });
+      if (!on) return [b];
+      const box = el('div', { class: 'wk-folded' });
+      if (f.why) box.append(...f.keys.flatMap(k => row(k, key, g)));
+      else {
+        const themes = [...new Set(f.keys.map(k => items[k].theme))];
+        themes.forEach(t => box.append(...(themes.length > 1 || t ? [el('p', { class: 'wk-theme', text: t || _t('其他') })] : []), ...f.keys.filter(k => items[k].theme === t).flatMap(k => row(k, key, g, true))));
+      }
+      return [b, box];
     }
     function more(i, id) {
       const open = el('button', { class: 'btn', type: 'button', html: svg('external') + esc(_t('開啟任務')) });
@@ -464,15 +528,21 @@
         return b;
       }));
       const hot = new Set(g.hot);
-      const sec = (t, sub, key, keys) => keys.length ? [el('h3', { class: 'wk-sec' }, t, el('small', { text: sub })), ...keys.flatMap(k => row(k, key, g))] : [];
+      const sec = (t, sub, key, list) => list.length ? [el('h3', { class: 'wk-sec' }, t, el('small', { text: sub })), ...list.flatMap(x => x.keys ? fold(x, key, g) : row(x, key, g))] : [];
+      const chg = foldDone(g.changed.filter(k => !hot.has(k))), plan = foldNext(g.next, new Set([...g.hot, ...g.changed, ...g.new]));
+      const ids = S.hot ? [] : [...chg, ...plan.folds].filter(x => x.keys).map(f => gid(g) + '|' + f.id), open = ids.length > 0 && ids.every(x => S.folds.has(x));
+      const again = plan.again ? _t('另有 {0} 項延續，上面已列出', plan.again) : '';
       const parts = [
         ...(g.hot.length ? sec(_t('要討論的'), _t('過期、卡住或一再延期'), 'hot', g.hot) : S.hot ? [el('p', { class: 'wk-none', text: _t('沒有過期、卡住或一再延期的項目。') })] : []),
-        ...(S.hot ? [] : [...sec(_t('本週異動'), '', 'changed', g.changed.filter(k => !hot.has(k))), ...sec(_t('本週新建'), '', 'new', g.new.filter(k => !hot.has(k))),
-          ...sec(_t('下週預計'), range(w.next_from, w.next_to), 'next', g.next)])];
+        ...(S.hot ? [] : [...sec(_t('本週異動'), '', 'changed', chg), ...sec(_t('本週新建'), '', 'new', g.new.filter(k => !hot.has(k))),
+          ...sec(_t('下週預計'), [range(w.next_from, w.next_to), again].filter(Boolean).join('　'), 'next', [...plan.rows, ...plan.folds]),
+          ...(!plan.rows.length && !plan.folds.length && again ? [el('h3', { class: 'wk-sec' }, _t('下週預計'), el('small', { text: again }))] : [])])];
       const last = i === gs.length - 1;
       body.replaceChildren(list, el('section', { class: 'wk-main', 'aria-label': g.name }, warn,
         el('div', { class: 'wk-h' }, el('h2', { text: g.name }), g.pct != null ? el('span', { text: _t('完成 {0}%', g.pct) }) : null, el('span', { text: `${i + 1} / ${gs.length}` }),
-          w.current ? null : el('span', { class: 'hint', text: _t('狀態為該週結束時') })),
+          w.current ? null : el('span', { class: 'hint', text: _t('狀態為該週結束時') }),
+          ids.length ? el('span', { class: 'spacer' }) : null,
+          ids.length ? btn(open ? _t('全部收合') : _t('全部展開'), null, () => { ids.forEach(x => open ? S.folds.delete(x) : S.folds.add(x)); paint(); }, { cls: 'btn-ghost' }) : null),
         ...parts,
         el('div', { class: 'wk-foot' }, btn(S.by === 'people' ? _t('← 上一位') : _t('← 上一個'), null, () => step(-1), { off: !i }),
           btn(last ? _t('討論完') : S.by === 'people' ? _t('討論完，下一位 →') : _t('討論完，下一個 →'), null, () => step(1), { cls: 'btn-primary' }))));
