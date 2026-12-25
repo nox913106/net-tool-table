@@ -808,6 +808,9 @@ async def init_db():
         con.commit()
         if n:
             print(f"Closed cards: {n} subtasks still open under them closed too")
+        from .aipm_my import personal_user_optional
+        personal_user_optional(con)
+        con.commit()
     finally:
         con.close()
     print(f"Database initialized at {DB_PATH}")

@@ -286,6 +286,7 @@ finally:
 
 - 啟動時 `init_db()` 冪等執行：`CREATE TABLE IF NOT EXISTS`。
 - 增量欄位：`PRAGMA table_info(t)` 檢查，缺的欄位 `ALTER TABLE ADD COLUMN`（欄位清單放在 tuple 常數如 `GANTT_COLS`、`PROJECT_COLS`）。
+- 放寬欄位限制（SQLite 不能直接拿掉 `NOT NULL`）：看 `PRAGMA table_info` 決定要不要重建，建新表 → 複製 → 換名 → 重建索引，包在同一個 SAVEPOINT（例：`aipm_my.personal_user_optional`）；`init_db` 與 `backup.restore` 都要呼叫。
 - 一次性資料轉換：以 `settings` 的 `_migr_*` 標記鍵防重跑（例：`_migr_board_section`、`_migr_richtext`、`_migr_rollup_v1`）。
 - 模組自己管自己的表：`audit.ensure`、`ai.ensure`、`aipm.ensure`、`aipm_my.ensure`、`sync.install` 由 `init_db` 呼叫；`report_defaults` 由 `app/routes/reports.py` 用到時才建立。
 
