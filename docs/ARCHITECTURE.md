@@ -327,6 +327,7 @@ finally:
 | `aipm.py` | `/api/aipm` | 10 | 專案 AI PM | IPMS |
 | `org.py` | `/api/org` | 10 | 組織架構 | 可重用 |
 | `reports.py` | （無） | 10 | 日報範本與產生 | IPMS／公司專屬 |
+| `tutorials.py` | （無） | 10 | 教學影片：清單、播放（Range）、上傳、單機版下載 | 可重用 |
 | `aipm_my.py` | `/api/aipm-my` | 9 | 個人 AI 助理 | IPMS |
 | `auth_links.py` | `/api/auth-links` | 7 | 快速連結 | 入口網站 |
 | `local.py` | `/api` | 7 | 單機版本機程式（`/api/local/*`、`/api/launch/{id}`）與網站圖示抓取 `/api/icons/fetch` | Windows 工具可重用 |
@@ -446,7 +447,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 ### 5.12 備份與還原（`app/backup.py`）
 
 - 完整（`tool-table-YYYYmmdd-HHMMSS-full.tar.gz`）與增量（`-inc`）封存。
-- 內容：SQLite 線上備份（`src.backup(dst)`）、`.secret.key`、icons/、attachments/、templates/（報表範本 .xlsx）、`manifest.json`（每個檔的大小、mtime、sha256、在哪個封存、DB checksum、DB ↔ 檔案參照檢查 `check_refs`）、`meta.json`。
+- 內容：SQLite 線上備份（`src.backup(dst)`）、`.secret.key`、icons/、attachments/、templates/（報表範本 .xlsx）、tutorials/（教學影片與 index.json）、`manifest.json`（每個檔的大小、mtime、sha256、在哪個封存、DB checksum、DB ↔ 檔案參照檢查 `check_refs`）、`meta.json`。
 - 依鏈清除：保留天數到期，但保留後續增量需要的完整備份；增量可組合成單一封存供下載。
 - `restore()`：先做安全備份、重跑富文字遷移、保留較新的稽核列、解壓時檢查 tar 成員。
 - 預設排程（`_sys_backup`）：完整每週日 03:30、增量每 6 小時、保留 14 天。

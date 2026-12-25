@@ -363,6 +363,7 @@ sudo bash /opt/tool-table/scripts/tool-table.sh uninstall --purge
 | `/var/lib/tool-table/tool-table.db` | SQLite 資料庫 |
 | `/var/lib/tool-table/icons/` | 圖示（後台上傳的也在這裡） |
 | `/var/lib/tool-table/attachments/` | 看板卡片與留言的附件（圖片與文件，只能透過 API 依權限讀取） |
+| `/var/lib/tool-table/tutorials/` | 教學影片與字幕檔（後台「教學影片」上傳，完整備份會包含） |
 | `/var/backups/tool-table/` | 每日備份 |
 | `/etc/nginx/sites-available/tool-table` | nginx 站台（由腳本產生，請勿手改） |
 | `/etc/systemd/system/tool-table*.service/.timer` | systemd 單元 |

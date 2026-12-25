@@ -79,6 +79,10 @@ LABELS = {
     "report_template": ("上傳日報範本", "Daily report template uploaded"),
     "report_template_delete": ("刪除日報範本", "Daily report template deleted"),
     "report_template_tags": ("日報範本套用標籤", "Daily report template tags"),
+    "tutorial_upload": ("上傳教學影片", "Tutorial videos uploaded"),
+    "tutorial_update": ("修改教學影片", "Tutorial video changed"),
+    "tutorial_order": ("調整教學影片順序", "Tutorial videos reordered"),
+    "tutorial_delete": ("刪除教學影片", "Tutorial video deleted"),
     "directory_refresh": ("從 AD 更新帳號資料", "Accounts refreshed from AD"),
 }
 
@@ -99,6 +103,10 @@ ROUTES = {
     ("POST", "/api/reports/template"): "report_template",
     ("DELETE", "/api/reports/template"): "report_template_delete",
     ("PUT", "/api/reports/template/tags"): "report_template_tags",
+    ("POST", "/api/tutorials/upload"): "tutorial_upload",
+    ("PUT", "/api/tutorials/{tid}"): "tutorial_update",
+    ("POST", "/api/tutorials/order"): "tutorial_order",
+    ("DELETE", "/api/tutorials/{tid}"): "tutorial_delete",
     ("POST", "/api/users/refresh"): "directory_refresh",
     ("PUT", "/api/system/ldap"): "ldap",
     ("PUT", "/api/system/entra"): "entra",

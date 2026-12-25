@@ -8,7 +8,7 @@ Two kinds, on their own schedules (the app runs them itself, no cron needed):
 Every archive holds
   tool-table.db   consistent copy (SQLite online backup, safe while the app runs) — always complete
   .secret.key     so encrypted settings (AD service password, Entra secret, webhooks) still work after a restore
-  icons/ attachments/   files (an incremental one: only the new / changed ones)
+  icons/ attachments/ templates/ tutorials/   files (an incremental one: only the new / changed ones)
   manifest.json   EVERY file of that moment (size, mtime, sha256) and which archive holds it ("in"), the
                   database's checksum, and the check of database ↔ files (see check_refs)
   meta.json       version, time, reason, kind, base
@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Dict, Optional
 
 from . import config as C
-from . import images, sysconfig
+from . import images, sysconfig, tutorials
 from .database import DB_DIR, DB_PATH
 
 log = logging.getLogger("tool_table.backup")
@@ -80,6 +80,10 @@ def _sha(path: Path) -> str:
     return h.hexdigest()
 
 
+def _tutorial(name: str) -> bool:
+    return name == "index.json" or bool(tutorials.FILE_RE.match(name))
+
+
 def _current_files() -> Dict[str, Path]:
     """Every file that belongs in a backup, by its name inside the archive."""
     out = {}
@@ -96,6 +100,10 @@ def _current_files() -> Dict[str, Path]:
         for f in sorted(tpl.iterdir()):
             if f.is_file() and not f.is_symlink() and f.suffix == ".xlsx":
                 out["templates/" + f.name] = f
+    if tutorials.DIR.is_dir():                           # 教學影片 (app/tutorials.py): the list and its files
+        for f in sorted(tutorials.DIR.iterdir()):
+            if f.is_file() and not f.is_symlink() and _tutorial(f.name):
+                out["tutorials/" + f.name] = f
     return out
 
 
@@ -204,7 +212,7 @@ def make_backup(reason: str = "manual", incremental: bool = False) -> dict:
     for arc, f in files.items():
         st = f.stat()
         prev = old.get(arc)
-        if prev and prev.get("size") == st.st_size and int(prev.get("mtime", -1)) == int(st.st_mtime) and prev.get("sha256"):
+        if arc != "tutorials/index.json" and prev and prev.get("size") == st.st_size and int(prev.get("mtime", -1)) == int(st.st_mtime) and prev.get("sha256"):
             manifest_files[arc] = {**prev}                  # unchanged: kept in the archive that already has it
         else:
             manifest_files[arc] = {"size": st.st_size, "mtime": int(st.st_mtime), "sha256": _sha(f), "in": target.name}
@@ -303,8 +311,8 @@ def _check_members(tar: tarfile.TarFile):
         n = m.name
         if n.startswith("/") or ".." in Path(n).parts or m.issym() or m.islnk() or m.isdev():
             raise ValueError(f"備份檔內容不安全：{n}")
-        if not (n in ("tool-table.db", "meta.json", "manifest.json", ".secret.key", "icons", "attachments", "templates")
-                or n.startswith("icons/") or n.startswith("attachments/") or n.startswith("templates/")):
+        if not (n in ("tool-table.db", "meta.json", "manifest.json", ".secret.key", "icons", "attachments", "templates", "tutorials")
+                or n.startswith("icons/") or n.startswith("attachments/") or n.startswith("templates/") or n.startswith("tutorials/")):
             raise ValueError(f"不是 IPMS 的備份檔（多出 {n}）")
         names.add(n)
     if "tool-table.db" not in names:
@@ -427,10 +435,11 @@ def restore(path: Path) -> dict:
         for extra in ("-wal", "-shm"):
             Path(str(DB_PATH) + extra).unlink(missing_ok=True)
         for sub, target, ok_name in (("icons", C.ICON_DIR, lambda n: True), ("attachments", images.IMAGE_DIR, images.path),
-                                     ("templates", DB_DIR / "templates", lambda n: n.endswith(".xlsx") and "/" not in n)):
+                                     ("templates", DB_DIR / "templates", lambda n: n.endswith(".xlsx") and "/" not in n),
+                                     ("tutorials", tutorials.DIR, _tutorial)):
             src = stage / sub
-            if not src.is_dir() and (not m or sub == "templates"):
-                continue                                 # older backups without attachments / templates: keep the current ones
+            if not src.is_dir() and (not m or sub in ("templates", "tutorials")):
+                continue                                 # older backups without attachments / templates / 教學影片: keep the current ones
             target.mkdir(parents=True, exist_ok=True)
             for old in target.iterdir():
                 if old.is_file():

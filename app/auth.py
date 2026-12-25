@@ -50,7 +50,7 @@ ADMIN_WRITE = ("/api/nodes", "/api/auth-links", "/api/icons", "/api/settings")
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 # a guest (an AD account not yet given a level) may only read the portal and their own account
 GUEST_API = ("/api/auth", "/api/profile", "/api/public", "/api/health", "/api/time", "/api/whoami")
-GUEST_READ = ("/api/settings", "/api/nodes/tree", "/api/auth-links")
+GUEST_READ = ("/api/settings", "/api/nodes/tree", "/api/auth-links", "/api/tutorials")
 
 
 def is_admin(user: dict) -> bool:

@@ -41,6 +41,7 @@ TAGS = [
     ("快速連結", "首頁的快速連結"),
     ("圖示", "圖示庫：上傳、改名、刪除、自動抓取網站圖示"),
     ("設定與匯出", "外觀與看板設定、整站匯出／匯入"),
+    ("教學影片", "教學影片與字幕檔：清單、播放、下載；上傳、修改、排序、刪除（管理員）"),
     ("系統設定", "AD／LDAP、登入安全、備份、HTTPS 憑證、網路（管理員）"),
     ("AI 接入點", "雲端與地端 AI 服務：設定、測試、並行比較、用量；/api/ai/ask 給功能與整合呼叫"),
     ("單機版同步", "伺服器端（裝置連結、推送、拉取、附件）與單機版端（連線、立即同步、衝突）"),
@@ -88,6 +89,17 @@ SUMMARY = {
     "POST /api/settings/reset": "設定回復預設值",
     "GET /api/export": "整站匯出（設定、資料夾與連結、快速連結）",
     "POST /api/import": "整站匯入",
+    # 教學影片
+    "GET /api/tutorials": "我看得到的教學影片（依順序）",
+    "GET /api/tutorials/{tid}/{kind}": "播放影片（video，可用 Range）或取得字幕檔（vtt、srt）",
+    "POST /api/tutorials/upload": "上傳影片與字幕檔（.zip、.mp4、.vtt、.srt；管理員）",
+    "PUT /api/tutorials/{tid}": "修改標題、說明、對象（管理員）",
+    "POST /api/tutorials/order": "調整順序（管理員）",
+    "DELETE /api/tutorials/{tid}": "刪除影片（管理員）",
+    "POST /api/tutorials/{tid}/fetch": "單機版：從伺服器下載這支影片",
+    "GET /api/tutorials/{tid}/state": "單機版：這支影片的下載進度",
+    "GET /api/sync/tutorials": "給單機版：影片清單",
+    "GET /api/sync/tutorials/{tid}/{kind}": "給單機版：影片或字幕檔（可用 Range）",
     # 本機程式
     "GET /api/local/status": "這個瀏覽器能不能使用本機程式",
     "POST /api/local/shortcut": "讀取捷徑（.lnk／.url）內容",
@@ -227,7 +239,8 @@ SUMMARY = {
 }
 
 _ROUTER_TAG = {"nodes": "入口網站", "auth-links": "快速連結", "settings": "設定與匯出", "local": "本機程式",
-               "auth": "登入與帳號", "dashboard": "公開儀表板", "system": "系統設定", "sync": "單機版同步", "ai": "AI 接入點"}
+               "auth": "登入與帳號", "dashboard": "公開儀表板", "system": "系統設定", "sync": "單機版同步", "ai": "AI 接入點",
+               "tutorials": "教學影片"}
 
 
 def _tag(method: str, path: str, old: Optional[list]) -> str:
@@ -280,6 +293,7 @@ TAGS_EN = {"待辦看板": ("Board", "Cards: create, change (one field at a time
            "快速連結": ("Quick links", "The home page's quick links"),
            "圖示": ("Icons", "Icon library: upload, rename, delete, fetch site icons"),
            "設定與匯出": ("Settings & export", "Appearance and board settings, whole-site export / import"),
+           "教學影片": ("Tutorial videos", "Videos and subtitle files: list, play, download; upload, change, order, delete (administrators)"),
            "系統設定": ("System settings", "AD / LDAP, sign-in security, backups, HTTPS certificate, network (administrators)"),
            "AI 接入點": ("AI services", "Cloud and on-premises AI services: settings, tests, side-by-side comparison, usage; /api/ai/ask for features and integrations"),
            "單機版同步": ("Standalone sync", "Server side (device link, push, pull, files) and the standalone side (connect, sync now, conflicts)"),

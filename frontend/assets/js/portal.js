@@ -56,6 +56,7 @@
     buildTree();
     buildFilters();
     window.TTAI?.load().then(() => { if (TTAI.on) buildNav(); });
+    window.TTTutorials?.load().then(() => { if (TTTutorials.on) { buildNav(); highlightNav(); } });
     if (s.show_clock !== false) TTClock.mount($('clock'), s);
     TTClock.mountNetInfo($('netinfo'), s);
     TTClock.secretAdmin($('clock'), $('brand-mark'));
@@ -282,6 +283,7 @@
       boardOn() && window.TTAI?.on && window.TTAIPMMY && { href: '#/aipm', icon: 'message', label: _t('我的賈維斯'), aipm: true },
       boardOn() && window.TTAI?.on && { href: '#/ai', icon: 'sparkles', label: _t('AI 助理') },
       window.TTHelp && { href: '#/help', icon: 'help', label: _t('使用說明') },
+      window.TTTutorials?.on && { href: '#/tutorials', icon: 'play', label: _t('教學影片') },
     ].filter(Boolean);
     $('nav-main').replaceChildren(...items.map(it =>
       el('a', { class: 'nav-item', href: it.href, title: it.label, dataset: { route: it.href } },
@@ -381,7 +383,7 @@
 
   function highlightNav() {
     const hash = location.hash || '#/';
-    document.querySelectorAll('.nav-item').forEach(a => a.classList.toggle('active', a.dataset.route === hash || (hash.startsWith('#/help') && a.dataset.route === '#/help') || (hash.startsWith('#/ai') && !hash.startsWith('#/aipm') && a.dataset.route === '#/ai') || (hash.startsWith('#/aipm') && a.dataset.route === '#/aipm') || (hash === '#' && a.dataset.route === '#/') || (hash.startsWith('#/project/') && a.dataset.route === (window.TTBoard && TTBoard.find && TTBoard.find(Number(hash.split('/')[2]))?.history ? '#/history' : '#/projects'))));
+    document.querySelectorAll('.nav-item').forEach(a => a.classList.toggle('active', a.dataset.route === hash || (hash.startsWith('#/help') && a.dataset.route === '#/help') || (hash.startsWith('#/tutorials') && a.dataset.route === '#/tutorials') || (hash.startsWith('#/ai') && !hash.startsWith('#/aipm') && a.dataset.route === '#/ai') || (hash.startsWith('#/aipm') && a.dataset.route === '#/aipm') || (hash === '#' && a.dataset.route === '#/') || (hash.startsWith('#/project/') && a.dataset.route === (window.TTBoard && TTBoard.find && TTBoard.find(Number(hash.split('/')[2]))?.history ? '#/history' : '#/projects'))));
     document.querySelectorAll('#sidebar .tree-row.active').forEach(r => r.classList.remove('active'));
     const m = hash.match(/^#\/f\/(\d+)/);
     if (m) {
@@ -443,6 +445,7 @@
     else if (hash === '#/weekly' && boardOn() && window.TTWeekly) TTWeekly.render(view);
     else if (hash === '#/history' && boardOn() && window.TTProjects) TTProjects.renderHistory(view);
     else if ((m = hash.match(/^#\/help(?:\/([\w-]+))?$/)) && window.TTHelp) TTHelp.render(view, m[1]);
+    else if ((m = hash.match(/^#\/tutorials(?:\/(\w+))?$/)) && window.TTTutorials) TTTutorials.render(view, m[1]);
     else if ((m = hash.match(/^#\/aipm(?:\/(\w+)(?:\/(\d+))?)?$/)) && window.TTAIPMMY) TTAIPMMY.render(view, { tab: m[1] || 'chat', id: m[2] ? Number(m[2]) : null });
     else if ((m = hash.match(/^#\/ai(?:\/project\/(\d+)(?:\/(\w+))?)?$/)) && window.TTAI) TTAI.render(view, { project: m[1] ? Number(m[1]) : null, run: m[2] });
     else if ((m = hash.match(/^#\/card\/(\d+)\/s\/(\d+)/)) && boardOn()) {   // 複製連結 in the task window: the board, with that subtask open

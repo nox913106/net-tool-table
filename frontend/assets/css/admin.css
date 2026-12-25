@@ -266,6 +266,19 @@ body.is-dragging .atree-root-drop, body.link-dragging .atree-root-drop { display
 .qrow-text a:hover { color: var(--accent-text); }
 .chip-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
+/* ------------------------------------------------------------------ 教學影片 --- */
+.tut-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.tut-bar progress { width: min(360px, 60%); }
+.tut-up { overflow-wrap: anywhere; }
+.tut-a-row { display: grid; grid-template-columns: 64px minmax(0, 1fr) 190px auto; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+.tut-a-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tut-a-btns { display: flex; gap: 4px; }
+.tut-a-miss { color: var(--danger); font-size: 13px; }
+@media (max-width: 760px) {
+  .tut-a-row { grid-template-columns: 64px minmax(0, 1fr) auto; }
+  .tut-a-text { grid-column: 1 / -1; grid-row: 2; }
+}
+
 /* ------------------------------------------------------------------ icons --- */
 .dropzone {
   display: flex;

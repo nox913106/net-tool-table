@@ -37,7 +37,8 @@
       return { sec, items, link };
     });
     body.append(...parts.map(p => p.sec), empty);
-    view.replaceChildren(head, el('div', { class: 'help-tools' }, q, openAll, closeAll), el('div', { class: 'help-wrap' }, toc, body));
+    view.replaceChildren(head, el('div', { class: 'help-tools' }, q, openAll, closeAll,
+      ...(window.TTTutorials?.on ? [el('a', { class: 'btn', href: '#/tutorials', html: svg('play') + _t('教學影片') })] : [])), el('div', { class: 'help-wrap' }, toc, body));
 
     const jump = sec => { sec.querySelectorAll('details').forEach(d => { d.open = true; }); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     openAll.addEventListener('click', () => body.querySelectorAll('details').forEach(d => { d.open = true; }));

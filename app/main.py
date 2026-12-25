@@ -188,6 +188,8 @@ from .routes import reports as report_routes  # noqa: E402
 app.include_router(report_routes.router)
 from .routes import profile as profile_routes  # noqa: E402
 app.include_router(profile_routes.router)
+from .routes import tutorials as tutorial_routes  # noqa: E402
+app.include_router(tutorial_routes.router)
 app.include_router(nodes.my_router)
 app.include_router(auth_links.router)
 app.include_router(search.router)

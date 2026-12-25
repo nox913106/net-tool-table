@@ -24,6 +24,7 @@
     { id: 'org', icon: 'users', label: _t('組織架構'), desc: _t('部門的上下層、主管、成員、兼任與代理主管。拖曳調整，立即生效：每個人的上級由部門主管推算，部門管理員也管得到底下的部門。'), auth: true },
     { id: 'users', icon: 'users', label: _t('帳號管理'), desc: _t('AD 帳號第一次登入後會出現在這裡，預設是「訪客」（只能看入口連結）；在這裡開通為「使用者」或指定管理員。'), auth: true },
     { id: 'reports', icon: 'file', label: _t('報表範本'), desc: _t('公司的 Excel 報表範本：日報（Daily Progress Report）。上傳後，卡片、專案頁與看板選取的「日報」按鈕會照這份範本原樣產出 Excel。範本只存在這台伺服器。'), auth: true },
+    { id: 'tutorials', icon: 'play', label: _t('教學影片'), desc: _t('「教學影片」頁的影片與字幕檔：上傳、排序、修改標題與說明、決定誰看得到。影片只存在這台伺服器。'), auth: true },
     { id: 'audit', icon: 'list', label: _t('稽核紀錄'), desc: _t('誰在什麼時候做了什麼：登入、帳號權限、系統設定、備份還原、憑證、匯入匯出、刪除卡片。不能在畫面上修改或刪除。') },
     { id: 'backup', icon: 'database', label: _t('備份還原'), desc: _t('自動與手動備份、下載、還原；入口內容匯出成 JSON 或從 JSON 匯入；示範資料。') },
     { id: 'tls', icon: 'globe', label: _t('HTTPS 憑證'), desc: _t('目前的憑證、更換憑證、連線埠與伺服器名稱；單機版判斷內網／VPN 用的網段。') },
@@ -272,7 +273,7 @@
 
     ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
        org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
-       reports: renderReports,
+       reports: renderReports, tutorials: renderTutorials,
        status: renderStatus, auth: () => renderSystem('auth'), tls: () => renderSystem('tls'), delivery: () => renderSystem('delivery'),
        audit: renderAudit, sysinfo: renderSysinfo, versions: renderVersions, ai: renderAI })[panel.id]();
   }
@@ -1490,6 +1491,108 @@
   // Accounts & roles (server edition)
   // ======================================================================
   /** 報表範本: the daily report template (upload / download / remove). */
+  // 教學影片 (routes/tutorials.py): every field is saved when it is left
+  async function renderTutorials() {
+    const drop = el('div', { class: 'dropzone', role: 'button', tabindex: 0, html: _t('{0}<span>把 .zip 或 .mp4、.vtt、.srt 拖到這裡，或點一下選檔案（一次上限 500 MB）</span>', svg('upload')) });
+    const input = el('input', { type: 'file', accept: '.zip,.mp4,.vtt,.srt', multiple: true, hidden: true });
+    const out = el('div', { class: 'tut-up', 'aria-live': 'polite' });
+    const box = el('section', { class: 'panel settings-card' });
+    $('stage-body').append(drop, input, out,
+      el('ul', { class: 'hint rpt-list' }, ...[
+        _t('字幕檔要和影片同名，例如「03-看板-篩選.mp4」和「03-看板-篩選.zh-TW.vtt」；開頭的數字是順序，其餘是標題。'),
+        _t('上傳同名的影片會取代舊的，標題、說明、對象和順序不變；只上傳字幕檔就只換字幕。'),
+        _t('完整備份會包含影片，檔案會變大。連線的單機版會顯示同一份清單，第一次播放時下載。'),
+      ].map(t => el('li', { text: t }))), box);
+
+    let busy = false;
+    drop.addEventListener('click', () => { if (!busy) input.click(); });
+    drop.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !busy) { e.preventDefault(); input.click(); } });
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', e => { e.preventDefault(); send([...e.dataTransfer.files]); });
+    input.addEventListener('change', () => { send([...input.files]); input.value = ''; });
+
+    function send(files) {
+      if (busy || !files.length) return;
+      const total = files.reduce((n, f) => n + f.size, 0);
+      if (total > 500 * 1048576) { toast(_t('檔案太大（一次上限 500 MB）'), true); return; }
+      busy = true;
+      const bar = el('progress', { max: 100, value: 0 }), text = el('span', { text: _t('上傳中…') });
+      out.replaceChildren(el('p', { class: 'tut-bar' }, bar, text));
+      const fd = new FormData();
+      files.forEach(f => fd.append('files', f));
+      const x = new XMLHttpRequest();                       // (fetch cannot tell how much was sent)
+      x.open('POST', '/api/tutorials/upload');
+      x.setRequestHeader('X-Tool-Table', '1');
+      x.setRequestHeader('X-Lang', TT_LANG);
+      x.upload.addEventListener('progress', e => {
+        if (!e.lengthComputable) return;
+        bar.value = 100 * e.loaded / e.total;
+        text.textContent = e.loaded < e.total ? _t('上傳中… {0}%', Math.floor(bar.value)) : _t('檢查檔案中…');
+      });
+      x.addEventListener('loadend', () => {
+        busy = false;
+        let d = null;
+        try { d = JSON.parse(x.responseText); } catch { /* an answer from nginx, or none */ }
+        if (x.status !== 200 || !d) {
+          const why = typeof d?.detail === 'string' ? d.detail : x.status === 413 ? _t('檔案太大，或伺服器的 nginx 設定還沒更新（請重新執行一次升級）') : x.status ? `HTTP ${x.status}` : _t('連線中斷');
+          out.replaceChildren(el('p', { class: 'kb-readonly', text: _t('上傳失敗：{0}', why) }));
+          return;
+        }
+        out.replaceChildren(el('p', { class: 'hint', text: _t('完成：新增 {0} 支，取代 {1} 支，只換字幕 {2} 支。', d.added.length, d.replaced.length, d.subtitles.length) }),
+          ...(d.skipped.length ? [el('ul', { class: 'hint rpt-list' }, ...d.skipped.slice(0, 20).map(s => el('li', { text: _t('沒有使用 {0}：{1}', s.name, s.why) })))] : []));
+        paint();
+      });
+      x.send(fd);
+    }
+
+    async function paint() {
+      let items;
+      try { items = (await api('/api/tutorials?manage=1')).items; } catch (e) { box.replaceChildren(el('p', { class: 'hint', text: e.message })); return; }
+      const mb = n => (n / 1048576).toFixed(1);
+      const put = async (it, body) => {
+        try { Object.assign(it, await api('/api/tutorials/' + it.id, { method: 'PUT', body })); toast(_t('已儲存')); return true; }
+        catch (e) { toast(e.message, true); return false; }
+      };
+      const text = (it, key, label, max) => {
+        const i = el('input', { class: 'input input-sm', value: it[key], maxlength: max, 'aria-label': label, placeholder: label });
+        i.addEventListener('change', async () => { if (i.value.trim() !== it[key] && !(await put(it, { [key]: i.value }))) i.value = it[key]; });
+        i.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); });
+        return i;
+      };
+      box.replaceChildren(el('h3', { class: 'settings-card-title', text: _t('影片（{0}）', items.length) }),
+        items.length ? el('p', { class: 'hint', text: _t('共 {0} MB。改號碼可以調整順序。', mb(items.reduce((n, x) => n + x.size, 0))) }) : el('p', { class: 'hint', text: _t('還沒有影片。上傳後，左側功能欄會出現「教學影片」。') }),
+        ...items.map((it, n) => {
+          const no = el('input', { class: 'input input-sm tut-a-no', type: 'number', min: 1, max: items.length, value: n + 1, 'aria-label': _t('順序') });
+          no.addEventListener('change', async () => {
+            const to = Math.min(items.length, Math.max(1, Math.round(Number(no.value)) || n + 1)) - 1;
+            if (to === n) { no.value = n + 1; return; }
+            const ids = items.map(x => x.id);
+            ids.splice(to, 0, ...ids.splice(n, 1));
+            try { await api('/api/tutorials/order', { method: 'POST', body: { ids } }); } catch (e) { toast(e.message, true); }
+            paint();
+          });
+          const who = el('select', { class: 'input input-sm', 'aria-label': _t('誰看得到') },
+            ...[['all', _t('所有人')], ['admin', _t('只有系統管理員')], ['server', _t('所有人（單機版除外）')]].map(([v, t]) => el('option', { value: v, text: t, selected: v === it.audience })));
+          who.addEventListener('change', async () => { if (!(await put(it, { audience: who.value }))) who.value = it.audience; });
+          const open = el('a', { class: 'icon-btn', href: '/#/tutorials/' + it.id, target: '_blank', title: _t('觀看'), 'aria-label': _t('觀看'), html: svg('play') });
+          const del = el('button', { class: 'icon-btn danger', type: 'button', title: _t('刪除'), 'aria-label': _t('刪除'), html: svg('trash') });
+          del.addEventListener('click', async () => {
+            if (!(await confirmDialog(_t('刪除影片「{0}」？', it.title), _t('影片和字幕檔會從伺服器刪除，無法復原。'), _t('刪除')))) return;
+            try { await api('/api/tutorials/' + it.id, { method: 'DELETE' }); toast(_t('已刪除')); } catch (e) { toast(e.message, true); }
+            paint();
+          });
+          const len = it.seconds == null ? '' : `${Math.floor(it.seconds / 60)}:${String(it.seconds % 60).padStart(2, '0')} · `;
+          return el('div', { class: 'tut-a-row' }, no,
+            el('div', { class: 'tut-a-text' }, text(it, 'title', _t('標題'), 200), text(it, 'desc', _t('說明（可不填）'), 1000),
+              el('span', { class: 'hint', text: `${len}${mb(it.size)} MB · ${it.vtt ? _t('有字幕檔') : _t('沒有字幕檔')} · ${it.updated || ''}` }),
+              ...(it.missing ? [el('span', { class: 'tut-a-miss', text: _t('檔案不見了，請重新上傳') })] : [])),
+            who, el('div', { class: 'tut-a-btns' }, open, del));
+        }));
+    }
+    paint();
+  }
+
   async function renderReports() {
     const body = $('stage-body');
     const box = el('section', { class: 'panel rpt-panel' });
