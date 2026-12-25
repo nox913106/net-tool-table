@@ -2883,7 +2883,6 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .wk-to-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 2px 3px 8px; }
 .wk-to-x { flex: none; width: 24px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-3); font-size: 11px; cursor: pointer; }
 .wk-to-x:hover, .wk-to-x:focus-visible { color: var(--danger); }
-.wk-boss { justify-self: start; align-self: flex-start; }
 .wk-mail-view { min-width: 0; max-height: 62vh; overflow: auto; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; }
 .wk-mail { min-width: 560px; padding: 16px 18px; background: #fff; color: #1c231f; }
 @media (max-width: 860px) {

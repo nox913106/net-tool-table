@@ -177,8 +177,8 @@
 
   /** Recipients like in Outlook: typing searches the address book (accounts here, AD / Entra), a choice or a typed
    *  address becomes a bubble with ✕. value(): the people; flush(): what is still typed (text left over = not an address). */
-  function mailBox(id, text, onChange) {
-    let list = [], found = [], at = 0, moved = false, timer = null, seq = 0, ready = false;
+  function mailBox(id, text) {
+    let list = [], found = [], at = 0, moved = false, timer = null, seq = 0;
     const input = el('input', { id, type: 'text', autocomplete: 'off', spellcheck: 'false', role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list' });
     const box = el('div', { class: 'input wk-to' }, input);
     const pop = el('div', { class: 'mention-pop wk-to-pop', role: 'listbox', hidden: true });
@@ -188,14 +188,14 @@
       box.querySelectorAll('.wk-to-chip').forEach(x => x.remove());
       list.forEach(p => {
         const x = el('button', { class: 'wk-to-x', type: 'button', tabindex: '-1', 'aria-label': _t('移除 {0}', p.name || p.email), text: '✕' });
-        x.addEventListener('click', () => { list = list.filter(o => o !== p); paint(); onChange?.(); input.focus(); });
+        x.addEventListener('click', () => { list = list.filter(o => o !== p); paint(); input.focus(); });
         input.before(el('span', { class: 'wk-to-chip', title: p.email }, el('span', { class: 'wk-to-name', text: p.name || p.email }), x));
       });
       input.placeholder = list.length ? '' : _t('輸入姓名或信箱搜尋');
     };
     const add = p => {
       if (has(p.email)) return;
-      list.push(p); paint(); if (ready) onChange?.();
+      list.push(p); paint();
       if (!p.name) api('/api/weekly/mailbook?q=' + encodeURIComponent(p.email)).then(r => {        // a typed address: show whose it is
         const hit = (r || []).find(x => x.email.toLowerCase() === p.email.toLowerCase());
         if (hit && hit.name !== hit.email && list.includes(p)) { p.name = hit.name; paint(); }
@@ -256,7 +256,7 @@
         else if (!pop.hidden) { e.preventDefault(); pick(at); }
         else if (e.key === 'Enter') e.preventDefault();
       } else if (e.key === ' ' && person(input.value)) { e.preventDefault(); hide(); flush(); }
-      else if (e.key === 'Backspace' && !input.value && list.length) { e.preventDefault(); list.pop(); paint(); onChange?.(); }
+      else if (e.key === 'Backspace' && !input.value && list.length) { e.preventDefault(); list.pop(); paint(); }
     });
     input.addEventListener('blur', () => { flush(); setTimeout(() => { if (document.activeElement !== input) hide(); }, 120); });
     box.addEventListener('mousedown', e => { if (e.target === box) { e.preventDefault(); input.focus(); } });
@@ -266,7 +266,6 @@
     gone.observe(document.body, { childList: true, subtree: true });
     text.split(SPLIT).map(person).filter(Boolean).forEach(add);
     paint();
-    ready = true;
     return { box, input, add, has, flush, value: () => list, text: () => list.map(p => p.name ? `${p.name.replace(new RegExp(SPLIT, 'g'), ' ')} <${p.email}>` : p.email).join('; ') };
   }
 
@@ -303,17 +302,12 @@
     const boss = d.manager?.email ? d.manager.email : '';
     const field = (label, input, hint) => el('label', { class: 'field' }, el('span', { class: 'field-label', text: label }), input, hint ? el('span', { class: 'hint', text: hint }) : null);
     const inp = (v, ph) => el('input', { class: 'input', type: 'text', value: v || '', placeholder: ph || '', autocomplete: 'off' });
-    const who = (id, label, value, extra) => {
-      const b = mailBox(id, value, () => extra?.());
+    const who = (id, label, value) => {
+      const b = mailBox(id, value);
       return Object.assign(b, { field: el('div', { class: 'field' }, el('label', { class: 'field-label', for: id, text: label }), b.box) });
     };
     const to = who('wk-to', _t('收件人'), saved.to || '');
-    const addBoss = el('button', { class: 'btn btn-sm btn-ghost wk-boss', type: 'button' });
-    const cc = who('wk-cc', _t('副本'), saved.cc ?? (boss ? `${d.manager.name.replace(SPLIT, ' ')} <${boss}>` : ''), () => { addBoss.hidden = !boss || cc.has(boss); });
-    addBoss.textContent = _t('＋ 主管 {0}', d.manager?.name || '');
-    addBoss.hidden = !boss || cc.has(boss);
-    addBoss.addEventListener('click', () => cc.add({ name: d.manager.name, email: boss }));
-    cc.field.append(addBoss);
+    const cc = who('wk-cc', _t('副本'), saved.cc ?? (boss ? `${d.manager.name.replace(SPLIT, ' ')} <${boss}>` : ''));
     /** Everything typed is an address: else say which text is not, and stay */
     const allSet = () => {
       const rest = [...to.flush(), ...cc.flush()];
