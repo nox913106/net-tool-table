@@ -2,6 +2,7 @@
 SQLite Database Module for IPMS
 Handles database connection and table creation
 """
+import logging
 import aiosqlite
 import functools
 import os
@@ -43,28 +44,28 @@ SUB_FIELDS = ("title", "status", "assignee_id", "start_at", "due_at", "milestone
 def _capture_sql() -> list:
     """TEMP triggers (this connection only): every change to cards, subtasks and owners → change_log, with the actor."""
     actor = "(SELECT user_id FROM temp.tt_actor LIMIT 1)"
-    upd_t = " ".join(f"""INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new)
+    upd_t = " ".join(f"""INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new)
                          SELECT {actor}, 't', NEW.id, NEW.id, '{f}', OLD.{f}, NEW.{f} WHERE OLD.{f} IS NOT NEW.{f};""" for f in TASK_FIELDS)
-    upd_s = " ".join(f"""INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new)
+    upd_s = " ".join(f"""INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new)
                          SELECT {actor}, 's', NEW.id, NEW.task_id, '{f}', OLD.{f}, NEW.{f}
                          WHERE OLD.{f} IS NOT NEW.{f} AND (NEW.is_task = 1 OR OLD.is_task = 1);""" for f in SUB_FIELDS)
     return [
         f"CREATE TEMP TRIGGER IF NOT EXISTS ttc_t_u AFTER UPDATE ON main.tasks BEGIN {upd_t} END",
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_t_i AFTER INSERT ON main.tasks BEGIN
-            INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 't', NEW.id, NEW.id, '+', NULL, NEW.title); END""",
+            INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 't', NEW.id, NEW.id, '+', NULL, NEW.title); END""",
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_t_d AFTER DELETE ON main.tasks BEGIN
-            INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 't', OLD.id, OLD.id, '-', OLD.title, NULL); END""",
+            INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 't', OLD.id, OLD.id, '-', OLD.title, NULL); END""",
         f"CREATE TEMP TRIGGER IF NOT EXISTS ttc_s_u AFTER UPDATE ON main.task_comments BEGIN {upd_s} END",
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_s_i AFTER INSERT ON main.task_comments BEGIN
-            INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new)
+            INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new)
             VALUES ({actor}, CASE WHEN NEW.is_task = 1 THEN 's' ELSE 'c' END, NEW.id, NEW.task_id, '+', NULL,
                     CASE WHEN NEW.is_task = 1 THEN NEW.title ELSE substr(NEW.body, 1, 200) END); END""",
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_s_d AFTER DELETE ON main.task_comments WHEN OLD.is_task = 1 BEGIN
-            INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 's', OLD.id, OLD.task_id, '-', OLD.title, NULL); END""",
+            INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 's', OLD.id, OLD.task_id, '-', OLD.title, NULL); END""",
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_m_i AFTER INSERT ON main.task_members WHEN NEW.role = 'assignee' BEGIN
-            INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 'm', NEW.user_id, NEW.task_id, 'assignee', NULL, NEW.user_id); END""",
+            INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 'm', NEW.user_id, NEW.task_id, 'assignee', NULL, NEW.user_id); END""",
         f"""CREATE TEMP TRIGGER IF NOT EXISTS ttc_m_d AFTER DELETE ON main.task_members WHEN OLD.role = 'assignee' BEGIN
-            INSERT INTO main.change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 'm', OLD.user_id, OLD.task_id, 'assignee', OLD.user_id, NULL); END""",
+            INSERT INTO change_log (actor_id, tbl, row_id, card_id, field, old, new) VALUES ({actor}, 'm', OLD.user_id, OLD.task_id, 'assignee', OLD.user_id, NULL); END""",
     ]
 
 
@@ -94,7 +95,7 @@ def _activity_sql() -> str:
            "ELSE (SELECT user_id FROM temp.tt_actor LIMIT 1) END")
     auto = "COALESCE((SELECT MAX(kind) FROM temp.tt_auto WHERE kind < 3), 0)"
     live = "NOT EXISTS (SELECT 1 FROM main.sync_ctx) AND NOT EXISTS (SELECT 1 FROM temp.tt_auto WHERE kind = 3)"
-    ins = "INSERT INTO main.task_activity (uid, at, actor_id, task_id, kind, row_uid, label, field, old, new, auto)"
+    ins = "INSERT INTO task_activity (uid, at, actor_id, task_id, kind, row_uid, label, field, old, new, auto)"
 
     def fresh(card):                      # not a card made on this connection (its creation is the one entry)
         return f"NOT EXISTS (SELECT 1 FROM temp.tt_new WHERE id = {card})"
@@ -154,7 +155,7 @@ CREATE TEMP TABLE IF NOT EXISTS tt_actor (user_id INTEGER);
 CREATE TEMP TABLE IF NOT EXISTS tt_auto (kind INTEGER NOT NULL);
 CREATE TEMP TABLE IF NOT EXISTS tt_new (id INTEGER PRIMARY KEY);
 CREATE TEMP TRIGGER IF NOT EXISTS tta_t_i AFTER INSERT ON main.tasks WHEN NOT EXISTS (SELECT 1 FROM main.sync_ctx) BEGIN
-  INSERT OR IGNORE INTO temp.tt_new (id) VALUES (NEW.id);
+  INSERT OR IGNORE INTO tt_new (id) VALUES (NEW.id);
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS tta_t_u AFTER UPDATE OF {', '.join(card_cols)} ON main.tasks WHEN {live} AND {fresh('NEW.id')} BEGIN
   {ins} SELECT {uid}, {at}, {act}, NEW.id, 't', NULL, NULL, x.f, x.o, x.n, {auto}
@@ -167,7 +168,7 @@ WHEN {live} AND (OLD.is_task = 1 OR NEW.is_task = 1) AND {fresh('NEW.task_id')} 
   FROM ({changes(sub_fields)}) x WHERE x.ch;
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS tta_c_i AFTER INSERT ON main.task_comments WHEN {live} AND {fresh('NEW.task_id')} BEGIN
-  UPDATE main.task_comments SET uid = {uid} WHERE id = NEW.id AND uid IS NULL AND NEW.is_task = 1;
+  UPDATE task_comments SET uid = {uid} WHERE id = NEW.id AND uid IS NULL AND NEW.is_task = 1;
   {ins} SELECT {uid}, {at}, {act}, NEW.task_id,
     CASE WHEN NEW.is_task = 1 THEN 's' ELSE 'c' END,
     CASE WHEN NEW.is_task = 1 THEN (SELECT uid FROM main.task_comments WHERE id = NEW.id) ELSE {sub_of.format(c='uid', i='NEW.parent_id')} END,
@@ -348,6 +349,28 @@ _WRITES = re.compile(r"(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:INSERT|UPDATE|DELETE|REPLA
 _SQL_CALLS = {"execute", "executemany", "executescript", "_execute_insert", "_execute_fetchall"}
 
 
+_warned = set()
+
+
+def _warn_once(what: str, e: Exception):
+    if what not in _warned:
+        _warned.add(what)
+        logging.getLogger("tool_table").error("%s: %s (SQLite %s)", what, e, sqlite3.sqlite_version)
+
+
+def activity_since_once(con):
+    """Until 26.20.3 the triggers named their tables "main.…", which older SQLite (3.45: Ubuntu 24.04, the Windows
+    client) refuses inside a trigger: there 活動紀錄 stayed empty although it said since when it was kept. Once per database, there: kept from now on."""
+    if con.execute("SELECT 1 FROM settings WHERE key = '_migr_activity_since'").fetchone():
+        return
+    try:
+        con.execute("CREATE TEMP TRIGGER tt_probe AFTER DELETE ON main.sync_ctx BEGIN DELETE FROM main.sync_ctx WHERE k = -99; END")
+        con.execute("DROP TRIGGER temp.tt_probe")
+    except sqlite3.OperationalError:
+        con.execute("UPDATE settings SET value = strftime('%Y-%m-%d %H:%M:%S', 'now') WHERE key = ?", (ACTIVITY_SINCE,))
+    con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('_migr_activity_since', '1')")
+
+
 class _Db(aiosqlite.Connection):
     """A connection from get_db. The 活動紀錄 triggers go in just before its first write: a connection that only
     reads (most of them) never pays for them. Installed before any write, so never inside a transaction."""
@@ -359,8 +382,8 @@ class _Db(aiosqlite.Connection):
             todo, self._tt_todo = self._tt_todo, None
             try:
                 await super()._execute(self._tt_install, *todo)
-            except Exception:                  # never let the log get in the way of the work itself
-                pass
+            except Exception as e:             # never let the log get in the way of the work itself, but do say so
+                _warn_once("活動紀錄 is not being written", e)
         return await super()._execute(fn, *args, **kwargs)
 
     def _tt_install(self, actor, fresh, system=False):   # (on the connection's thread: one hop)
@@ -391,8 +414,8 @@ async def get_db():
             await db.execute("INSERT INTO temp.tt_actor (user_id) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM temp.tt_actor)",
                              (ACTOR.get(),))
             await db.commit()                  # the request starts outside a transaction (see activity())
-        except Exception:                      # never let notifications get in the way of the work itself
-            pass
+        except Exception as e:                 # never let notifications get in the way of the work itself, but do say so
+            _warn_once("card changes are not reported to Teams", e)
     return db
 
 async def init_db():
@@ -809,6 +832,8 @@ async def init_db():
         con.commit()
         if n:
             print(f"Rich text: {n} older descriptions / comments kept as they were typed")
+        activity_since_once(con)
+        con.commit()
         n = close_open_once(con)
         con.commit()
         if n:

@@ -13,6 +13,7 @@ import asyncio
 import contextvars
 import base64
 import json
+import logging
 import os
 import secrets
 import sqlite3
@@ -27,6 +28,8 @@ from .database import DB_PATH, DB_DIR
 KEY_FILE = DB_DIR / ".secret.key"
 _lock = threading.Lock()
 _cache: dict = {}
+_loaded = False                      # load() has read them all: a key that is not in _cache is not set
+log = logging.getLogger("tool_table")
 
 
 # ------------------------------------------------------------------ secrets
@@ -59,22 +62,32 @@ def decrypt(token: Optional[str], purpose: str) -> str:
 
 
 # ------------------------------------------------------------------ storage
-def _read(key: str) -> dict:
-    if key in _cache:
-        return _cache[key]
-    value = {}
+def load():
+    """Read every internal setting ("_…") into memory: once at start (app/main.py, off the event loop) and after a
+    restore. From then on _read never opens the database, so it can be called anywhere."""
+    global _cache, _loaded
+    con = sqlite3.connect(DB_PATH, timeout=20)
     try:
-        con = sqlite3.connect(DB_PATH)
+        rows = con.execute("SELECT key, value FROM settings WHERE substr(key, 1, 1) = '_'").fetchall()
+    finally:
+        con.close()
+    new = {}
+    for key, raw in rows:
         try:
-            row = con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-        finally:
-            con.close()
-        if row and row[0]:
-            value = json.loads(row[0])
-    except (sqlite3.Error, ValueError):
-        value = {}
-    _cache[key] = value if isinstance(value, dict) else {}
-    return _cache[key]
+            value = json.loads(raw) if raw else {}
+        except ValueError:
+            value = {}
+        new[key] = value if isinstance(value, dict) else {}
+    _cache, _loaded = new, True
+
+
+def _read(key: str) -> dict:
+    if key not in _cache and not _loaded:
+        try:
+            load()
+        except sqlite3.Error as e:              # not remembered: the next read tries again
+            log.warning("settings could not be read: %s", e)
+    return _cache.get(key, {})
 
 
 def _write(key: str, value: dict):
@@ -100,7 +113,13 @@ async def off_loop(fn, *args, **kw):
 
 
 def invalidate():
-    _cache.clear()
+    """The database file was replaced (a restore)."""
+    global _cache, _loaded
+    _cache, _loaded = {}, False
+    try:
+        load()
+    except sqlite3.Error:                       # e.g. a very old backup: read at the first use
+        pass
 
 
 def _merge(cls, stored: dict, env_defaults: dict):

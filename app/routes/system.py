@@ -306,7 +306,7 @@ async def test_teams(body: TeamsTestIn):
         url = teams.channel_url(ch) if ch else ""
     if not url:
         raise HTTPException(status_code=400, detail="請先填寫 Workflow 網址")
-    L = teams.lang()
+    L = await sysconfig.off_loop(teams.lang)
     payload = teams.card("[Test] IPMS → Teams" if L == "en" else "【測試】IPMS → Teams",
                          ["If you can see this, the channel works." if L == "en" else "看到這則訊息，表示這個頻道設定正確。",
                           datetime.now().strftime("%Y-%m-%d %H:%M:%S")], f"{teams.site_url()}/", "ok", "Open" if L == "en" else "開啟")
@@ -334,7 +334,7 @@ async def teams_report_now():
     chans = teams.active_channels("health", c) or teams.active_channels("system", c)
     if not chans:
         raise HTTPException(status_code=400, detail="沒有頻道訂閱「系統狀態報告」或「系統告警」")
-    L = teams.lang(c)
+    L = await sysconfig.off_loop(teams.lang, c)
     items = await asyncio.get_running_loop().run_in_executor(None, lambda: monitor.checks(c, True, True, L))
     from dataclasses import replace as _replace
     payload = monitor.report(items, _replace(c, health_only_abnormal=False), L)   # always a full report when asked

@@ -109,8 +109,8 @@ async def _config_checks(lang: str = "zh-TW", net: Optional[dict] = None) -> Lis
                    str(sysconfig.KEY_FILE) if sysconfig.KEY_FILE.exists()
                    else Z("還沒有產生（第一次儲存密碼時自動建立）", "Not created yet (created the first time a password is saved)")))
     from . import ai
-    s_ai, rows = ai.settings(), ai.providers()
-    n_ok = sum(1 for p in rows if not ai.blocked_reason(p, s_ai))
+    s_ai, rows = ai.settings(), await asyncio.to_thread(ai.providers)          # (they read the database: not on the event loop)
+    n_ok = await asyncio.to_thread(lambda: sum(1 for p in rows if not ai.blocked_reason(p, s_ai)))
     n_cloud, n_onprem = sum(1 for p in rows if p.get('location') == 'cloud'), sum(1 for p in rows if p.get('location') == 'onprem')
     out.append(_it(Z("背景工作", "Background work"), "ai", Z("AI 接入點", "AI services"),
                    "ok" if not s_ai["enabled"] or n_ok else "warn",

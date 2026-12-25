@@ -229,7 +229,7 @@ async def tick(now: Optional[float] = None) -> int:
         return 0
     slow = now - _last["slow"] >= 600
     hourly = now - _last["hourly"] >= 3600
-    L = teams.lang(c)
+    L = await sysconfig.off_loop(teams.lang, c)
     items = await asyncio.get_running_loop().run_in_executor(None, lambda: checks(c, slow, hourly, L))
     if slow:
         _last["slow"] = now
@@ -241,7 +241,7 @@ async def tick(now: Optional[float] = None) -> int:
             _last["results"][it["key"]] = it
     have = {it["key"] for it in items}
     items += [v for k, v in _last["results"].items() if k not in have]
-    st = _state()
+    st = await sysconfig.off_loop(_state)
     sent = 0
     en = L == "en"
     base = teams.site_url(c)
@@ -274,7 +274,7 @@ async def tick(now: Optional[float] = None) -> int:
             checks_st[it["key"]] = {"level": "ok", "at": now}
         elif lvl != "ok":
             checks_st[it["key"]] = {**prev, "level": lvl}
-    _save_state(st)
+    await sysconfig.off_loop(_save_state, st)
     from .database import get_db
     db = await get_db()
     try:
@@ -286,7 +286,7 @@ async def tick(now: Optional[float] = None) -> int:
         # the scheduled report
         if want_report and _report_due(c, st):
             st["report"] = datetime.now().isoformat(timespec="minutes")
-            _save_state(st)
+            await sysconfig.off_loop(_save_state, st)
             payload = report(items, c, L)
             if payload:
                 for ch in want_report:

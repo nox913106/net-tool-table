@@ -253,7 +253,7 @@ async def digest(now: Optional[float] = None) -> int:
         cur = await db.execute(f"""SELECT card_id FROM change_log GROUP BY card_id
                                    HAVING MAX(at) <= datetime('now', '-{quiet} seconds')""")
         cards = [r[0] for r in await cur.fetchall()]
-        L = lang(c)
+        L = await sysconfig.off_loop(lang, c)
         base = site_url(c)
         sent = 0
         for card_id in cards:

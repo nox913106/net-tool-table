@@ -67,10 +67,11 @@ async def overview(_: dict = Depends(require_admin)):
     en = i18n.lang() == "en"                # the presets and choices are the server's own words
     T = lambda v: i18n.translate(v).replace("、", ", ") if en and isinstance(v, str) else v
     presets = {k: {f: (T(v) if f in ("label", "hint", "base_url") else v) for f, v in p.items()} for k, p in ai.PRESETS.items()}
+    shown = await _run(lambda: [ai.public(p, s) for p in rows])
     names = lambda d: {k: T(v) for k, v in d.items()}
-    return {"settings": _shown_settings(s), "providers": [{**x, "blocked": T(x["blocked"])} for x in (ai.public(p, s) for p in rows)],
+    return {"settings": _shown_settings(s), "providers": [{**x, "blocked": T(x["blocked"])} for x in shown],
             "presets": presets, "groups": names(ai.GROUPS), "kinds": names(ai.KINDS), "billing": names(ai.BILLING),
-            "locations": names(ai.LOCATIONS), "usable": sum(1 for p in rows if not ai.blocked_reason(p, s))}
+            "locations": names(ai.LOCATIONS), "usable": sum(1 for x in shown if not x["blocked"])}
 
 
 @router.put("/settings")
@@ -109,7 +110,7 @@ async def add_provider(body: ProviderIn, request: Request, _: dict = Depends(req
         raise HTTPException(status_code=400, detail=str(e))
     request.state.audit_target = p["name"]
     request.state.audit_detail = f"{ai.LOCATIONS.get(p['location'])}／{ai.KINDS.get(p['kind'])}／{p.get('model') or p.get('deployment')}"
-    return ai.public(p)
+    return await _run(ai.public, p)
 
 
 @router.put("/providers/{pid}")
@@ -124,7 +125,7 @@ async def change_provider(pid: int, body: ProviderIn, request: Request, _: dict 
     request.state.audit_target = p["name"]
     changed = [k for k in ai.FIELDS if k in body.values and str(old.get(k)) != str(p.get(k))]
     request.state.audit_detail = ("修改 " + "、".join(changed) if changed else "") + ("；金鑰已更換" if body.api_key else "；金鑰已清除" if body.api_key == "" else "")
-    return ai.public(p)
+    return await _run(ai.public, p)
 
 
 @router.delete("/providers/{pid}")

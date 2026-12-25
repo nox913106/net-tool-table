@@ -1027,7 +1027,7 @@ async def tick():
             await aipm_my.daily()
     except Exception:  # noqa: BLE001
         log.exception("aipm personal")
-    if not ai.usable():
+    if not await asyncio.to_thread(ai.usable):
         return
     today = now.date().isoformat()
     db = await get_db()

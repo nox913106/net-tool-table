@@ -21,22 +21,39 @@ env:
 
 jobs:
   api:
-    name: Server and API
+    name: Server and API (${{ matrix.system }})
     runs-on: ubuntu-latest
+    container: ${{ matrix.system }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # the systems we support (docs/INSTALL.md), each with its own Python and SQLite: an older SQLite refuses things a newer one allows
+        system: ['ubuntu:22.04', 'debian:12', 'ubuntu:24.04', 'debian:13']
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq python3 python3-venv openssl ca-certificates tzdata > /dev/null
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install -q -r requirements-dev.txt
+          /opt/venv/bin/python -c "import sys, sqlite3; print('Python', sys.version.split()[0], 'SQLite', sqlite3.sqlite_version)"
+      - run: /opt/venv/bin/python -m pytest
+
+  source:
+    name: Texts and syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'                 # the version inside the Windows client
-          cache: pip
-          cache-dependency-path: requirements*.txt
-      - run: pip install -r requirements-dev.txt
+          python-version: '3.12'
       - name: Every text has its English
         run: python scripts/i18n.py check
       - name: JavaScript syntax
         run: for f in frontend/assets/js/*.js frontend/sw.js; do node --check "$f" || exit 1; done
-      - run: python -m pytest
 
   ui:
     name: Browser

@@ -37,5 +37,20 @@ def test_how_long_the_audit_log_is_kept(boss):
     assert boss.get("/api/system/audit")["keep"] == 400
 
 
+def test_an_ai_service(boss):
+    p = boss.post("/api/ai/providers", {"values": {"name": "測試服務", "kind": "openai", "location": "onprem", "base_url": "http://127.0.0.1:9", "model": "none"}})
+    assert p["blocked"] is not None and "api_key_enc" not in p
+    assert [x["name"] for x in boss.get("/api/ai")["providers"]] == ["測試服務"]
+    was = boss.get("/api/ai")["settings"]["enabled"]
+    boss.put("/api/ai/settings", {"enabled": True})
+    try:
+        boss.get("/api/aipm-my")
+        boss.get(f"/api/aipm/{boss.card('AI 專案', kind='project')}")
+        boss.get("/api/system/status")
+    finally:
+        boss.put("/api/ai/settings", {"enabled": was})
+    boss.call("DELETE", f"/api/ai/providers/{p['id']}")
+
+
 def test_a_check_of_the_system(boss):
     assert boss.get("/api/system/status")["items"]

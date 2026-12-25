@@ -14,6 +14,7 @@ administrator with edit rights over it (aipm.can_approve), and never on an item 
 Everyone sees only the messages and items about cards they can already see.
 Every change uses the board's route functions with the approver's request, so the usual permissions apply too.
 """
+import asyncio
 import json
 from typing import List, Optional
 
@@ -104,7 +105,7 @@ async def state(root: dict, request: Request) -> dict:
         for x in ((m["payload"] or {}).get("proposals") or []) if isinstance(m["payload"], dict) else []:
             aipm.shown(x)
     s = ai.settings()
-    pool = ai.usable() if s["enabled"] else []
+    pool = await asyncio.to_thread(ai.usable) if s["enabled"] else []
     return {"root": {k: root[k] for k in ("id", "title", "kind", "status")}, "history": root.get("history", False),
             "enabled": aipm.enabled() and bool(pool), "me": user.get("id"),
             "vision": any(ai.sees_images(p, s) for p in pool),

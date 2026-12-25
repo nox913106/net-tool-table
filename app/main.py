@@ -122,6 +122,8 @@ async def _scheduler():
 async def lifespan(app: FastAPI):
     import asyncio
     await init_db()
+    from . import sysconfig
+    await asyncio.get_running_loop().run_in_executor(None, sysconfig.load)
     from .routes.tasks import rollup_all
     try:                                    # once, after the upgrade that introduced summary cards; since then a
         from .database import get_db       # status set by hand must survive restarts

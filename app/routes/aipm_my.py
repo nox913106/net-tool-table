@@ -10,6 +10,7 @@
   POST /api/aipm-my/closures/{id}/draft    賈維斯 drafts the 結案摘要       POST .../closures/{id}/align   align
   POST /api/aipm-my/closures/{id}/skip     no 結案摘要 for this one        POST .../closures/skip         for all waiting (up to `last`)
 """
+import asyncio
 import json
 from typing import Dict, List, Optional
 
@@ -98,7 +99,7 @@ async def overview(request: Request):
         for x in ((m["payload"] or {}).get("sent") or []) if isinstance(m["payload"], dict) else []:
             aipm.shown(x)
     s = ai.settings()
-    pool = ai.usable() if s["enabled"] else []
+    pool = await asyncio.to_thread(ai.usable) if s["enabled"] else []
     targets = []
     try:
         snap = await M.context(request)
