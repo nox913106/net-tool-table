@@ -118,7 +118,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 | Chakra Petch | 500/600/700 | `OFL-ChakraPetch.txt` |
 | JetBrains Mono | 400/500/700 | `OFL-JetBrainsMono.txt` |
 | Orbitron | 700/900（只用在 HUD 時鐘） | `OFL-Orbitron.txt` |
-| Roboto Mono Bold | 700 | **缺授權檔**（Roboto Mono 為 Apache-2.0；重用時補上） |
+| Roboto Mono Bold | 700 | `LICENSE-RobotoMono.txt`（這一版為 Apache-2.0，不是 OFL） |
 
 內文用系統 CJK 字型（"Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui）。UI 圖示是 `common.js` 內約 70 個 inline SVG 線條圖示（24×24、`stroke=currentColor`），用 `TT.svg(name)` 取得，沒有 icon font。
 
@@ -925,7 +925,6 @@ repo 內可重跑的檢查：
 - LDAP 只支援單一伺服器 URL（公司標準要多台 DC 切換）。
 - `requirements.txt` 大多只有下限，建置結果不可完全重現。
 - `README.md` 的專案結構樹不完整（以本文件第 4 節為準）。
-- Roboto Mono 字型缺授權檔。
 
 ### 10.7 本機開發
 
