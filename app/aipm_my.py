@@ -45,7 +45,7 @@ PERSONAL_INDEX = "CREATE INDEX IF NOT EXISTS idx_aipm_personal ON aipm_personal(
 
 
 def personal_user_optional(con) -> bool:
-    """Before 26.16.4 aipm_personal.user_id was NOT NULL, so a copy not linked to a server could not keep a message.
+    """Before 26.16.6 aipm_personal.user_id was NOT NULL, so a copy not linked to a server could not keep a message.
     SQLite cannot drop NOT NULL: the table is rebuilt with its rows, all or nothing. con: a sqlite3 connection
     (init_db at start, backup.restore on the restored file). Returns whether it was rebuilt."""
     if not any(r[1] == "user_id" and r[3] for r in con.execute("PRAGMA table_info(aipm_personal)")):
