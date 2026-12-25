@@ -3,7 +3,8 @@ name: Windows portable build
 # Builds the Windows client on a Windows runner — official python.org embeddable Python + the app,
 # no custom-compiled .exe (PyInstaller executables get deleted by corporate antivirus as a false
 # positive) — starts it to make sure it really serves the portal, then publishes the installer
-# (IPMS-Setup-<ver>.exe, Inno Setup, no admin rights) and the portable IPMS-windows-x64.zip:
+# (IPMS-Setup-<ver>.exe, Inno Setup, no admin rights) and the portable IPMS-windows-x64.zip,
+# but only when the automated tests (tests.yml) pass as well; otherwise the release keeps the previous files:
 #   push to main  → release "latest" (asset replaced on every build)
 #   push tag v*   → release for that tag
 on:
@@ -13,13 +14,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: windows-portable-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   build:
     runs-on: windows-latest
     steps:
@@ -192,8 +196,19 @@ jobs:
             portable/output/IPMS-windows-x64.zip
             portable/output/IPMS-Setup-*.exe
 
+  publish:
+    needs: [tests, build]                     # one of them failed or was cancelled: nothing is published
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: IPMS-windows-x64
+          path: portable/output
       - name: Publish to GitHub Releases
-        if: github.event_name == 'push'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

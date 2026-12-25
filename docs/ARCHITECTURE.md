@@ -923,7 +923,7 @@ repo 內可重跑的檢查：
 
 ### 10.6 已知缺口（新系統建議補上）
 
-- 回歸測試還沒涵蓋：單機版同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗目前不會擋住 Windows 版發佈或伺服器升級。
+- 回歸測試還沒涵蓋：單機版同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗會擋下 GitHub 上的 Windows 版發佈（`windows-portable.yml` 的 `publish` 要等 `tests` 與 `build` 都通過）；伺服器升級直接抓 main，不受影響，而已安裝的單機版是跟著伺服器更新的。
 - 沒有 lint／formatter 設定。
 - SQLite 沒開 WAL（一般連線等鎖最多 20 秒）。
 - 限速、Entra PENDING、連結代碼在記憶體內（單 worker 前提）。

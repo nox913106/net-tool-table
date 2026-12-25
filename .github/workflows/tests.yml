@@ -4,8 +4,9 @@ name: Tests
 # nothing here reaches a real server or needs a secret.
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: ['claude/**']                   # main and version tags: called by windows-portable.yml, which publishes only if these pass
   pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
