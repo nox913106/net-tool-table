@@ -2497,6 +2497,7 @@
     const LOC = { cloud: _t('雲端'), onprem: _t('地端') };
     const locBadge = l => el('span', { class: `ai-loc ai-loc-${l}`, text: LOC[l] || l });
     const S = D.settings;
+    const jarvis = !!state.me?.auth;            // 賈維斯 (and the screenshots only it uses): the server edition only
 
     // ---------------- settings
     const sf = {
@@ -2520,9 +2521,9 @@
       try {
         await api('/api/ai/settings', { method: 'PUT', body: { enabled: sf.enabled.querySelector('input').checked, allow_cloud: sf.allow_cloud.querySelector('input').checked, mode,
           timeout: Number(sf.timeout.value), max_output_tokens: Number(sf.max_output_tokens.value), temperature: Number(sf.temperature.value), system_prompt: sf.system_prompt.value,
-          images_to_cloud: sf.images_to_cloud.querySelector('input').checked, aipm_enabled: sf.aipm_enabled.querySelector('input').checked,
-          aipm_patrol: sf.aipm_patrol.value || '08:30', aipm_daily: sf.aipm_daily.querySelector('input').checked,
-          aipm_autostart: sf.aipm_autostart.querySelector('input').checked } });
+          ...(jarvis ? { images_to_cloud: sf.images_to_cloud.querySelector('input').checked, aipm_enabled: sf.aipm_enabled.querySelector('input').checked,
+            aipm_patrol: sf.aipm_patrol.value || '08:30', aipm_daily: sf.aipm_daily.querySelector('input').checked,
+            aipm_autostart: sf.aipm_autostart.querySelector('input').checked } : {}) } });
         toast(_t('已儲存')); route();
       } catch (e) { toast(e.message, true); }
     });
@@ -2534,11 +2535,12 @@
       el('div', { class: 'sys-form' }, field(_t('逾時（秒）'), sf.timeout), field(_t('每次最多輸出（token）'), sf.max_output_tokens),
         field(_t('溫度（只送給勾選「傳送溫度」的服務）'), sf.temperature)),
       field(_t('系統提示詞（預設）'), sf.system_prompt, _t('功能沒有指定時使用；用來約束語氣、語言與「只根據提供的內容回答」')),
-      sf.images_to_cloud,
-      el('h4', { class: 'sys-sub', text: _t('賈維斯') }),
-      el('p', { class: 'hint', text: _t('賈維斯會讀整個專案、預估風險、追問、建議補充的工作與截圖紀錄；專案有變動時（每 10 分鐘檢查，同一專案最多每 30 分鐘一次）與每天的巡檢時間會主動檢視。硬性規則：賈維斯不會自己改任何東西，每一項變更都要專案負責人或看板管理人（看板總管理者 RW、該部門的部門看板管理者 RW）核准，已完成或取消的項目不會被變更；通知只送給相關、而且本來就看得到該卡片的帳號。') }),
-      sf.aipm_enabled, sf.aipm_daily, sf.aipm_autostart,
-      el('div', { class: 'sys-form' }, field(_t('每日巡檢時間'), sf.aipm_patrol, _t('進行中的專案每天檢視一次，結果通知專案負責人'))),
+      ...(jarvis ? [
+        sf.images_to_cloud,
+        el('h4', { class: 'sys-sub', text: _t('賈維斯') }),
+        el('p', { class: 'hint', text: _t('賈維斯會讀整個專案、預估風險、追問、建議補充的工作與截圖紀錄；專案有變動時（每 10 分鐘檢查，同一專案最多每 30 分鐘一次）與每天的巡檢時間會主動檢視。硬性規則：賈維斯不會自己改任何東西，每一項變更都要專案負責人或看板管理人（看板總管理者 RW、該部門的部門看板管理者 RW）核准，已完成或取消的項目不會被變更；通知只送給相關、而且本來就看得到該卡片的帳號。') }),
+        sf.aipm_enabled, sf.aipm_daily, sf.aipm_autostart,
+        el('div', { class: 'sys-form' }, field(_t('每日巡檢時間'), sf.aipm_patrol, _t('進行中的專案每天檢視一次，結果通知專案負責人')))] : []),
       el('div', { class: 'sys-actions' }, saveS));
 
     // ---------------- services
@@ -2679,7 +2681,7 @@
         (rowsFor.quota = field(_t('每期 token 額度（0 = 不限）'), txt('monthly_token_quota', { type: 'number', min: '0' }))),
         field(_t('每期起算日（每月幾號）'), txt('reset_day', { type: 'number', min: '1', max: '28' })),
         el('div', { class: 'field span-all' }, f.send_temperature),
-        el('div', { class: 'field span-all' }, f.vision),
+        jarvis ? el('div', { class: 'field span-all' }, f.vision) : null,
         el('div', { class: 'span-all' }, field(_t('額外參數（JSON，合併到請求內容）'), f.extra_body, _t('例如 Claude 的 {"output_config": {"effort": "high"}}，或 OpenAI 相容服務的 {"top_p": 0.9}'))),
         el('div', { class: 'span-all' }, field(_t('備註'), f.note)));
       const paint = () => {

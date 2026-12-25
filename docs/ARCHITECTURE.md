@@ -437,7 +437,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | 每分鐘 | `backup.run_scheduled`（executor）、`projects.run_daily_if_due` | 兩版 |
 | 每分鐘 | `monitor.tick` | 伺服器 |
 | 每 5 分鐘（`tick % 5 == 3`） | `dirsync`（依 AD 驗證設定的間隔） | 伺服器 |
-| 每 10 分鐘（`tick % 10 == 3`） | `aipm.start_tick`（AI PM 審視與巡檢） | 兩版 |
+| 每 10 分鐘（`tick % 10 == 3`） | `aipm.start_tick`（AI PM 審視與巡檢） | 伺服器 |
 | 每小時（`tick % 60` = 5 / 7 / 9 / 11） | 孤兒圖片清理／儀表板 snapshot／稽核清除檢查／健康檢查 | 兩版 |
 | 每 10 秒（`_teams_loop`） | `teams.flush()`，每 3 輪 `teams.digest()` | 伺服器 |
 
@@ -470,7 +470,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 
 ### 5.15 通知
 
-- **站內通知**：`notifications` 表（kind：assigned、mention、comment、subtask、project、card，以及 AI PM 的 aipm、aipm_my、aipm_close），`/api/notifications` 列出與標已讀；會同步到單機版。
+- **站內通知**：`notifications` 表（kind：assigned、mention、comment、subtask、project、card，以及 AI PM 的 aipm、aipm_my、aipm_close），`/api/notifications` 列出與標已讀；會同步到單機版（AI PM 的三種除外）。
 - **Teams**（`app/teams.py`）：Teams Workflow「收到 webhook 時張貼到頻道」URL（不需 Entra app）、Adaptive Cards；每個頻道可選事件（changes / project / system / health）與範圍；URL 加密存放；`teams_queue` 最多重試 3 次；變更彙整在安靜 `quiet_seconds`（60）秒後送出。
 - **沒有 e-mail**：沒有 Graph sendMail 或 SMTP 實作。
 
@@ -678,6 +678,7 @@ TT.api(path, { method, body, form })
 | 長輪詢 `/api/sync/wait` | 有 | 有 |
 | 公用節點 | 管理員維護、`visible_to` 生效 | 連結後唯讀 |
 | 本機程式（`app/localapps.py`） | 無 | 有，四道檢查：LOCAL_APPS、loopback 來源、loopback Host（防 DNS rebinding）、X-Tool-Table |
+| 賈維斯（`aipm*.py`、`aipm*.js`，v26.17.0 起） | 有 | 無：router 不註冊、背景檢視（含開始日自動開工）不跑、首頁不載入 `aipm*.js`（`window.TTAIPM` 不存在 = 所有入口與說明都不出現）、`aipm*` 通知不同步也不列出 |
 | 網頁升級 | 有 | 無（改由自我更新） |
 | 後台 `[auth]` 面板 | 顯示 | 隱藏 |
 
@@ -722,7 +723,7 @@ TT.api(path, { method, body, form })
 
 ### 7.5 規則：伺服器版與單機版不能有功能差異
 
-這是專案擁有者定的規則：除了「本質上只屬於某一版」的部分（登入與帳號管理、主機監控、網頁升級、本機程式啟動），功能必須兩版都有。目前維持一致的做法：
+這是專案擁有者定的規則：除了「本質上只屬於某一版」的部分（登入與帳號管理、主機監控、網頁升級、本機程式啟動、賈維斯），功能必須兩版都有。目前維持一致的做法：
 
 - **同一份程式碼、同一個 schema**：只有一個開關，沒有分支或兩套檔案；新功能寫一次就兩版都有。
 - **同一份前端**：`portable/build_portable.py` 用 `shutil.copytree` 複製整個 `frontend/`；前端在執行期判斷版本（`TT.me()`、`auth` 旗標、`TT.localStatus()`）。

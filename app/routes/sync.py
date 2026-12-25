@@ -1351,11 +1351,12 @@ async def _notes_in(db, notes: dict, user: dict):
 
 
 async def _notes_out(db, user: dict) -> list:
-    """The account's own notifications for its copies' 🔔."""
+    """The account's own notifications for its copies' 🔔 (賈維斯's stay here: a copy has no 賈維斯)."""
     await db.execute("UPDATE notifications SET uid = lower(hex(randomblob(12))) WHERE uid IS NULL AND user_id = ?", (user["id"],))
     cur = await db.execute("""SELECT n.uid, n.kind, n.text, n.read, n.created_at, t.uid AS task, a.username AS actor
                               FROM notifications n LEFT JOIN tasks t ON t.id = n.task_id LEFT JOIN users a ON a.id = n.actor_id
-                              WHERE n.user_id = ? ORDER BY n.id DESC LIMIT 200""", (user["id"],))
+                              WHERE n.user_id = ? AND n.kind NOT IN ('aipm', 'aipm_my', 'aipm_close')
+                              ORDER BY n.id DESC LIMIT 200""", (user["id"],))
     return [dict(r) for r in await cur.fetchall()]
 
 

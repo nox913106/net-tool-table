@@ -1008,8 +1008,8 @@ def start_tick():
 
 
 async def tick():
-    """Called every 10 minutes by the scheduler: closures to align, the daily personal check-in and 巡檢 at the
-    巡檢 time, reviews after changes. 開始日自動開工 runs even with the AI features off: it needs no model."""
+    """Called every 10 minutes by the scheduler, on the server edition only: closures to align, the daily personal
+    check-in and 巡檢 at the 巡檢 time, reviews after changes. 開始日自動開工 runs even with the AI features off: it needs no model."""
     from . import aipm_my
     now = datetime.now()
     s = ai.settings()

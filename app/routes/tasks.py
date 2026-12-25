@@ -4333,10 +4333,12 @@ async def list_notifications(request: Request):
     user = current_user(request)
     if user.get("id") is None:
         return []
+    # a standalone copy has no 賈維斯: what it was told about before 26.17.0 is not shown
+    mine = "n.user_id = ?" + ("" if C.AUTH else " AND n.kind NOT IN ('aipm', 'aipm_my', 'aipm_close')")
     db = await get_db()
     try:
-        cur = await db.execute("""SELECT n.id, n.task_id, n.kind, n.text, n.read, n.created_at
-                                  FROM notifications n WHERE n.user_id = ? ORDER BY n.read, n.id DESC LIMIT 50""", (user["id"],))
+        cur = await db.execute(f"""SELECT n.id, n.task_id, n.kind, n.text, n.read, n.created_at
+                                  FROM notifications n WHERE {mine} ORDER BY n.read, n.id DESC LIMIT 50""", (user["id"],))
         return [dict(r) for r in await cur.fetchall()]
     finally:
         await db.close()

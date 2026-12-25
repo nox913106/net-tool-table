@@ -342,12 +342,8 @@ async def _finish_link(server: str, verify: bool, res: dict, sent: float, old: d
         for table in ("task_comments", "task_time", "task_images"):
             await db.execute(f"UPDATE {table} SET user_id = ? WHERE user_id IS NULL", (uid,))
         await db.execute("UPDATE task_activity SET actor_id = ? WHERE actor_id IS NULL AND auto = 0", (uid,))
-        for table in ("aipm_personal", "aipm_uploads", "aipm_meetings"):       # 我的賈維斯: the conversation goes on
-            await db.execute(f"UPDATE {table} SET user_id = ? WHERE user_id IS NULL", (uid,))
-        if not old.get("user"):                      # first link: this computer's links become my 個人區, its closures mine
+        if not old.get("user"):                      # first link: this computer's links become my 個人區
             await db.execute("UPDATE nodes SET owner_id = ? WHERE owner_id IS NULL", (uid,))
-            await db.execute("UPDATE aipm_closures SET user_id = ? WHERE user_id IS NULL", (uid,))
-            await db.execute("UPDATE aipm_closures SET aligned_by = ? WHERE aligned_by IS NULL AND aligned = 1", (uid,))
         await sync.seed_dirty(db)
         await sync.set_state(db, "server", server)
         await sync.set_state(db, "token", _protect(token))
