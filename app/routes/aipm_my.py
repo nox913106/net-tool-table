@@ -19,6 +19,7 @@ from .. import ai, aipm, i18n, richtext
 from .. import aipm_my as M
 from ..auth import current_user
 from ..database import get_db
+from ..period import Zone, local_day_of_stamp
 
 router = APIRouter(prefix="/api/aipm-my", tags=["aipm"])
 
@@ -275,7 +276,7 @@ async def draft_closure(cid: int, request: Request):
     finally:
         await db.close()
     plain = [(r["created_at"], richtext.to_plain(r["body"], links="name (url)").strip()) for r in rows]
-    notes = "\n".join(f"- {str(at)[:10]} {body[:500]}" for at, body in plain if body)
+    notes = "\n".join(f"- {local_day_of_stamp(at, Zone()) or ''} {body[:500]}" for at, body in plain if body)
     prompt = (f"項目「{c['title']}」已完成（{str(c['closed_at'] or '')[:10]}）。請根據下面的說明與紀錄，寫一段結案摘要（繁體中文，5–8 行）："
               f"做了什麼、結果、是否達到完成條件、留下了哪些紀錄、遺留事項或後續注意。不知道的不要編造，缺的寫「待補」。\n\n"
               f"檢查：{'；'.join(('✓' if x['ok'] else '✗') + x['text'] for x in checks)}\n\n說明與紀錄：\n{notes[:12000] or '（沒有）'}")

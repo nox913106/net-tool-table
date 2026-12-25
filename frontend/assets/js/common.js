@@ -425,6 +425,16 @@ const TT = (() => {
   /** “使用者＋系統管理”: the level, plus 系統管理 when the account has it (app/roles.py) */
   const roleText = u => (ROLE[u.role] || u.role) + (u.sys_admin && !['superadmin', 'guest'].includes(u.role) ? _t('＋系統管理') : '');
   const nameOf = p => (p && (p.name || p.display_name || p.username)) || '';
+  /** A time stamp the database wrote in UTC (CURRENT_TIMESTAMP, or one with its own Z / +08:00) → local 'YYYY-MM-DD HH:MM'.
+   *  Not for columns stored in local time (稽核, AI and 備份 tables: strftime(…, 'localtime')). */
+  const utcLocalFull = v => {
+    const s = v ? String(v) : '';
+    if (s.length <= 10) return s;
+    const d = new Date(s.replace(' ', 'T') + (/(Z|[+-]\d\d:?\d\d)$/i.test(s) ? '' : 'Z')), p = n => String(n).padStart(2, '0');
+    return isNaN(d) ? s.slice(0, 16) : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  /** the same without the year: 'MM-DD HH:MM' (comments, 🔔, the sync log) */
+  const utcLocalShort = v => utcLocalFull(v).slice(5);
   function avatar(person, size = 24) {
     const name = nameOf(person) || '?';
     let h = 0;
@@ -1444,7 +1454,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, userMenu, avatar, nameOf, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, userMenu, avatar, nameOf, utcLocalFull, utcLocalShort, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

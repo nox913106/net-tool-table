@@ -21,6 +21,7 @@ from typing import Dict, List, Optional
 from . import richtext
 from .i18n import tr
 from .numbering import child
+from .period import Zone, local_day_of_stamp
 
 ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
       "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
@@ -78,7 +79,7 @@ async def collect(request, scope: str, project_id: Optional[int] = None) -> Dict
                                        AND task_id IN ({','.join('?' * len(ids))}) ORDER BY id DESC""", ids)
             for r in await cur.fetchall():
                 if len(notes.setdefault(r["task_id"], [])) < 2 and (r["body"] or "").strip():
-                    notes[r["task_id"]].append(f"{str(r['created_at'])[5:10]} {richtext.excerpt(r['body'], 120)}")
+                    notes[r["task_id"]].append(f"{(local_day_of_stamp(r['created_at'], Zone()) or '')[5:]} {richtext.excerpt(r['body'], 120)}")
     finally:
         await db.close()
     items: List[Dict] = []

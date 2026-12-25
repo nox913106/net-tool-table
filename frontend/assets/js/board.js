@@ -266,7 +266,7 @@ const TTBoard = window.TTBoard = (() => {
   /** Download the cards as a one-sheet progress report (.xlsx): 主任務 > 子任務／協作. */
   async function exportXlsx(ids, extra = null) {
     try {
-      const res = await fetch('/api/tasks/export', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...(extra || {}) }) });
+      const res = await fetch('/api/tasks/export', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...zoneBody(), ...(extra || {}) }) });
       if (!res.ok) {
         let msg = `HTTP ${res.status}`;
         try { msg = (await res.json()).detail || msg; } catch { /* not json */ }
@@ -691,8 +691,6 @@ const TTBoard = window.TTBoard = (() => {
     return s;
   }
   const fmtMin = m => { m = Math.round(m || 0); const h = Math.floor(m / 60); return h ? `${h}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; };
-  /** SQLite CURRENT_TIMESTAMP (UTC) → local "M/D HH:MM" */
-  const utcLocal = v => { const d = new Date(String(v).replace(' ', 'T') + 'Z'); return isNaN(d) ? v : `${d.getMonth() + 1}/${d.getDate()} ${hm(d)}`; };
   const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const fmtMoment = d => _t('{0}（{1}）{2}', `${d.getMonth() + 1}/${d.getDate()}`, WEEK[d.getDay()], hm(d));
   const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -1165,12 +1163,15 @@ const TTBoard = window.TTBoard = (() => {
     return el('span', { class: 'kb-chip kb-chip-range', title: tip, html: svg('calendar') + `<span>${TT.esc(parts.join(DOT))}</span>` });
   }
 
-  /** The export request's 時段 part: the range, the browser's time zone (a completion counts on its local day, as on
-   *  the board) and what the board was showing. */
-  function periodBody(scopeText, extra = {}) {
+  /** The browser's time zone, sent with every export: completions and comments count on their local day, as on the board */
+  function zoneBody() {
     let tzName = null;
     try { tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { /* old browser */ }
-    return { format: 'xlsx', ...extra, range: { from: range.from, to: range.to, open: range.open }, tz: new Date().getTimezoneOffset(), tz_name: tzName, scope_text: scopeText || null };
+    return { tz: new Date().getTimezoneOffset(), tz_name: tzName };
+  }
+  /** The export request's 時段 part: the range and what the board was showing. */
+  function periodBody(scopeText, extra = {}) {
+    return { format: 'xlsx', ...extra, range: { from: range.from, to: range.to, open: range.open }, scope_text: scopeText || null };
   }
   /** How many items of these cards match the range (the list's count for them). */
   const rangeItems = ids => ids.reduce((a, id) => { const e = rangeOf(id); return a + (e ? (e.self ? 1 : 0) + e.subs.length : 0); }, 0);
@@ -3894,12 +3895,11 @@ const TTBoard = window.TTBoard = (() => {
 
     // meta: "X 建立於 …・完成於 …・協作：…"
     const meta = el('p', { class: 'kb-ed-meta' });
-    const utcLocalFull = v => { const d = new Date(String(v).replace(' ', 'T') + 'Z'); return isNaN(d) ? String(v).slice(0, 16) : `${isoDay(d)} ${hm(d)}`; };
     part(() => [!!task, t.owner, t.created_at, t.completed_at, t.mentions], () => {
       meta.hidden = !task;
       if (!task) return;
-      meta.textContent = (t.owner ? _t("{0} 建立於 ", TT.nameOf(t.owner)) : _t('建立於 ')) + (t.created_at ? utcLocalFull(t.created_at) : '')
-        + (t.completed_at ? _t(" · 完成於 {0}", utcLocalFull(t.completed_at)) : '')
+      meta.textContent = (t.owner ? _t("{0} 建立於 ", TT.nameOf(t.owner)) : _t('建立於 ')) + (t.created_at ? TT.utcLocalFull(t.created_at) : '')
+        + (t.completed_at ? _t(" · 完成於 {0}", TT.utcLocalFull(t.completed_at)) : '')
         + (t.mentions?.length ? _t(" · 協作：{0}", t.mentions.map(TT.nameOf).join(SEP)) : '');
     });
 
@@ -4428,7 +4428,7 @@ const TTBoard = window.TTBoard = (() => {
           delBtn(c, isRoot));
         return el('div', { class: 'kb-comment' + (isRoot ? '' : ' is-reply'), dataset: { cid: c.id } }, TT.avatar(c.author, isRoot ? 28 : 22),
           el('div', { class: 'kb-comment-main' },
-            el('div', { class: 'kb-comment-head' }, el('strong', { text: TT.nameOf(c.author) }), el('small', { text: (c.created_at || '').slice(5, 16) }), actions),
+            el('div', { class: 'kb-comment-head' }, el('strong', { text: TT.nameOf(c.author) }), el('small', { text: TT.utcLocalShort(c.created_at) }), actions),
             editing === c.id ? editBox(c) : c.body ? renderBody(c.body) : null,
             c.edited_at && editing !== c.id ? el('small', { class: 'kb-edited', text: _t('（已編輯）') }) : null,
             c.images?.length ? thumbs(c.images, { size: 'sm' }) : null,
@@ -4723,7 +4723,7 @@ const TTBoard = window.TTBoard = (() => {
           el('div', { class: 'kb-ed-tcmt-main' },
             el('div', { class: 'kb-ed-tcmt-head' },
               meInfo.people ? el('strong', { text: TT.nameOf(r.author) }) : null,
-              el('small', { text: (r.created_at || '').slice(5, 16) + (r.edited_at ? _t('（已編輯）') : '') }),
+              el('small', { text: TT.utcLocalShort(r.created_at) + (r.edited_at ? _t('（已編輯）') : '') }),
               el('span', { class: 'spacer' }),
               r.can_edit_body && !isHist() ? linkBtn(_t('編輯'), 'edit', () => { editing = r.id; paint(); }) : null,
               isHist() ? null : delBtn(r, false)),
@@ -5125,7 +5125,7 @@ const TTBoard = window.TTBoard = (() => {
       const noteRows = notes.slice(0, 12).map(n => {
         const row = el('button', { class: 'bell-item bell-note' + (n.read ? ' is-read' : ''), type: 'button' },
           el('span', { class: 'bell-kind kind-note', html: svg(['aipm', 'aipm_my', 'aipm_close'].includes(n.kind) ? 'sparkles' : n.kind === 'comment' ? 'message' : n.kind === 'assigned' ? 'user' : n.kind === 'subtask' ? 'check' : ['project', 'card'].includes(n.kind) ? 'flag' : 'users') }),
-          el('span', { class: 'bell-text' }, el('strong', { text: n.text }), el('small', { text: (n.created_at || '').slice(5, 16) })));
+          el('span', { class: 'bell-text' }, el('strong', { text: n.text }), el('small', { text: TT.utcLocalShort(n.created_at) })));
         row.addEventListener('click', async () => {
           close();
           if (!n.read) { n.read = 1; api('/api/notifications/read', { method: 'POST', body: { ids: [n.id] } }).catch(() => {}); refreshAlerts(); }
@@ -5631,7 +5631,7 @@ const TTBoard = window.TTBoard = (() => {
         people ? TT.avatar(r.author, 22) : null,
         el('div', { class: 'kb-nav-cmt-main' },
           el('div', { class: 'kb-nav-cmt-head' }, people ? el('strong', { text: TT.nameOf(r.author) }) : null,
-            el('small', { text: (r.created_at || '').slice(5, 16) + (r.edited_at ? _t('（已編輯）') : '') }), el('span', { class: 'spacer' }), rp, ed, del),
+            el('small', { text: TT.utcLocalShort(r.created_at) + (r.edited_at ? _t('（已編輯）') : '') }), el('span', { class: 'spacer' }), rp, ed, del),
           r.body ? TT.richText(r.body, [cardNow().owner, ...(cardNow().assignees || []), ...(cardNow().mentions || [])], { cls: 'kb-nav-cmt-body' }) : null,
           r.images?.length ? thumbs(r.images, { size: 'sm' }) : null));
     }

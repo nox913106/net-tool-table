@@ -504,7 +504,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | 驗證 | pydantic v2 `Field(min_length/max_length/pattern)` + `@field_validator` 丟中文 ValueError；regex 常數（`DATE_RE`）；URL scheme 封鎖 `unsafe_url/check_url`（javascript:、data:、vbscript:） |
 | 樂觀鎖 | 請求帶 `if_match {欄位: 看到的值}` → `BEGIN IMMEDIATE` → 比對 → 409 |
 | 分頁 | offset（稽核）、keyset（`before` + `limit`，活動紀錄）、簡單 `limit` 上限；沒有通用 paginator |
-| 時間 | `CURRENT_TIMESTAMP`（UTC）記建立／更新；稽核與 AI 用量用伺服器本地時間；看板日期是瀏覽器決定的本地字串 `YYYY-MM-DD[THH:MM]`，伺服器不猜時區，需要「今天」的端點由前端傳入；同步時鐘是 UTC 毫秒加偏移 |
+| 時間 | `CURRENT_TIMESTAMP`（UTC）記建立／更新，顯示時一律轉當地時間（前端 `TT.utcLocalFull／utcLocalShort`，伺服器 `period.local_day_of_stamp`）；稽核與 AI 用量用伺服器本地時間；看板日期是瀏覽器決定的本地字串 `YYYY-MM-DD[THH:MM]`，伺服器不猜時區，需要「今天」的端點由前端傳入；同步時鐘是 UTC 毫秒加偏移 |
 | ID | 本地 `INTEGER AUTOINCREMENT` + 要同步的表另有 `uid`（`lower(hex(randomblob(16)))`）與唯一索引 `ux_<table>_uid` |
 | 刪除 | 多為硬刪除 + FK CASCADE / SET NULL；同步刪除用墓碑；只有語意需要時才軟刪（`users.active`、`nodes.is_active`） |
 | 不能拖垮主動作 | 稽核、Teams 擷取、活動 trigger、啟動遷移都包 try/except |
