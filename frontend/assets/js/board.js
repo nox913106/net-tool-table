@@ -2784,6 +2784,7 @@ const TTBoard = window.TTBoard = (() => {
     return c;
   }
 
+  const noteAsked = new WeakSet();     // entries whose note box took the focus once: a repaint of the form does not take it again
   /** Log time on subtask c, or (entry given) fix an entry. After ■ 停止 it opens by itself with the note focused
    *  (prompt: 「計時已停止…這段時間做了什麼？」). done(): saved (the caller reloads); cancel(): closed unsaved. */
   function timeForm(cardId, c, { entry = null, prompt = false, done, cancel }) {
@@ -2810,7 +2811,7 @@ const TTBoard = window.TTBoard = (() => {
     note.addEventListener('keydown', e => { if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); e.stopPropagation(); ok.click(); } });
     const form = el('div', { class: 'kb-time-form' + (entry ? ' is-edit' : ''), role: 'group', 'aria-label': _t('工時') });
     form.addEventListener('keydown', e => { if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); skip.click(); } });
-    if (entry) setTimeout(() => note.isConnected && note.focus(), 40);
+    if (entry) setTimeout(() => { if (note.isConnected && !noteAsked.has(entry)) { noteAsked.add(entry); note.focus(); } }, 40);
     const head = entry ? el('div', { class: 'kb-time-form-head', text: prompt ? _t("計時已停止：{0}。這段時間做了什麼？", fmtMin(entry.minutes)) : _t('修改這筆工時') }) : null;
     form.append(...[head, h, el('span', { text: _t('小時') }), m, el('span', { text: _t('分') }), day, note, skip, ok].filter(Boolean));
     return form;
@@ -5348,28 +5349,33 @@ const TTBoard = window.TTBoard = (() => {
         return false;
       }
       delete pane.dataset.later;
-      const key = inside ? a.closest('[data-k]')?.dataset.k : null;
+      // the focus in a rich box: the key is its textarea's, right before it
+      const key = inside ? (a.closest('.rt, .mention-editor')?.previousElementSibling || a.closest('[data-k]'))?.dataset.k : null;
       const top = pane.scrollTop;
       pane.replaceChildren(...build().filter(Boolean));
       pane.scrollTop = top;
-      const want = focusNext || key;
+      const want = focusNext || key || landing;
       if (want) {
         const n = pane.querySelector(`[data-k="${CSS.escape(want)}"]`);
         const f = n && (n.matches('button, input, select, textarea, [tabindex]') ? n : n.querySelector('textarea, input, select, button'));
         if (f) {
           if (focusNext === want) focusNext = null;
-          if (f.tagName === 'TEXTAREA') setTimeout(() => f.isConnected && f.focus(), 0);      // a rich box is put in place first
+          if (f.tagName === 'TEXTAREA') { landing = want; setTimeout(() => f.isConnected && f.focus(), 0); }      // a rich box is put in place first
           else f.focus({ preventScroll: true });
         }
       }
       return true;
     }
+    // data-k of a text box about to get the focus (its editor takes it a frame later): painted again before that, it
+    // still does; over once the focus has landed or the person clicks somewhere
+    let landing = null;
+    wrap.addEventListener('focusin', () => { landing = null; });
     let pressed = null;                  // the element a mouse button / finger is down on
     const later = p => setTimeout(() => {
       if (p.dataset.later && !(p.contains(document.activeElement) && isField(document.activeElement)) && !pressed) paintAll();
     }, 0);
     for (const p of [col1, col2, detail]) p.addEventListener('focusout', () => later(p));
-    const onDown = e => { pressed = e.target; };
+    const onDown = e => { pressed = e.target; landing = null; };
     const onUp = () => { if (!pressed) return; pressed = null; [col1, col2, detail].forEach(later); };
     wrap.addEventListener('pointerdown', onDown);
     document.addEventListener('pointerup', onUp, true);
