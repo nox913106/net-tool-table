@@ -400,11 +400,13 @@ def _keep_audit(staged: Path):
 
 
 def _rich_text(db_file: Path):
+    from .aipm_my import personal_user_optional
     from .database import close_open_once, rich_text_once
     con = sqlite3.connect(db_file)
     try:
         rich_text_once(con)
         close_open_once(con)                             # … and closed cards' subtasks left open (before 26.13.0)
+        personal_user_optional(con)                      # … and 我的賈維斯 on a copy not linked (before 26.16.6)
         con.commit()
     finally:
         con.close()

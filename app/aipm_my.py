@@ -36,12 +36,39 @@ CLOSED = A.CLOSED
 
 
 # ---------------------------------------------------------------- storage
+# user_id NULL in these tables: the person of a standalone copy not linked to a server (auth.ANON); linking gives
+# the rows to the account (syncclient._finish_link)
+PERSONAL_COLS = """id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, role TEXT NOT NULL,
+                   kind TEXT NOT NULL DEFAULT 'chat', text TEXT, payload TEXT, uploads TEXT,
+                   at TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now', 'localtime'))"""
+PERSONAL_INDEX = "CREATE INDEX IF NOT EXISTS idx_aipm_personal ON aipm_personal(user_id, id)"
+
+
+def personal_user_optional(con) -> bool:
+    """Before 26.16.6 aipm_personal.user_id was NOT NULL, so a copy not linked to a server could not keep a message.
+    SQLite cannot drop NOT NULL: the table is rebuilt with its rows, all or nothing. con: a sqlite3 connection
+    (init_db at start, backup.restore on the restored file). Returns whether it was rebuilt."""
+    if not any(r[1] == "user_id" and r[3] for r in con.execute("PRAGMA table_info(aipm_personal)")):
+        return False                                     # already so, or no such table yet
+    cols = "id, user_id, role, kind, text, payload, uploads, at"
+    con.execute("SAVEPOINT personal")
+    try:
+        con.execute(f"CREATE TABLE aipm_personal_new ({PERSONAL_COLS})")
+        con.execute(f"INSERT INTO aipm_personal_new ({cols}) SELECT {cols} FROM aipm_personal ORDER BY id")
+        con.execute("DROP TABLE aipm_personal")          # (its index goes with it)
+        con.execute("ALTER TABLE aipm_personal_new RENAME TO aipm_personal")
+        con.execute(PERSONAL_INDEX)
+    except Exception:
+        con.execute("ROLLBACK TO personal")
+        con.execute("RELEASE personal")
+        raise
+    con.execute("RELEASE personal")
+    return True
+
+
 async def ensure(db):
-    await db.execute("""CREATE TABLE IF NOT EXISTS aipm_personal (
-                            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, role TEXT NOT NULL,
-                            kind TEXT NOT NULL DEFAULT 'chat', text TEXT, payload TEXT, uploads TEXT,
-                            at TIMESTAMP NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S', 'now', 'localtime')))""")
-    await db.execute("CREATE INDEX IF NOT EXISTS idx_aipm_personal ON aipm_personal(user_id, id)")
+    await db.execute(f"CREATE TABLE IF NOT EXISTS aipm_personal ({PERSONAL_COLS})")
+    await db.execute(PERSONAL_INDEX)
     await db.execute("""CREATE TABLE IF NOT EXISTS aipm_uploads (
                             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, stored TEXT NOT NULL, mime TEXT, name TEXT,
                             size INTEGER, at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
