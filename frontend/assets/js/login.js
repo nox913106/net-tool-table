@@ -116,7 +116,7 @@
     const field = (t, i) => el('label', { class: 'field' }, el('span', { class: 'field-label', text: t }), i);
     card.replaceChildren(
       el('div', { class: 'login-brand' }, el('div', {}, el('h1', { text: _t('設定新密碼') }), el('p', { text: _t('這是安裝時產生的密碼，第一次登入請換成你自己的。') }))),
-      current ? null : field(_t('目前的密碼'), cur), field(_t('新密碼'), nw), field(_t('再輸入一次'), nw2), err, btn);
+      ...(current ? [] : [field(_t('目前的密碼'), cur)]), field(_t('新密碼'), nw), field(_t('再輸入一次'), nw2), err, btn);
     setTimeout(() => (current ? nw : cur).focus(), 30);
     card.onsubmit = async e => {
       e.preventDefault();
