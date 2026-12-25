@@ -3,7 +3,7 @@
 import { STATUS, CLOSED, SEP, tasks, settings, bells, now, openSubs, confirmClosing, started, notes } from './board-core.js';
 import { isPast, dueMoment, remindMoment, fmt, isoDate, nextDue, repeatText, closeMoment, timing } from './board-dates.js';
 import { complete, openTask } from './board-data.js';
-import { openEditor } from './board.js';
+import { openEditor } from './board-editor.js';
 
 const { api, el, svg, toast, store } = TT;
 

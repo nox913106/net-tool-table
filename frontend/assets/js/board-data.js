@@ -7,7 +7,7 @@ import { ganttCache, ganttRows } from './board-schedule.js';
 import { refreshAlerts, canNotify } from './board-alerts.js';
 import { range, putRangeMemo } from './board-period.js';
 import { selection, paintSelBar } from './board-export.js';
-import { openEditor } from './board.js';
+import { openEditor } from './board-editor.js';
 
 const { api, toast, store } = TT;
 

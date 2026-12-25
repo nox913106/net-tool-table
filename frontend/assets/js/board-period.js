@@ -6,7 +6,8 @@ import { isoDate, dayOnly } from './board-dates.js';
 import { isProject } from './board-data.js';
 import { ganttCache, ganttRows } from './board-schedule.js';
 import { selection, selecting, exportXlsx } from './board-export.js';
-import { openEditor, openTaskWindow } from './board.js';
+import { openEditor } from './board-editor.js';
+import { openTaskWindow } from './board-window.js';
 
 const { el, svg, toast } = TT;
 

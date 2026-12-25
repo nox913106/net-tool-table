@@ -280,3 +280,42 @@ export async function toCard(c, t) {
   } catch (e) { toast(e.message, true); refocus(); return; }
   try { await t.done(res.id, title); } catch (e) { toast(e.message, true); }
 }
+
+/** One card editor or task window at a time (a link to another card, a notice, a search hit while one is open):
+ *  the open one saves what is open and asks about what would be lost (its requestClose), then next() runs.
+ *  Declined: it stays and nothing else opens. False when none was open. */
+export function closeOpenWork(next) {
+  const open = document.querySelector('.modal.kb-ed-modal, .modal.kb-nav-modal');
+  if (!open?.shut) return false;
+  open.shut(next);
+  return true;
+}
+
+/** The card editor and the task window keep the keyboard: Tab from their last control goes to their first one (and
+ *  Shift+Tab back), never to the page behind them. The key handler, added on open and removed on close. */
+export function tabInside(wrap, box) {
+  return e => {
+    if (e.key !== 'Tab' || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || TT.topModal() !== wrap || TT.popupOpen('Tab')) return;
+    const all = [...box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex], [contenteditable="true"]')]
+      .filter(x => (x.tabIndex >= 0 || x.isContentEditable) && x.getAttribute('tabindex') !== '-1' && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+    if (!all.length) return;
+    const a = document.activeElement;
+    const pos = x => a.compareDocumentPosition(x);
+    const ahead = box.contains(a) && all.some(x => x !== a && !x.contains(a) && pos(x) & (e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING));
+    if (ahead) return;                                         // the browser moves it, inside
+    e.preventDefault();
+    (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+  };
+}
+
+/** Where the focus was when a dialog opened; the returned function gives it back once no dialog is open (a board
+ *  card painted again meanwhile is found by its id). */
+export function focusBack() {
+  const a = document.activeElement;
+  const id = a?.closest?.('.kb-card[data-id]')?.dataset.id;
+  return () => {
+    if (document.querySelector('.modal:not([hidden])')) return;
+    const n = a?.isConnected ? a : id ? document.querySelector(`.kb-card[data-id="${CSS.escape(id)}"]`) : null;
+    if (n && n !== document.body) n.focus({ preventScroll: true });
+  };
+}

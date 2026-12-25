@@ -21,3 +21,17 @@ test('every file of the offline copy exists, and every script of the main pages 
   expect(modules.filter(f => !read('index.html').includes(`<link rel="modulepreload" href="${f}">`)), 'not preloaded in index.html (one more round trip)').toEqual([]);
   expect([...loaded].filter(f => !shell.includes(f)), 'not in SHELL of sw.js').toEqual([]);
 });
+
+/* The two dialogs of the board are made of parts that share an object (dlg, th, nav). A name misspelt there is only "undefined"
+   when it runs, and ESLint does not see it. */
+test('what the parts of a dialog share is provided by one of them', () => {
+  const dir = path.join(FRONT, 'assets/js');
+  const code = fs.readdirSync(dir).filter(f => /^board-(editor|window)/.test(f)).map(f => fs.readFileSync(path.join(dir, f), 'utf8').replace(/^\s*(\/\/|\/?\*).*$| {2,}\/\/ .*$/gm, '')).join('\n');
+  for (const ctx of ['dlg', 'th', 'nav']) {
+    const names = re => [...code.matchAll(re)].flatMap(m => m[1].split(',').map(x => x.trim()).filter(Boolean));
+    const given = new Set([...names(new RegExp(`Object\\.assign\\(${ctx}, \\{([^}]*)\\}\\)`, 'g')), ...names(new RegExp(`const ${ctx} = \\{([^}]*)\\}`, 'g')), ...names(new RegExp(`\\b${ctx}\\.(\\w+) = `, 'g'))]);
+    const used = new Set([...names(new RegExp(`const \\{([^}]*)\\} = ${ctx};`, 'g')), ...names(new RegExp(`(?<![.\\w])${ctx}\\.(\\w+)`, 'g'))]);
+    expect(used.size, ctx).toBeGreaterThan(20);
+    expect([...used].filter(n => !given.has(n)), `${ctx}: read but never provided`).toEqual([]);
+  }
+});
