@@ -19,11 +19,11 @@
 
   // ------------------------------------------------------------------ short lists: the page and the mail fold the same way
   const FOLD = 3;                                      // so many alike become one line
-  const did = i => i.added && i.changes.length > 1 ? i.changes.slice(1) : i.changes;   // 「新」 says 本週新增的子任務 already
+  const did = i => i.added ? i.changes.slice(1) : i.changes;      // the first one is 本週新增的子任務: 「新」 says it already
   /** 本週異動: the finished (canceled) items of one card are one line → [key | { id, keys, status, card, project }], by project, open items first */
-  function foldDone(keys) {
+  function foldDone(keys, keep = () => false /* these stay rows */) {
     const items = S.data.items, by = new Map(), out = new Map();
-    const shut = k => (items[k].status === 'complete' || items[k].status === 'canceled') && !items[k].hot.length ? items[k].card + ':' + items[k].status : null;
+    const shut = k => (items[k].status === 'complete' || items[k].status === 'canceled') && !items[k].hot.length && !keep(items[k]) ? items[k].card + ':' + items[k].status : null;
     keys.forEach(k => { const f = shut(k); if (f) by.set(f, [...(by.get(f) || []), k]); });
     keys.forEach(k => {
       const i = items[k], f = shut(k), p = out.get(i.project) || out.set(i.project, { rows: [], folds: [] }).get(i.project);
@@ -34,13 +34,14 @@
     return [...out.values()].flatMap(p => [...p.rows, ...p.folds]);
   }
   /** 下週預計: what starts or is due next week by itself; what only runs on (span, carry) as one line each.
-   *  `above`: keys the reader has seen already: 延續 does not list them again. */
+   *  `above`: keys the reader has seen already: 延續 does not list them again. Late or blocked ones not seen above stay rows. */
   function foldNext(keys, above) {
     const items = S.data.items, rows = [], folds = [], again = keys.filter(k => items[k].next === 'carry' && above.has(k));
     const rest = keys.filter(k => !again.includes(k));
-    rows.push(...rest.filter(k => items[k].next === 'start' || items[k].next === 'due'));
+    const lone = k => items[k].next === 'start' || items[k].next === 'due' || (items[k].hot.length > 0 && !above.has(k));
+    rows.push(...rest.filter(lone));
     for (const why of ['span', 'carry']) {
-      const some = rest.filter(k => items[k].next === why);
+      const some = rest.filter(k => items[k].next === why && !lone(k));
       if (some.length > FOLD) folds.push({ id: 'next:' + why, keys: some, why }); else rows.push(...some);
     }
     return { rows, folds, again: again.length };
@@ -150,11 +151,11 @@
     out += P(_t('W{0}（{1}）異動 {2} 項，完成 {3} 項，新建 {4} 項；W{5} 預計 {6} 項。', w.no, range(w.from, w.to), B(chg.length), B(g.done), B(fresh.length), w.next_no, B(next.length))
       + (late.length ? ' ' + red(esc(_t('{0} 項過期未結案', late.length))) + esc(_tc('sep', '：')) + late.map(i => esc(i.title)).join(esc(_t('、'))) + esc(_t('。')) : ''));
     if (chg.length) out += H(esc(_t('本週異動'))) + table([_tc('col', '項目'), _t('本週異動'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'],
-      foldDone(g.changed).map(x => x.keys ? { ...x, project_title: d.items[x.keys[0]].project_title } : d.items[x]),
+      foldDone(g.changed, i => notes && i.note).map(x => x.keys ? { ...x, project_title: d.items[x.keys[0]].project_title } : d.items[x]),
       i => [name(i), did(i).map(esc).join('<br>'), badge(i), when(i, i.due_text)]);
     if (fresh.length) out += H(esc(_t('本週新建'))) + table([_tc('col', '項目'), _tc('col', '建立'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'], fresh,
       i => [name({ ...i, added: false }) + (i.subs ? '　' + mute(esc(subsText(i))) : ''), esc(madeText(i)), badge(i), when(i, i.due_text)]);
-    const plan = foldNext(g.next, new Set([...g.changed, ...g.new])), soon = items(plan.rows);
+    const plan = foldNext(g.next, new Set([...g.changed, ...g.new].filter(k => !d.items[k].hot.length))), soon = items(plan.rows);
     if (next.length) out += H(esc(_t('下週預計（{0}）', range(w.next_from, w.next_to))));
     if (soon.length) out += table([_tc('col', '項目'), _t('原因'), _t('目前狀態'), _t('預計日期')], ['42%', '20%', '14%', '24%'], soon,
       i => [name({ ...i, note: null, added: false }), [i.next_text, i.stuck].filter(Boolean).map(esc).join('<br>'), badge(i), when(i, i.span)]);
