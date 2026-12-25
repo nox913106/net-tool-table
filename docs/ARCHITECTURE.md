@@ -285,7 +285,7 @@ finally:
 
 **寫入的三條規則**（違反時會出現 `database is locked`，`tests/api/test_locking.py` 會抓）：① async 程式裡存設定一律 `await sysconfig.off_loop(sysconfig.save_…, …)`，不直接呼叫：同步寫入等鎖時會卡住 event loop，而握著鎖的請求正好需要它才能 commit，整台伺服器會停 5 秒。② 交易裡先讀再寫時，用 `BEGIN IMMEDIATE` 開始（`activity()`、`_hold()` 已處理），否則兩個請求同時升級成寫入，其中一個會立刻失敗。③ async 程式裡不直接開資料庫（`sqlite3.connect`），讀取也一樣；用 `get_db()` 或 `asyncio.to_thread`。測試時由 `tests/guarded.py` 檢查。內部設定在啟動時一次讀進記憶體（`sysconfig.load`），之後 `_read` 不碰資料庫。
 
-**觸發器要在最舊的 SQLite 上能用**：觸發器內的 INSERT／UPDATE／DELETE 不能寫 `main.` 或 `temp.` 前綴（3.45 會拒絕，3.53 可以）。`tests.yml` 在 Ubuntu 22.04／24.04 與 Debian 12／13 各跑一次。
+**觸發器要在最舊的 SQLite 上能用**：觸發器內的 INSERT／UPDATE／DELETE 不能寫 `main.` 或 `temp.` 前綴（實測 3.45.1 到 3.50.1 都拒絕，3.53.1 可以）。`tests.yml` 在 Ubuntu 22.04／24.04 與 Debian 12／13 各跑一次。
 
 **遷移**（沒有 migration 框架、沒有版本表）：
 

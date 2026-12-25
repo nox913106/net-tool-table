@@ -359,8 +359,9 @@ def _warn_once(what: str, e: Exception):
 
 
 def activity_since_once(con):
-    """Until 26.20.3 the triggers named their tables "main.…", which older SQLite (3.45: Ubuntu 24.04, the Windows
-    client) refuses inside a trigger: there 活動紀錄 stayed empty although it said since when it was kept. Once per database, there: kept from now on."""
+    """Until 26.20.3 the triggers named their tables "main.…", which SQLite up to 3.50
+    refuses inside a trigger (Ubuntu 22.04 / 24.04, Debian 12 / 13): there 活動紀錄 stayed empty although it said since when
+    it was kept. Once per database, on such a host: kept from now on."""
     if con.execute("SELECT 1 FROM settings WHERE key = '_migr_activity_since'").fetchone():
         return
     try:

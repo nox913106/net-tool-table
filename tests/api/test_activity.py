@@ -1,7 +1,10 @@
 """活動紀錄 and what Teams channels are told. Both are written by triggers, which an older SQLite may refuse without anybody
 noticing: tests.yml runs this on the oldest system we support as well."""
 import sqlite3
+import subprocess
+import sys
 
+import serve
 from conftest import day
 
 
@@ -30,3 +33,27 @@ def test_changes_are_collected_for_teams(server, boss, name):
         assert {("t", "+"), ("s", "+"), ("s", "status")} <= got, got
     finally:
         boss.put("/api/system/teams", {**keep, "channels": []})
+
+
+def test_an_empty_log_says_it_starts_now(tmp_path):
+    """Hosts whose SQLite refused the triggers: the date shown as the log's start is moved, once. Others keep it."""
+    code = """
+import asyncio, sqlite3
+from app import database as d
+def since(): return con.execute("SELECT value FROM settings WHERE key = '_activity_since'").fetchone()[0]
+asyncio.run(d.init_db())
+con = sqlite3.connect(d.DB_PATH)
+try:
+    con.execute('CREATE TEMP TRIGGER p AFTER DELETE ON main.sync_ctx BEGIN DELETE FROM main.sync_ctx; END'); refused = False
+except sqlite3.OperationalError:
+    refused = True
+con.execute("UPDATE settings SET value = '2026-01-01 00:00:00' WHERE key = '_activity_since'")
+con.execute("DELETE FROM settings WHERE key = '_migr_activity_since'"); con.commit()
+d.activity_since_once(con); con.commit()
+print('right:', (since() != '2026-01-01 00:00:00') == refused)
+con.execute("UPDATE settings SET value = '2026-02-02 00:00:00' WHERE key = '_activity_since'")
+d.activity_since_once(con)
+print('once:', since() == '2026-02-02 00:00:00')
+"""
+    r = subprocess.run([sys.executable, "-c", code], cwd=serve.ROOT, env=serve.environment(tmp_path, True), capture_output=True, text=True, encoding="utf-8")
+    assert "right: True" in r.stdout and "once: True" in r.stdout, r.stdout + r.stderr
