@@ -5,14 +5,16 @@ Serves the API and the static frontend (frontend/).
 import ipaddress
 import json
 import logging
+import re
 import socket
 import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import config as C
 from .config import ENABLE_DOCS, ICON_DIR, PROJECT_ROOT
 from .database import init_db
 from . import auth as auth_mod
@@ -106,7 +108,7 @@ async def _scheduler():
                 await loop.run_in_executor(None, cleanup_images, DB_PATH)
             except Exception:
                 pass
-        if tick % 10 == 3:                      # every 10 minutes: 賈維斯's review after changes and the daily 巡檢 (app/aipm.py)
+        if _C.AUTH and tick % 10 == 3:          # every 10 minutes: 賈維斯's review after changes and the daily 巡檢 (app/aipm.py)
             try:
                 from .aipm import start_tick
                 start_tick()
@@ -155,7 +157,6 @@ async def lifespan(app: FastAPI):
     from . import config as _C
     teams_task = asyncio.create_task(_teams_loop()) if _C.AUTH else None
     extra = []
-    from . import config as C
     if not C.AUTH:                          # standalone copy: sync with a server once linked
         from . import syncclient
         extra = await syncclient.startup()
@@ -201,8 +202,9 @@ app.include_router(dashboard.router)
 app.include_router(system.router)
 app.include_router(sync_routes.router)
 app.include_router(ai_routes.router)
-app.include_router(aipm_routes.router)
-app.include_router(aipm_my_routes.router)
+if C.AUTH:                              # 賈維斯 belongs to the server edition only: a standalone copy has none of it
+    app.include_router(aipm_routes.router)
+    app.include_router(aipm_my_routes.router)
 
 
 @app.middleware("http")
@@ -256,7 +258,14 @@ app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="asset
 
 @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
 async def serve_portal():
+    if not C.AUTH:                              # a standalone copy's page comes without 賈維斯's scripts, so no
+        return HTMLResponse(_page_without_jarvis())     # button, menu or help of it appears (window.TTAIPM is not there)
     return FileResponse(FRONTEND_DIR / "index.html")
+
+
+def _page_without_jarvis() -> str:
+    return re.sub(r'[ \t]*<script src="/assets/js/aipm[\w-]*\.js" defer></script>\r?\n', "",
+                  (FRONTEND_DIR / "index.html").read_text(encoding="utf-8"))
 
 
 if ENABLE_DOCS:

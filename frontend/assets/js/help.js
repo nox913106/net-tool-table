@@ -2,8 +2,10 @@
    內容在 help-zh.js / help-en.js（依介面語言），這裡只負責目錄、搜尋與展開收合。 */
 (() => {
   const { el, svg } = TT;
-  const content = () => (window.TT_LANG === 'en' && window.TT_HELP_EN) || window.TT_HELP_ZH || [];
-  const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
+  // 賈維斯 is not part of a standalone copy (its scripts are not loaded there): nor is what is written about it —
+  // sections and items with jarvis: true, and <span data-jarvis> inside a text
+  const here = x => !x.jarvis || !!window.TTAIPM;
+  const content = () => ((window.TT_LANG === 'en' && window.TT_HELP_EN) || window.TT_HELP_ZH || []).filter(here);
 
   function render(view, anchor) {
     const secs = content();
@@ -18,10 +20,11 @@
     const empty = el('p', { class: 'hint', hidden: true, text: _t('找不到符合的說明。') });
     const body = el('div', { class: 'help-body' });
     const parts = secs.map(s => {
-      const items = s.items.map(it => {
+      const items = s.items.filter(here).map(it => {
         const d = el('details', { class: 'help-item', open: true },
           el('summary', { text: it.h }), el('div', { class: 'help-text', html: it.b }));
-        d._text = (it.h + ' ' + plain(it.b)).toLowerCase();
+        if (!window.TTAIPM) d.querySelectorAll('[data-jarvis]').forEach(x => x.remove());
+        d._text = d.textContent.toLowerCase();
         return d;
       });
       const sec = el('section', { class: 'help-sec', id: 'help-' + s.id },
