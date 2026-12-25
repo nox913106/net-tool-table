@@ -402,7 +402,8 @@ class _Db(aiosqlite.Connection):
 async def get_db():
     """Get database connection"""
     ensure_db_dir()
-    db = await _Db(lambda: sqlite3.connect(DB_PATH), 64)
+    # 20 s instead of 5: a backup reads the whole file in one go, and to a slow disk or NAS that may take longer
+    db = await _Db(lambda: sqlite3.connect(DB_PATH, timeout=20), 64)
     db.row_factory = aiosqlite.Row
     await db.execute("PRAGMA foreign_keys = ON")
     await db.create_function("md_plain", 1, _md_plain, deterministic=True)

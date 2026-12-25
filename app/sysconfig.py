@@ -91,7 +91,7 @@ def _read(key: str) -> dict:
 
 
 def _write(key: str, value: dict):
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=20)
     try:
         con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, json.dumps(value, ensure_ascii=False)))
         con.commit()

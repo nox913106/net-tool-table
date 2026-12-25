@@ -130,7 +130,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 | 作業系統 | Debian 12/13、Ubuntu 22.04/24.04/26.04（`scripts/tool-table.sh` `check_os`；其他 apt 系統只警告）；Windows 10 以上 x64 | |
 | nginx | 發行版套件 | TLS 終端、安全標頭、CSP、限速、body 上限（`deploy/nginx/`） |
 | systemd | service + path + timer units（`deploy/systemd/`，7 個檔） | 沙箱化服務、root 動作、備份排程 |
-| SQLite | 單一檔 `<DATA_DIR>/tool-table.db`（開發 `./data/`、正式 `/var/lib/tool-table/`），`PRAGMA foreign_keys=ON` | 沒開 WAL；沒另外設 busy_timeout（Python `sqlite3` 預設等鎖 5 秒，`app/ai.py`、`app/monitor.py` 用 10 秒） |
+| SQLite | 單一檔 `<DATA_DIR>/tool-table.db`（開發 `./data/`、正式 `/var/lib/tool-table/`），`PRAGMA foreign_keys=ON` | 沒開 WAL；等鎖最多 20 秒（`get_db()`、`sysconfig`；`app/ai.py`、`app/monitor.py` 用 10 秒） |
 | OpenSSL | 自簽憑證與 PEM 驗證 | `scripts/generate-self-signed-cert.sh` |
 
 ### 3.4 Windows 封裝工具
@@ -281,7 +281,7 @@ finally:
 
 沒有連線池。在執行緒裡跑的程式（sysconfig、ai、backup、cli、monitor）直接用同步 `sqlite3.connect(DB_PATH)`。
 
-**並行**：沒有開 WAL、沒有另外設 busy_timeout（只有 Python `sqlite3` 預設的 5 秒等鎖），靠「單一 uvicorn worker + 短交易」。需要樂觀鎖的寫入用 `BEGIN IMMEDIATE`（`app/routes/tasks.py` 的 `_hold()`）後比對 `if_match`，不符回 409。
+**並行**：沒有開 WAL、一般連線等鎖最多 20 秒（`get_db()`、`sysconfig._write`；其他用 Python 預設的 5 秒），靠「單一 uvicorn worker + 短交易」。需要樂觀鎖的寫入用 `BEGIN IMMEDIATE`（`app/routes/tasks.py` 的 `_hold()`）後比對 `if_match`，不符回 409。
 
 **寫入的三條規則**（違反時會出現 `database is locked`，`tests/api/test_locking.py` 會抓）：① async 程式裡存設定一律 `await sysconfig.off_loop(sysconfig.save_…, …)`，不直接呼叫：同步寫入等鎖時會卡住 event loop，而握著鎖的請求正好需要它才能 commit，整台伺服器會停 5 秒。② 交易裡先讀再寫時，用 `BEGIN IMMEDIATE` 開始（`activity()`、`_hold()` 已處理），否則兩個請求同時升級成寫入，其中一個會立刻失敗。③ async 程式裡不直接開資料庫（`sqlite3.connect`），讀取也一樣；用 `get_db()` 或 `asyncio.to_thread`。測試時由 `tests/guarded.py` 檢查。內部設定在啟動時一次讀進記憶體（`sysconfig.load`），之後 `_read` 不碰資料庫。
 
@@ -925,7 +925,7 @@ repo 內可重跑的檢查：
 
 - 回歸測試還沒涵蓋：單機版同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗目前不會擋住 Windows 版發佈或伺服器升級。
 - 沒有 lint／formatter 設定。
-- SQLite 沒開 WAL，也沒明確設 busy_timeout（只靠 Python `sqlite3` 預設 5 秒）。
+- SQLite 沒開 WAL（一般連線等鎖最多 20 秒）。
 - 限速、Entra PENDING、連結代碼在記憶體內（單 worker 前提）。
 - 健康檢查 3 級（公司標準為 6 級）。
 - 危險操作沒有再次確認身分。

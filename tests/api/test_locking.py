@@ -31,6 +31,16 @@ def test_the_server_answers_while_settings_wait_to_be_saved(server, boss):
     assert saved, "the settings were not saved once the database was free"
 
 
+def test_saving_waits_for_a_slow_backup(server, boss, name):
+    """A backup keeps the file for reading while it copies it; to a slow disk that takes longer than the usual 5 seconds."""
+    db = sqlite3.connect(server.data / "tool-table.db", isolation_level=None, check_same_thread=False)
+    db.execute("BEGIN")
+    db.execute("SELECT COUNT(*) FROM tasks").fetchone()
+    threading.Timer(6.5, lambda: db.execute("ROLLBACK")).start()
+    c = boss.card(name)
+    assert boss.cards()[c]["title"] == name
+
+
 def test_many_browsers_move_overdue_cards_at_once(server, boss, name):
     """Every open board does this; two at the same moment used to end in "database is locked" for one of them."""
 
