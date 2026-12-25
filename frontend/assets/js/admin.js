@@ -1548,7 +1548,7 @@
         const x = el('button', { type: 'button', class: 'rpt-tag', title: _t('移除'), text: '#' + t + ' ×' });
         x.addEventListener('click', () => save(list.filter(y => y !== t)));
         return x;
-      }), inp, list.length ? null : el('span', { class: 'hint', text: _t('沒有設定：所有卡片都會出現「日報」按鈕') }));
+      }), inp, ...(list.length ? [] : [el('span', { class: 'hint', text: _t('沒有設定：所有卡片都會出現「日報」按鈕') })]));
       inp.addEventListener('keydown', e => {
         if (e.key !== 'Enter' || e.isComposing || !inp.value.trim()) return;
         e.preventDefault();

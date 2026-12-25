@@ -134,7 +134,7 @@
       });
       box.replaceChildren(el('h4', { html: svg('edit') + esc(_t('要記到這些項目')) }),
         el('p', { class: 'hint', text: _t('會用你的名義記成各項目的留言') + (nPics ? _t('，附上這次的 {0} 張截圖', nPics) : '') + _t('。可以改項目或文字。') }),
-        ...rows, go ? el('div', { class: 'aipm-row' }, el('span', { class: 'spacer' }), go) : null);
+        ...rows, ...(go ? [el('div', { class: 'aipm-row' }, el('span', { class: 'spacer' }), go)] : []));
     };
     paint();
     return box;
