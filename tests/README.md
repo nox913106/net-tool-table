@@ -1,0 +1,37 @@
+# 自動化測試
+
+這些測試會啟動真正的系統（空的暫存資料庫，結束就刪掉），像使用者一樣操作，再檢查結果。每次推上 GitHub 都會自動執行（`.github/workflows/tests.yml`），結果在 repo 的 Actions 頁，紅色就是有功能壞了。
+
+| 資料夾 | 內容 | 工具 |
+|---|---|---|
+| `api/` | 登入、權限、卡片與子任務、結案連動、基準線、前置任務、Excel 匯出入、後台設定。標 `me` 的測試，伺服器版與單機版各跑一次 | pytest |
+| `ui/` | 用瀏覽器實際操作編輯視窗、任務視窗、甘特圖；主要頁面在電腦與手機寬度不超出螢幕、沒有程式錯誤 | Playwright |
+| `serve.py` | 兩邊共用：建立暫存資料庫、虛構帳號並啟動系統 | |
+
+## 在自己的電腦執行
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+```bash
+cd tests/ui
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+只跑一部分：`python -m pytest -k baseline`、`npx playwright test window`。畫面測試失敗時，截圖在 `tests/ui/test-results/`。
+
+## 寫測試的規則
+
+- 修錯誤時，先寫一個會失敗的測試，再修到它通過。
+- 日期一律從今天推算（`day(3)`），不寫死，否則過幾天就會變成逾期。
+- 每個測試用自己的名稱（`name`），不依賴其他測試留下的資料。
+- 等畫面或資料出現，不用固定秒數等待。偶爾失敗的測試就是問題，不要用重試蓋過去。
+- 這個 repo 是公開的：只用虛構的人名、專案名與設備名，不放真實資料、匯出檔或截圖。
+
+## 還沒有涵蓋
+
+單機版與伺服器的同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。Windows 安裝與啟動另由 `windows-portable.yml` 檢查。

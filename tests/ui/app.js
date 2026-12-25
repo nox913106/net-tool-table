@@ -1,0 +1,83 @@
+/* What every browser test starts from: a signed-in page, the API to prepare data, and "no script error" checked at the end. */
+const base = require('playwright/test');
+const { expect } = base;
+
+const test = base.test.extend({
+  who: ['boss', { option: true }],             // an account of tests/serve.py; null = not signed in
+
+  page: async ({ page, context, baseURL, who }, use) => {
+    if (who) await context.addCookies([{ name: 'tt_session', value: `tok-${who}`, url: baseURL }]);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.stack || e.message));
+    await use(page);
+    expect(errors, 'script errors on the page').toEqual([]);
+  },
+
+  api: async ({ playwright, baseURL }, use) => {
+    const http = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'X-Tool-Table': '1', Cookie: 'tt_session=tok-boss' } });
+    const call = async (method, url, data) => {
+      const r = await http.fetch(url, { method, data });
+      expect(r.ok(), `${method} ${url} → ${r.status()} ${await r.text()}`).toBeTruthy();
+      return r.json();
+    };
+    await use({
+      call,
+      card: (title, f = {}) => call('POST', '/api/tasks', { title, status: 'ongoing', ...f }).then(t => t.id),
+      sub: async (card, title, { parent, ...f } = {}) => {
+        const { id } = await call('POST', `/api/tasks/${card}/subtasks`, { title, ...(parent ? { parent } : {}) });
+        if (Object.keys(f).length) await call('PUT', `/api/tasks/${card}/comments/${id}/task`, f);
+        return id;
+      },
+      get: card => call('GET', '/api/tasks').then(l => l.find(t => t.id === card)),
+      subs: async card => Object.fromEntries((await call('GET', `/api/tasks/${card}/comments`)).filter(c => c.task).map(c => [c.id, c.task])),
+      comments: card => call('GET', `/api/tasks/${card}/comments`),
+    });
+    await http.dispose();
+  },
+
+  /** A title no other test uses (they share one database). */
+  name: async ({}, use, info) => { await use(`測試-${info.workerIndex}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`); },
+});
+
+/** The date n days from today, in Taipei. Never a fixed date: it would be overdue one day. */
+const day = n => new Date(Date.now() + (n * 24 + 8) * 3600e3).toISOString().slice(0, 10);
+
+async function openBoard(page) {
+  await page.goto('/#/board');
+  await expect(page.locator('.kb-col').first()).toBeAttached();
+  await page.waitForFunction(() => window.TTBoard?.load);
+}
+
+/** The full editor of a card, opened by a click on the card. */
+async function openEditor(page, title) {
+  await openBoard(page);
+  await page.locator('.kb-card', { hasText: title }).locator('.kb-card-title').click();
+  const ed = page.getByRole('dialog', { name: '編輯卡片' });
+  await expect(ed).toBeVisible();
+  return ed;
+}
+
+/** The task window, at a subtask. */
+async function openWindow(page, card, sub) {
+  await openBoard(page);
+  await page.evaluate(([c, s]) => TTBoard.openTaskWindow(c, s), [card, sub]);
+  const win = page.locator('.kb-nav');
+  await expect(win.locator('[data-k="h1"]')).toBeVisible();
+  return win;
+}
+
+/** The page does not scroll sideways, and nothing in it is cut off at the right edge of the screen
+    (a table or chart that scrolls inside its own box is fine). */
+async function fits(page) {
+  const r = await page.evaluate(() => {
+    const scrolls = x => { for (let p = x.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return true; return false; };
+    const cut = [...document.querySelectorAll('main *')].filter(x => {
+      const q = x.getBoundingClientRect();
+      return q.width && q.height && q.right > window.innerWidth + 1 && getComputedStyle(x).visibility !== 'hidden' && !x.closest('[aria-hidden=true]') && !scrolls(x);
+    });
+    return { over: Math.max(0, document.documentElement.scrollWidth - window.innerWidth), cut: cut.slice(0, 5).map(x => `${x.tagName}.${x.getAttribute('class') || ''}`) };
+  });
+  expect(r, 'wider than the screen').toEqual({ over: 0, cut: [] });
+}
+
+module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits };

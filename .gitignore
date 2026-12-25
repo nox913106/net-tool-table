@@ -27,3 +27,9 @@ Thumbs.db
 portable/stage/
 portable/cache/
 portable/output/
+
+# Tests
+node_modules/
+test-results/
+playwright-report/
+.pytest_cache/

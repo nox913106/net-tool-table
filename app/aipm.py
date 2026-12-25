@@ -990,7 +990,7 @@ async def autostart(now: datetime, patrol_due: bool = True) -> int:
             await db.close()
         done += 1
     prev = sysconfig._read(AUTOSTART_KEY) or {}
-    sysconfig._write(AUTOSTART_KEY, {"day": t, "moved": (prev.get("moved", 0) if prev.get("day") == t else 0) + done})
+    await sysconfig.off_loop(sysconfig._write, AUTOSTART_KEY, {"day": t, "moved": (prev.get("moved", 0) if prev.get("day") == t else 0) + done})
     return done
 
 

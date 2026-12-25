@@ -512,8 +512,8 @@ def _conf() -> dict:
     return sysconfig._read(CONF_KEY)
 
 
-def _save(**kw):
-    sysconfig._write(CONF_KEY, {**_conf(), **kw})
+async def _save(**kw):
+    await sysconfig.off_loop(lambda: sysconfig._write(CONF_KEY, {**_conf(), **kw}))
 
 
 DAILY_DAYS = 14                                     # 每日對齊 looks this far ahead
@@ -589,7 +589,7 @@ async def daily(force: bool = False) -> int:
     today = date.today().isoformat()
     if _conf().get("daily_day") == today and not force:
         return 0
-    _save(daily_day=today)
+    await _save(daily_day=today)
     n = 0
     db = await get_db()
     try:
@@ -643,14 +643,14 @@ async def closures() -> int:
         now = (await cur.fetchone())[0]
         since = conf.get("closure_since")
         if not since:                                    # first run: from now on
-            _save(closure_since=now)
+            await _save(closure_since=now)
             return 0
         if not conf.get("closure_logged"):               # once (26.20.0): the ones already waiting
             for table, link in (("task_comments", "x.id = aipm_closures.sub_id"), ("tasks", "aipm_closures.sub_id IS NULL AND x.id = aipm_closures.card_id")):
                 await db.execute(f"""UPDATE aipm_closures SET aligned = {SKIPPED} WHERE aligned = 0
                                      AND EXISTS (SELECT 1 FROM {table} x WHERE {link} AND {LOGGED_AFTER.format(t='x')})""")
             await db.commit()
-            _save(closure_logged=True)
+            await _save(closure_logged=True)
         subs = await _rows(db, f"""SELECT c.id, c.task_id, c.title, c.completed_at, c.assignee_id FROM task_comments c
                                   WHERE c.is_task = 1 AND c.status = 'complete' AND c.completed_at > ? AND NOT COALESCE({LOGGED_AFTER.format(t='c')}, 0)
                                   AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_parent_id = c.id AND k.is_task = 1)""", (since,))
@@ -673,7 +673,7 @@ async def closures() -> int:
             if who and await aipm.sees(db, who, [card]):
                 await notify(db, {who}, card, aipm.SYSTEM, "aipm_close", f"「{title}」已完成：請跟賈維斯做結案對齊（完成條件、紀錄、結案摘要）")
         await db.commit()
-        _save(closure_since=now)
+        await _save(closure_since=now)
         return n
     finally:
         await db.close()

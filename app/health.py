@@ -183,7 +183,7 @@ async def run(manual: bool = False) -> dict:
             en["hint"] = HINTS_EN.get(base, "")
     res = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "manual": manual, "items": items, "items_en": items_en,
            "counts": {k: sum(1 for x in items if x["level"] == k) for k in ("ok", "warn", "fail")}}
-    sysconfig._write(LAST_KEY, res)
+    await sysconfig.off_loop(sysconfig._write, LAST_KEY, res)
     return res
 
 

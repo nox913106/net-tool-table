@@ -1,0 +1,7 @@
+{
+  "name": "ipms-ui-tests",
+  "private": true,
+  "description": "Browser tests of the app (see tests/README.md)",
+  "scripts": { "test": "playwright test" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

@@ -244,6 +244,10 @@ def _activity_script() -> str:
 async def activity(db, kind: int):
     """What this connection writes meanwhile is logged as kind: AUTO_ROLLUP (a roll-up: 系統 依子任務), AUTO_SYSTEM
     (the system, no actor: the overdue sweep) or AUTO_OFF (not logged: a note that repeats an entry already made)."""
+    if not db.in_transaction:
+        # The temp row below would open a transaction that has no lock yet. What is read in it, then written, fails at once
+        # ("database is locked") when another request does the same at that moment: take the write lock first and wait for it.
+        await db.execute("BEGIN IMMEDIATE")
     try:
         await db.execute("INSERT INTO temp.tt_auto (kind) VALUES (?)", (kind,))
         added = True
@@ -386,6 +390,7 @@ async def get_db():
                 await db.execute(sql)
             await db.execute("INSERT INTO temp.tt_actor (user_id) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM temp.tt_actor)",
                              (ACTOR.get(),))
+            await db.commit()                  # the request starts outside a transaction (see activity())
         except Exception:                      # never let notifications get in the way of the work itself
             pass
     return db

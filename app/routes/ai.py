@@ -15,7 +15,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, field_validator
 
-from .. import ai, i18n, richtext
+from .. import ai, i18n, richtext, sysconfig
 from ..auth import current_user, require_admin
 
 router = APIRouter(prefix="/api/ai", tags=["ai"])
@@ -95,7 +95,7 @@ async def put_settings(body: SettingsIn, request: Request, _: dict = Depends(req
             raise HTTPException(status_code=400, detail="巡檢時間格式是 HH:MM，例如 08:30")
         v["aipm_patrol"] = f"{int(m.group(1)):02d}:{m.group(2)}"
     old = ai.settings()
-    s = ai.save_settings(v)
+    s = await sysconfig.off_loop(ai.save_settings, v)
     request.state.audit_detail = "；".join(f"{k} {old[k]} → {s[k]}" for k in v if k != "system_prompt" and old[k] != s[k]) \
         + ("；系統提示詞已修改" if v.get("system_prompt") is not None and old["system_prompt"] != s["system_prompt"] else "")
     return _shown_settings(s)

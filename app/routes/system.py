@@ -122,7 +122,7 @@ async def get_ldap():
 @router.put("/ldap")
 async def put_ldap(body: LdapIn):
     values = _validate(body)
-    sysconfig.save_ldap(values, body.bind_password)
+    await sysconfig.off_loop(sysconfig.save_ldap, values, body.bind_password)
     return await get_ldap()
 
 
@@ -208,7 +208,7 @@ async def put_entra(body: EntraIn, request: Request):
     values = _entra_values(body)
     if values["enabled"] and not (body.client_secret or sysconfig.entra().client_secret_enc):
         raise HTTPException(status_code=400, detail="啟用前請填寫用戶端密碼（Client secret）")
-    sysconfig.save_entra(values, body.client_secret)
+    await sysconfig.off_loop(sysconfig.save_entra, values, body.client_secret)
     from .. import entra
     entra._app_token.update(value="", until=0)
     return await get_entra(request)
@@ -283,11 +283,11 @@ async def put_teams(body: TeamsIn):
     if not (0 < body.disk_warn < body.disk_fail <= 100 and 0 <= body.mem_fail < body.mem_warn < 100
             and 0 < body.load_warn < body.load_fail and 0 < body.temp_warn < body.temp_fail and 0 <= body.cert_fail < body.cert_warn):
         raise HTTPException(status_code=400, detail="告警門檻不合理：注意的門檻要比告警寬鬆")
-    teams.save_channels([{**ch.model_dump(), "url": ch.url.strip() if ch.url else ch.url} for ch in body.channels])
+    await sysconfig.off_loop(teams.save_channels, [{**ch.model_dump(), "url": ch.url.strip() if ch.url else ch.url} for ch in body.channels])
     v = body.model_dump(exclude={"channels"})
     v["quiet_seconds"] = max(10, min(3600, v["quiet_seconds"]))
     v["repeat_hours"] = max(0, min(168, v["repeat_hours"]))
-    sysconfig.save_teams(v)
+    await sysconfig.off_loop(sysconfig.save_teams, v)
     return teams.public()
 
 
@@ -371,7 +371,7 @@ async def put_security(body: SecurityIn):
         raise HTTPException(status_code=400, detail="最長登入天數需在 0.1–90 天之間")
     if not (3 <= body.lock_attempts <= 50 and 1 <= body.lock_minutes <= 1440 and 5 <= body.ip_attempts <= 500):
         raise HTTPException(status_code=400, detail="鎖定設定超出範圍（次數 3–50、分鐘 1–1440、每個來源 5–500）")
-    sysconfig.save_security(body.model_dump())
+    await sysconfig.off_loop(sysconfig.save_security, body.model_dump())
     return await get_security()
 
 
@@ -416,7 +416,7 @@ async def put_sync_nets(body: SyncNetsIn, request: Request):
                 f"{label}第 {n} 行「{text}」不是有效的網段，例如 10.0.0.0/8、10.212.134.200-10.212.134.210 或 2001:db8::/32"
             raise HTTPException(status_code=400, detail={"msg": msg, "list": key, "line": n})
     old = sysconfig.sync_nets()
-    sysconfig.save_sync_nets(clean["lan"], clean["vpn"])
+    await sysconfig.off_loop(sysconfig.save_sync_nets, clean["lan"], clean["vpn"])
     request.state.audit_detail = "；".join(
         f"{label}：{', '.join(old_v) or '—'} → {', '.join(new_v) or '—'}"
         for label, old_v, new_v in (("內網網段", old.lan, clean["lan"]), ("VPN 網段", old.vpn, clean["vpn"])) if old_v != new_v) or "沒有變更"
@@ -473,7 +473,7 @@ async def put_backup(body: BackupIn):
             raise HTTPException(status_code=400, detail="完整備份至少要選一天")
     if "inc_every_hours" in values and not 1 <= values["inc_every_hours"] <= 168:
         raise HTTPException(status_code=400, detail="增量備份間隔需在 1–168 小時之間")
-    sysconfig.save_backup(values)
+    await sysconfig.off_loop(sysconfig.save_backup, values)
     return await get_backup()
 
 
@@ -885,7 +885,7 @@ async def audit_retention(body: RetentionIn, request: Request):
     if not audit.KEEP_MIN <= body.days <= audit.KEEP_MAX:
         raise HTTPException(status_code=400, detail=f"保存天數必須在 {audit.KEEP_MIN}–{audit.KEEP_MAX} 天之間")
     old = audit.keep_days()
-    audit.set_keep_days(body.days)
+    await sysconfig.off_loop(audit.set_keep_days, body.days)
     request.state.audit_target = f"{body.days} 天"
     request.state.audit_detail = f"保存天數 {old} → {body.days} 天"
     return {"keep": body.days}

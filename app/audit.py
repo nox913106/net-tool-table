@@ -232,7 +232,7 @@ async def purge_if_due():
         await db.commit()
     finally:
         await db.close()
-    sysconfig._write(CONF_KEY, {**sysconfig._read(CONF_KEY), "purged": today})
+    await sysconfig.off_loop(lambda: sysconfig._write(CONF_KEY, {**sysconfig._read(CONF_KEY), "purged": today}))
     if n:
         await log("audit_purge", None, f"{n}", f"保存 {days} 天，清除 {cut[:10]} 以前的 {n} 筆", actor="系統")
 

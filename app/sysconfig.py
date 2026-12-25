@@ -9,12 +9,15 @@ Secrets (the AD service-account password) are encrypted with AES-256-GCM. The ke
 generated on first use in <data dir>/.secret.key (mode 0600, owned by the service user) —
 nobody has to create or copy it by hand.
 """
+import asyncio
+import contextvars
 import base64
 import json
 import os
 import secrets
 import sqlite3
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, fields
 from typing import Optional
 
@@ -82,6 +85,18 @@ def _write(key: str, value: dict):
     finally:
         con.close()
     _cache[key] = value
+
+
+_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="settings")
+
+
+async def off_loop(fn, *args, **kw):
+    """Run a function that saves settings (save_*, _write) from async code. Never call those directly there: the write
+    waits for SQLite's lock, and when a request holds it (between its INSERT and its commit) that request can only go on
+    once the event loop is free, so the whole server stood still for 5 seconds and then "database is locked".
+    One thread: two saves of the same settings never mix. Commit your own transaction first."""
+    ctx = contextvars.copy_context()
+    return await asyncio.get_running_loop().run_in_executor(_writer, lambda: ctx.run(fn, *args, **kw))
 
 
 def invalidate():

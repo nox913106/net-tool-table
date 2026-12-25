@@ -149,9 +149,10 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 | `run.sh` / `run.bat` | 有 | 建 `venv/`、裝套件、`uvicorn --reload` 於 127.0.0.1:8080 |
 | `scripts/i18n.py` | 有 | `check`（翻譯缺漏、佔位符一致）、`build`（en.json → en.js） |
 | `scripts/tool-table.sh doctor` | 有 | 主機健檢 |
-| `.github/workflows/windows-portable.yml` | 有 | 唯一的自動端對端檢查（Windows 建置的 smoke test 與安裝測試） |
-| Playwright、API 測試、同步一致性 harness | **沒有**（在 repo 外臨時執行） | 每版的獨立驗證 |
-| pytest、lint（ruff/flake8/eslint） | **沒有** | 缺口，見第 10.6 節 |
+| `.github/workflows/windows-portable.yml` | 有 | Windows 建置的 smoke test 與安裝測試 |
+| `tests/`（pytest、Playwright）＋ `.github/workflows/tests.yml` | 有 | 每次 push 自動執行，見 `tests/README.md` |
+| 同步一致性 harness | **沒有**（在 repo 外臨時執行） | 改到同步時的獨立驗證 |
+| lint／formatter（ruff/eslint） | **沒有**（只檢查未定義的名稱與 JS 語法） | 缺口，見第 10.6 節 |
 
 ---
 
@@ -281,6 +282,8 @@ finally:
 沒有連線池。在執行緒裡跑的程式（sysconfig、ai、backup、cli、monitor）直接用同步 `sqlite3.connect(DB_PATH)`。
 
 **並行**：沒有開 WAL、沒有另外設 busy_timeout（只有 Python `sqlite3` 預設的 5 秒等鎖），靠「單一 uvicorn worker + 短交易」。需要樂觀鎖的寫入用 `BEGIN IMMEDIATE`（`app/routes/tasks.py` 的 `_hold()`）後比對 `if_match`，不符回 409。
+
+**寫入的兩條規則**（違反時會出現 `database is locked`，`tests/api/test_locking.py` 會抓）：① async 程式裡存設定一律 `await sysconfig.off_loop(sysconfig.save_…, …)`，不直接呼叫：同步寫入等鎖時會卡住 event loop，而握著鎖的請求正好需要它才能 commit，整台伺服器會停 5 秒。② 交易裡先讀再寫時，用 `BEGIN IMMEDIATE` 開始（`activity()`、`_hold()` 已處理），否則兩個請求同時升級成寫入，其中一個會立刻失敗。
 
 **遷移**（沒有 migration 框架、沒有版本表）：
 
@@ -895,7 +898,9 @@ curl …/scripts/bootstrap.sh | sudo bash [-s -- 選項]
 
 ### 10.5 測試做法
 
-repo 裡沒有測試套件，實際的驗證由「另一個 agent 獨立驗證」完成，工具在 repo 外臨時執行：
+`tests/` 是會留下來的回歸測試（說明與規則在 `tests/README.md`），每次 push 由 `tests.yml` 執行：API 測試（伺服器版與單機版）與瀏覽器測試。**修錯誤時先加一個會失敗的測試**。
+
+還沒有涵蓋的部分（同步、深淺色與英文的完整畫面等）仍在 repo 外臨時驗證：
 
 - **Playwright UI 檢查**：寬度 1440 / 1024 / 390 / 360；繁中與英文；淺色與深色；伺服器版與單機版。重點看：沒有水平捲動、對話框不超出螢幕、按鈕不溢出、文字不被切掉。
 - **API 測試**：權限（每個角色的允許／拒絕）、CSRF 標頭、錯誤訊息與英文翻譯。
@@ -906,6 +911,7 @@ repo 內可重跑的檢查：
 
 | 檢查 | 指令／位置 |
 |---|---|
+| 回歸測試 | `python -m pytest`；`cd tests/ui && npx playwright test` |
 | 翻譯 | `python3 scripts/i18n.py check` |
 | Windows 建置 smoke test 與安裝測試 | `.github/workflows/windows-portable.yml`（約 20 個 URL、上傳檢查、Excel 往返、本機程式、403 檢查、靜默安裝／解除安裝保留 data） |
 | 主機健檢 | `sudo scripts/tool-table.sh doctor` |
@@ -915,7 +921,7 @@ repo 內可重跑的檢查：
 
 ### 10.6 已知缺口（新系統建議補上）
 
-- 沒有可重跑的回歸測試（pytest、Playwright 腳本、CI 測試 job）。
+- 回歸測試還沒涵蓋：單機版同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗目前不會擋住 Windows 版發佈或伺服器升級。
 - 沒有 lint／formatter 設定。
 - SQLite 沒開 WAL，也沒明確設 busy_timeout（只靠 Python `sqlite3` 預設 5 秒）。
 - 限速、Entra PENDING、連結代碼在記憶體內（單 worker 前提）。

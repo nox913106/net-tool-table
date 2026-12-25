@@ -155,7 +155,7 @@ async def flush(limit: int = 20) -> int:
                 log.warning("Teams send failed: %s", e)
             n += 1
             await db.commit()
-            sysconfig.save_teams({"last_result": result[:300]})
+            await sysconfig.off_loop(sysconfig.save_teams, {"last_result": result[:300]})
         await db.execute("DELETE FROM teams_queue WHERE created_at < datetime('now', '-7 days')")
         await db.commit()
         return n

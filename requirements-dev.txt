@@ -1,0 +1,5 @@
+# Only for the tests (tests/README.md); the server and the Windows build never install these
+-r requirements.txt
+pytest==9.1.1
+requests==2.34.2
+pyflakes==4.1.0
