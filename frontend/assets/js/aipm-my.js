@@ -266,7 +266,7 @@
       try { await api(`/api/aipm-my/closures/${c.id}/align`, { method: 'POST', body: { summary: ta.value.trim() } }); toast(_t('已完成結案對齊')); await refresh(); } catch (e) { toast(e.message, true); ok.disabled = false; }
     });
     return el('div', { class: 'my-close' },
-      el('div', { class: 'aipm-it-head' }, el('b', { text: c.title }), el('small', { class: 'hint', text: `${c.card_title !== c.title ? c.card_title + ' · ' : ''}${_t('完成於 {0}', String(c.closed_at || '').slice(0, 10))}` })),
+      el('div', { class: 'aipm-it-head' }, el('b', { text: c.title }), el('small', { class: 'hint', text: `${c.card_title !== c.title ? c.card_title + ' · ' : ''}${_t('完成於 {0}', TT.utcLocalDay(c.closed_at))}` })),
       el('ul', { class: 'my-checks' }, ...c.checks.map(x => el('li', { class: x.ok ? 'ok' : 'no', html: svg(x.ok ? 'check' : 'x') + esc(x.text) }))),
       ta, el('div', { class: 'aipm-row' }, draftBtn, el('span', { class: 'spacer' }), ok));
   }

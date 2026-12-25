@@ -1686,7 +1686,7 @@
             el('span', { text: u.department || '—' }),
             boss,
             el('span', { class: 'muted', text: _t("建 {0} · 負責 {1}", u.created_cards, u.assigned_cards) }),
-            el('span', { class: 'muted', text: u.last_login ? u.last_login.slice(0, 16) : _t('尚未登入') }),
+            el('span', { class: 'muted', text: u.last_login ? TT.utcLocalFull(u.last_login) : _t('尚未登入') }),
             role, active);
         }));
     };

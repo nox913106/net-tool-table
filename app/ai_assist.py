@@ -21,6 +21,7 @@ from typing import Dict, List, Optional
 from . import richtext
 from .i18n import tr
 from .numbering import child
+from .period import Zone, local_day_of_stamp
 
 ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
       "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
@@ -34,6 +35,11 @@ def _d(v) -> Optional[date]:
         return date.fromisoformat(str(v)[:10]) if v else None
     except ValueError:
         return None
+
+
+def _local(v) -> Optional[date]:
+    """A UTC time stamp (completed_at, blocked_at …) → the server's local day."""
+    return _d(local_day_of_stamp(v, Zone()))
 
 
 def _md(d: Optional[date]) -> str:
@@ -78,7 +84,7 @@ async def collect(request, scope: str, project_id: Optional[int] = None) -> Dict
                                        AND task_id IN ({','.join('?' * len(ids))}) ORDER BY id DESC""", ids)
             for r in await cur.fetchall():
                 if len(notes.setdefault(r["task_id"], [])) < 2 and (r["body"] or "").strip():
-                    notes[r["task_id"]].append(f"{str(r['created_at'])[5:10]} {richtext.excerpt(r['body'], 120)}")
+                    notes[r["task_id"]].append(f"{(local_day_of_stamp(r['created_at'], Zone()) or '')[5:]} {richtext.excerpt(r['body'], 120)}")
     finally:
         await db.close()
     items: List[Dict] = []
@@ -95,7 +101,7 @@ async def collect(request, scope: str, project_id: Optional[int] = None) -> Dict
             sc = child(code, depth, k)
             items.append({"code": prefix + sc, "level": depth + 1, "kind": "sub", "id": s["id"], "card": card["id"], "title": s["title"] or "",
                           "status": s["status"], "who": (s.get("assignee") or {}).get("name") or "", "start": _d(s["start_at"]),
-                          "due": _d(s["due_at"]), "done_at": _d(s.get("completed_at")), "priority": s.get("priority") or "normal",
+                          "due": _d(s["due_at"]), "done_at": _local(s.get("completed_at")), "priority": s.get("priority") or "normal",
                           "blocked": "", "est": s.get("estimate") or 0, "spent": s.get("spent") or 0, "milestone": s.get("milestone"),
                           "project": names.get(card.get("project_id")) or (card["title"] if card.get("kind") == "project" else ""),
                           "mine": bool(s.get("assignee") and s["assignee"]["id"] == me),
@@ -111,9 +117,9 @@ async def collect(request, scope: str, project_id: Optional[int] = None) -> Dict
         prefix = "" if scope == "project" and n == 1 else f"{code}:"
         b = c.get("blocked") or {}
         items.append({"code": code, "level": 1, "kind": "card", "id": c["id"], "card": c["id"], "title": c["title"], "status": c["status"],
-                      "who": who_of_card(c), "start": _d(c.get("start_at")), "due": _d(c.get("due_at")), "done_at": _d(c.get("completed_at")),
+                      "who": who_of_card(c), "start": _d(c.get("start_at")), "due": _d(c.get("due_at")), "done_at": _local(c.get("completed_at")),
                       "priority": c.get("priority") or "normal", "blocked": b.get("reason") if b.get("since") else "",
-                      "blocked_since": _d(b.get("since")), "est": 0, "spent": 0, "milestone": c.get("milestone"),
+                      "blocked_since": _local(b.get("since")), "est": 0, "spent": 0, "milestone": c.get("milestone"),
                       "project": names.get(c.get("project_id")) or (c["title"] if c.get("kind") == "project" else ""),
                       "is_project": c.get("kind") == "project", "notes": notes.get(c["id"], []), "mine": bool(c.get("mine")),
                       "uid": owner_of_card(c).get("id"), "username": owner_of_card(c).get("username") or "",
