@@ -1005,12 +1005,13 @@ const TT = (() => {
       proto.set.call(ta, v);
       if (syncing) return;
       orig = String(v ?? '');
+      if (editor.isDestroyed) return;                      // the box left the page (a repaint while a save was under way): only the text is kept
       const c = rtContent(orig);
       editor.commands.setContent(c.content, { contentType: c.contentType, emitUpdate: false });
       origMd = md();
     } });
-    ta.focus = () => editor.commands.focus('end');
-    ta.blur = () => editor.commands.blur();
+    ta.focus = () => { if (!editor.isDestroyed) editor.commands.focus('end'); };
+    ta.blur = () => { if (!editor.isDestroyed) editor.commands.blur(); };
 
     // toolbar
     const tool = (html, title, run, on) => {
@@ -1095,7 +1096,7 @@ const TT = (() => {
       const at = wrap.query(), { from, to } = at || editor.state.selection;
       editor.chain().focus().insertContentAt({ from, to }, [{ type: 'mention', attrs: { id: p.username, label: null } }, { type: 'text', text: ' ' }]).run();
     };
-    wrap.focus = () => editor.commands.focus();
+    wrap.focus = () => { if (!editor.isDestroyed) editor.commands.focus(); };
     wrap.destroy = () => { document.querySelector('.rt-linkpop')?.dispatchEvent(new Event('rt-close')); editor.destroy(); };
     return wrap;
   }

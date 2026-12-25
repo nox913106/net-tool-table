@@ -4287,6 +4287,7 @@ const TTBoard = window.TTBoard = (() => {
       let adding = false;                  // the「＋ 新增子任務」box shows
       let prompt = null;                   // { cid, entry }: the note asked for after ■ 停止
       const drafts = new Map();            // text typed in the tree, kept across repaints (comment, lower item, rename …)
+      const sending = new Set();           // comments on their way (data-k): a line painted again meanwhile cannot send it twice
       let focusNext = null;                // data-k to focus after the next paint
       let pendingPaint = false;            // a repaint waits until the person leaves the box they type in
 
@@ -4737,7 +4738,6 @@ const TTBoard = window.TTBoard = (() => {
           placeholder: meInfo.people ? _t('留言，按 Enter 送出（@ 提到同事）') : _t('留言，按 Enter 送出') });
         ta.value = drafts.get(k) || '';
         TT.richInput(ta, { people: meInfo.people });
-        let sending = false;
         ta.addEventListener('input', () => { if (ta.value.trim()) drafts.set(k, ta.value); else drafts.delete(k); });
         ta.addEventListener('keydown', async e => {
           // Esc (the editor keeps it from reaching the column): the row closes like from its other boxes, the text stays
@@ -4745,16 +4745,23 @@ const TTBoard = window.TTBoard = (() => {
           if (e.key !== 'Enter' || e.shiftKey || ime(e)) return;
           e.preventDefault(); e.stopPropagation();
           const body = ta.value.trim();
-          if (!body || sending) return;
-          sending = true;
+          if (!body || sending.has(k)) return;
+          sending.add(k);
+          let sent = false;
           try {
             await api(`/api/tasks/${task.id}/comments`, { method: 'POST', body: { body, parent_id: c.id } });
-            drafts.delete(k);
-            ta.value = '';
-            focusNext = k;
-            await refreshNow();
+            sent = true;
           } catch (err) { toast(err.message, true); }
-          sending = false;
+          sending.delete(k);
+          if (!sent) return;
+          drafts.delete(k);
+          ta.value = '';
+          // the line on screen now: a repaint while the comment was on its way replaced this one
+          const live = subsBox.querySelector(`[data-k="${CSS.escape(k)}"] textarea`);
+          if (live) live.value = '';
+          // the row closed or another box typed in meanwhile: the focus stays there
+          if (live && (!typing() || live.parentNode.contains(document.activeElement))) focusNext = k;
+          await refreshNow();
         });
         return el('div', { class: 'kb-ed-tcbox', dataset: { k } }, ta);
       }
@@ -5248,6 +5255,7 @@ const TTBoard = window.TTBoard = (() => {
     let focusNext = null;                // data-k to focus after the next paint
     let lastChain = [];                  // the item shown and the ones above it (ids, top first)
     const drafts = new Map();            // typed, not saved or sent yet (data-k → text): kept across repaints
+    const sending = new Set();           // comments on their way (data-k): a box painted again meanwhile cannot send it twice
     const uploads = new Map();           // item id → files on their way
     const descSent = new Map(), descBase = new Map();   // a description on its way / saved last { v, at }
 
@@ -5667,20 +5675,29 @@ const TTBoard = window.TTBoard = (() => {
       ta.value = drafts.get(k) || '';
       TT.richInput(ta, { people });
       ta.addEventListener('input', () => setDraft(k, ta.value));
-      const send = el('button', { class: 'btn kb-nav-send', type: 'button', text: _t('送出'), dataset: { k: `${k}:send` } });
-      let sending = false;
+      const send = el('button', { class: 'btn kb-nav-send', type: 'button', text: _t('送出'), disabled: sending.has(k), dataset: { k: `${k}:send` } });
+      // the box and button on screen now: a repaint while the comment was on its way replaced these
+      const shown = key => detail.querySelector(`[data-k="${CSS.escape(key)}"]`);
       const go_ = async () => {
         const body = ta.value;
-        if (!body.trim() || sending) return;
-        sending = true; send.disabled = true;
+        if (!body.trim() || sending.has(k)) return;
+        sending.add(k); send.disabled = true;
+        let sent = false;
         try {
           await api(base, { method: 'POST', body: parentId ? { body, parent_id: parentId } : { body } });
-          drafts.delete(k); ta.value = ''; focusNext = k;
-          if (replyOpen === parentId) replyOpen = null;
-          flash(_t('已送出留言'));
-          await refreshNow(true);
+          sent = true;
         } catch (e) { toast(e.message, true); }
-        sending = false; send.disabled = false;
+        sending.delete(k);
+        const live = shown(k), btn = shown(`${k}:send`), a = document.activeElement;
+        if (btn) btn.disabled = false;
+        if (!sent) return;
+        drafts.delete(k); ta.value = '';
+        if (live) live.value = '';
+        // gone to another item or typing in another box meanwhile: the focus stays there
+        if (live && (!isField(a) || live.parentNode.contains(a))) focusNext = k;
+        if (replyOpen === parentId) replyOpen = null;
+        flash(_t('已送出留言'));
+        await refreshNow(true);
       };
       send.addEventListener('click', go_);
       ta.addEventListener('keydown', e => {
