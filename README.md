@@ -309,7 +309,8 @@ frontend/                   前端（無框架、無建置步驟）
     ├── js/portal.js
     ├── js/board.js         待辦看板、編輯視窗、任務視窗（ES module，對外是 TTBoard）
     ├── js/board-core.js    看板共用的清單與狀態（卡片、設定、登入者）
-    ├── js/board-*.js       dates 日期與週期、data 讀寫卡片、files 附件、alerts 🔔 與提醒、period 時段搜尋、export 選取與匯出匯入
+    ├── js/board-*.js       dates 日期與週期、data 讀寫卡片、files 附件、alerts 🔔 與提醒、period 時段搜尋、export 選取與匯出匯入、
+    │                       schedule 排程區塊、subtask 子任務欄位與計時、controls 選單與移動／轉卡片／刪除
     ├── js/gantt.js         甘特圖
     ├── js/projects.js      我的工作、專案總覽、專案頁
     ├── js/weekly.js        每週回顧、週報信件

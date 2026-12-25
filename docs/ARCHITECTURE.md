@@ -559,6 +559,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 
 - `board.js` 是入口（`<script type="module">`，和其他 `defer` 腳本依同一順序執行），對外仍只有 `window.TTBoard`。
 - `board-core.js` 放固定清單與共用狀態（`tasks`、`settings`、`meInfo`…），**不 import 任何看板檔**，所以其他檔案載入時就能用它。
+- `board-schedule.js`（排程區塊）、`board-subtask.js`（子任務欄位與計時）、`board-controls.js`（選單、移動、轉卡片、刪除）由編輯視窗和任務視窗共用：改一處，兩邊一起變。
 - 其他檔案可以互相 import，但只能在函式執行時使用對方；載入當下只能用 `board-core.js` 的東西，否則會因為循環引用而出錯。
 - import 進來的變數只能讀。要改別的檔案的狀態，呼叫它提供的 `putXxx()`。
 - 新增檔案時，`index.html` 的 `modulepreload` 與 `sw.js` 的 `SHELL` 都要加（`tests/ui/files.spec.js` 會檢查）。

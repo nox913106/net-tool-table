@@ -4,8 +4,9 @@
 import { STATUS, CLOSED, SEP, DOT, tasks, boards, now, leadOf, meInfo } from './board-core.js';
 import { isoDate, dayOnly } from './board-dates.js';
 import { isProject } from './board-data.js';
+import { ganttCache, ganttRows } from './board-schedule.js';
 import { selection, selecting, exportXlsx } from './board-export.js';
-import { ganttCache, ganttRows, openEditor, openTaskWindow } from './board.js';
+import { openEditor, openTaskWindow } from './board.js';
 
 const { el, svg, toast } = TT;
 

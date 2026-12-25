@@ -25,6 +25,9 @@ PEOPLE = {
     "ben": ("測試乙", "業務部", "user", 0),
     "eve": ("測試丙", "財務部", "user", 0),              # takes part in nothing
     "gus": ("測試丁", "財務部", "guest", 0),
+    # these two change their own language and board view, which are kept with the account: the other tests must not get them
+    "kim": ("測試戊", "工程部", "board_admin", 1),
+    "lee": ("測試己", "工程部", "board_admin", 1),
 }
 
 

@@ -1,5 +1,7 @@
 const { test, expect, day, openBoard } = require('./app');
 
+test.use({ who: 'lee' });                      // the chosen view stays with the account
+
 test('the Gantt view: rows, and the detail panel of one', async ({ page, api, name }) => {
   const c = await api.card(name, { start_at: day(0), due_at: day(12) });
   const s = await api.sub(c, `${name}-甲`, { start_at: day(1), due_at: day(4) });

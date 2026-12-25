@@ -38,12 +38,15 @@ for (const width of [1440, 390]) {
   });
 }
 
-test('the interface in English', async ({ page, context }) => {
-  await context.setExtraHTTPHeaders({ 'Accept-Language': 'en-US' });
-  await page.goto('/#/board');
-  await expect(page.locator('.lang-btn').first()).toBeVisible();
-  await page.locator('.lang-btn').first().click();
-  await expect(page.getByRole('button', { name: 'New card' }).first()).toBeVisible();
-  await page.locator('.lang-btn').first().click();
-  await expect(page.getByRole('button', { name: '新增卡片' }).first()).toBeVisible();
+test.describe('language', () => {
+  test.use({ who: 'kim' });
+  test('the interface in English', async ({ page, context }) => {
+    await context.setExtraHTTPHeaders({ 'Accept-Language': 'en-US' });
+    await page.goto('/#/board');
+    await expect(page.locator('.lang-btn').first()).toBeVisible();
+    await page.locator('.lang-btn').first().click();
+    await expect(page.getByRole('button', { name: 'New card' }).first()).toBeVisible();
+    await page.locator('.lang-btn').first().click();
+    await expect(page.getByRole('button', { name: '新增卡片' }).first()).toBeVisible();
+  });
 });
