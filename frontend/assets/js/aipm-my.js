@@ -31,7 +31,7 @@
     const tabs = [['chat', _t('對話')], ['meetings', _t('會議')], ['closures', _t('結案對齊')]];
     const nav = el('div', { class: 'pj-tabs', role: 'tablist' }, ...tabs.map(([k, label]) =>
       el('a', { class: 'pj-tab my-tab', href: `#/aipm/${k}`, role: 'tab', 'aria-selected': String(k === tab) }, label,
-        k === 'closures' && S.closures.length ? el('span', { class: 'hist-n', text: String(S.closures.length) }) : null)));
+        k === 'closures' && S.closures_total ? el('span', { class: 'hist-n', text: String(S.closures_total) }) : null)));
     const main = el('div', { class: 'my-main' });
     const side = workPane();
     view.replaceChildren(head, nav, el('div', { class: 'my-grid' }, main, side));
@@ -246,8 +246,19 @@
     const cs = S.closures;
     if (!cs.length) return el('section', { class: 'ai-card' }, el('h2', { html: svg('check') + esc(_t('結案對齊')) }),
       el('p', { class: 'hint', text: _t('沒有等你對齊的結案。項目完成後，賈維斯會請負責的人在這裡確認完成條件與紀錄，並留下結案摘要；沒對齊的會被標記，但不會擋住結案。') }));
-    return el('section', { class: 'ai-card' }, el('h2', { html: svg('check') + esc(_t('結案對齊（{0}）', cs.length)) }),
-      el('p', { class: 'hint', text: _t('確認完成條件與紀錄，寫一段結案摘要（可以請賈維斯先寫草稿）。摘要會用你的名義記成該項目的留言。') }),
+    const n = S.closures_total, others = S.closures_others, mine = n - others;
+    const skipAll = (label, count, withOthers) => {
+      const b = el('button', { class: 'btn btn-sm', type: 'button', text: label });
+      b.addEventListener('click', async () => {
+        if (!confirm(_t('略過 {0} 項結案對齊？項目本身不會改變，也不會留下摘要。', count) + (withOthers ? '\n' + _t('其中 {0} 項由其他同事負責，他們的清單也會一起清掉。', others) : ''))) return;
+        b.disabled = true;
+        try { const r = await api('/api/aipm-my/closures/skip', { method: 'POST', body: { last: Math.max(...cs.map(c => c.id)), others: withOthers } }); toast(_t('已略過 {0} 項', r.skipped)); await refresh(); } catch (e) { toast(e.message, true); b.disabled = false; }
+      });
+      return b;
+    };
+    return el('section', { class: 'ai-card' }, el('h2', { html: svg('check') + esc(_t('結案對齊（{0}）', n)) }),
+      el('p', { class: 'hint', text: _t('確認完成條件與紀錄，寫一段結案摘要（可以請賈維斯先寫草稿）。摘要會用你的名義記成該項目的留言。不需要摘要的可以略過。') + (n > cs.length ? ' ' + _t('先列出最新的 {0} 項。', cs.length) : '') }),
+      el('div', { class: 'aipm-row my-skip' }, others && mine ? skipAll(_t('略過我負責的 {0} 項', mine), mine, false) : null, skipAll(_t('全部略過（{0}）', n), n, others > 0)),
       ...cs.map(closure));
   }
 
@@ -265,10 +276,16 @@
       ok.disabled = true;
       try { await api(`/api/aipm-my/closures/${c.id}/align`, { method: 'POST', body: { summary: ta.value.trim() } }); toast(_t('已完成結案對齊')); await refresh(); } catch (e) { toast(e.message, true); ok.disabled = false; }
     });
+    const skip = el('button', { class: 'btn btn-sm', type: 'button', text: _t('略過'), title: _t('這一項不需要結案摘要') });
+    skip.addEventListener('click', async () => {
+      if (ta.value.trim() && !confirm(_t('略過後，已經寫的摘要不會保留。確定嗎？'))) return;
+      skip.disabled = true;
+      try { await api(`/api/aipm-my/closures/${c.id}/skip`, { method: 'POST' }); toast(_t('已略過 {0} 項', 1)); await refresh(); } catch (e) { toast(e.message, true); skip.disabled = false; }
+    });
     return el('div', { class: 'my-close' },
       el('div', { class: 'aipm-it-head' }, el('b', { text: c.title }), el('small', { class: 'hint', text: `${c.card_title !== c.title ? c.card_title + ' · ' : ''}${_t('完成於 {0}', TT.utcLocalDay(c.closed_at))}` })),
       el('ul', { class: 'my-checks' }, ...c.checks.map(x => el('li', { class: x.ok ? 'ok' : 'no', html: svg(x.ok ? 'check' : 'x') + esc(x.text) }))),
-      ta, el('div', { class: 'aipm-row' }, draftBtn, el('span', { class: 'spacer' }), ok));
+      ta, el('div', { class: 'aipm-row' }, draftBtn, el('span', { class: 'spacer' }), skip, ok));
   }
 
   window.TTAIPMMY = { render, badge };

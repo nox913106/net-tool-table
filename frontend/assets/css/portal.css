@@ -2685,6 +2685,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .my-sec h4 { font-size: 14px; margin: 12px 0 4px; }
 .my-meeting h2 { margin-top: 8px; }
 .my-raw { margin-top: 12px; }
+.my-skip { margin: 8px 0 12px; }
 .my-close { border-top: 1px solid var(--border); padding: 12px 0; display: flex; flex-direction: column; gap: 8px; }
 .my-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; }
 .my-checks li { display: inline-flex; align-items: center; gap: 4px; }

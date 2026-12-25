@@ -626,8 +626,15 @@ async def daily(force: bool = False) -> int:
     return n
 
 
+# Finished within five minutes of being created: written down afterwards (an Excel import, a note of work already done),
+# not followed here while it was open → no closure to align. (created_at / completed_at are both UTC; a copy syncs both.)
+LOGGED_AFTER = "(julianday({t}.completed_at) - julianday({t}.created_at)) * 86400 < 300"
+SKIPPED = 2                                              # aipm_closures.aligned: 0 waiting, 1 aligned, 2 skipped / not needed
+
+
 async def closures() -> int:
-    """Leaf items completed since the last look: ask the person responsible to align the closure with 賈維斯."""
+    """Leaf items completed since the last look: ask the person responsible to align the closure with 賈維斯 — not for
+    items written down afterwards (LOGGED_AFTER). A skipped one is asked again only when it is reopened and finished again."""
     from .routes.tasks import notify
     conf = _conf()
     db = await get_db()
@@ -638,19 +645,28 @@ async def closures() -> int:
         if not since:                                    # first run: from now on
             _save(closure_since=now)
             return 0
-        subs = await _rows(db, """SELECT c.id, c.task_id, c.title, c.completed_at, c.assignee_id FROM task_comments c
-                                  WHERE c.is_task = 1 AND c.status = 'complete' AND c.completed_at > ?
+        if not conf.get("closure_logged"):               # once (26.20.0): the ones already waiting
+            for table, link in (("task_comments", "x.id = aipm_closures.sub_id"), ("tasks", "aipm_closures.sub_id IS NULL AND x.id = aipm_closures.card_id")):
+                await db.execute(f"""UPDATE aipm_closures SET aligned = {SKIPPED} WHERE aligned = 0
+                                     AND EXISTS (SELECT 1 FROM {table} x WHERE {link} AND {LOGGED_AFTER.format(t='x')})""")
+            await db.commit()
+            _save(closure_logged=True)
+        subs = await _rows(db, f"""SELECT c.id, c.task_id, c.title, c.completed_at, c.assignee_id FROM task_comments c
+                                  WHERE c.is_task = 1 AND c.status = 'complete' AND c.completed_at > ? AND NOT COALESCE({LOGGED_AFTER.format(t='c')}, 0)
                                   AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_parent_id = c.id AND k.is_task = 1)""", (since,))
-        cards = await _rows(db, """SELECT t.id, t.title, t.completed_at, t.owner_id,
+        cards = await _rows(db, f"""SELECT t.id, t.title, t.completed_at, t.owner_id,
                                           (SELECT user_id FROM task_members WHERE task_id = t.id AND role = 'assignee' LIMIT 1) AS lead
                                    FROM tasks t WHERE t.status = 'complete' AND t.completed_at > ? AND t.kind != 'project'
+                                   AND NOT COALESCE({LOGGED_AFTER.format(t='t')}, 0)
                                    AND (t.repeat IS NULL OR t.repeat = '')
                                    AND NOT EXISTS (SELECT 1 FROM task_comments k WHERE k.task_id = t.id AND k.is_task = 1)""", (since,))
         n = 0
         for card, sub, title, at, who in [*((s["task_id"], s["id"], s["title"], s["completed_at"], s["assignee_id"]) for s in subs),
                                           *((c["id"], None, c["title"], c["completed_at"], c["lead"] or c["owner_id"]) for c in cards)]:
-            cur = await db.execute("INSERT OR IGNORE INTO aipm_closures (card_id, sub_id, title, closed_at, user_id) VALUES (?, ?, ?, ?, ?)",
-                                   (card, sub, title, at, who))
+            cur = await db.execute(f"""INSERT INTO aipm_closures (card_id, sub_id, title, closed_at, user_id) VALUES (?, ?, ?, ?, ?)
+                                       ON CONFLICT(card_id, sub_id) DO UPDATE SET aligned = 0, title = excluded.title, closed_at = excluded.closed_at,
+                                       user_id = excluded.user_id, aligned_by = NULL, aligned_at = NULL
+                                       WHERE aligned = {SKIPPED} AND closed_at IS NOT excluded.closed_at""", (card, sub, title, at, who))
             if not cur.rowcount:
                 continue
             n += 1

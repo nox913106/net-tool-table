@@ -8,6 +8,7 @@
   POST /api/aipm-my/meetings               meeting notes → minutes          GET .../meetings/{id}   one meeting
   POST /api/aipm-my/meetings/{id}/record   record the minutes' entries on the items
   POST /api/aipm-my/closures/{id}/draft    賈維斯 drafts the 結案摘要       POST .../closures/{id}/align   align
+  POST /api/aipm-my/closures/{id}/skip     no 結案摘要 for this one        POST .../closures/skip         for all waiting (up to `last`)
 """
 import json
 from typing import Dict, List, Optional
@@ -35,23 +36,28 @@ def _bad(e):
     raise HTTPException(status_code=400, detail=aipm._err(e))
 
 
-async def _closures(db, user: dict, request) -> List[dict]:
-    """Closures I should align: mine (the person responsible), or any in projects I approve for."""
+CLOSURES_SHOWN = 50
+
+
+async def _closures(db, user: dict) -> List[dict]:
+    """Closures waiting for me: mine (the person responsible), or any in projects I approve for. Newest first, no checklists."""
     me = user.get("id")
     rows = await M._rows(db, """SELECT c.*, t.title AS card_title, t.project_id FROM aipm_closures c JOIN tasks t ON t.id = c.card_id
-                                WHERE c.aligned = 0 ORDER BY c.id DESC LIMIT 300""")
-    out = []
+                                WHERE c.aligned = 0 ORDER BY c.id DESC LIMIT 2000""")
+    out, approve, seen = [], {}, {}                      # both asked once per card
     for c in rows:
+        card = c["card_id"]
         if c["user_id"] != me:
-            root = (await aipm._root(db, c["card_id"]))["id"]
-            if not await aipm.can_approve(db, root, user):
+            if card not in approve:
+                approve[card] = await aipm.can_approve(db, (await aipm._root(db, card))["id"], user)
+            if not approve[card]:
                 continue
-        if not await aipm.sees(db, me, [c["card_id"]]) and me is not None:
-            continue
-        c["checks"] = await M.checklist(db, c)
+        if me is not None:
+            if card not in seen:
+                seen[card] = await aipm.sees(db, me, [card])
+            if not seen[card]:
+                continue
         out.append(c)
-        if len(out) >= 50:
-            break
     return out
 
 
@@ -60,7 +66,7 @@ async def count(request: Request):
     user = _member(request)
     db = await get_db()
     try:
-        return {"closures": len(await _closures(db, user, request)), "enabled": aipm.enabled()}
+        return {"closures": len(await _closures(db, user)), "enabled": aipm.enabled()}
     finally:
         await db.close()
 
@@ -80,7 +86,10 @@ async def overview(request: Request):
                 meetings.append({k: m[k] for k in ("id", "title", "held_on", "at")} | {"mine": m["user_id"] == me})
             if len(meetings) >= 60:
                 break
-        closures = await _closures(db, user, request)
+        waiting = await _closures(db, user)
+        closures = waiting[:CLOSURES_SHOWN]
+        for c in closures:
+            c["checks"] = await M.checklist(db, c)
     finally:
         await db.close()
     for m in msgs:
@@ -107,7 +116,8 @@ async def overview(request: Request):
     work.sort(key=lambda w: (not w["blocked"], not w["late"], w["due"] or "9999"))
     return {"enabled": aipm.enabled() and bool(pool), "vision": any(ai.sees_images(p, s) for p in pool), "me": me,
             "name": i18n.seeded_name(user.get("display_name")) or user.get("username"), "messages": msgs, "meetings": meetings,
-            "closures": closures, "targets": targets, "work": work}
+            "closures": closures, "closures_total": len(waiting),
+            "closures_others": sum(1 for c in waiting if c["user_id"] not in (None, me)), "targets": targets, "work": work}
 
 
 @router.post("/chat")
@@ -254,6 +264,45 @@ async def _closure(cid: int, request) -> dict:
             if not await aipm.can_approve(db, root, user):
                 raise HTTPException(status_code=403, detail="只有負責的人、專案負責人或看板管理人可以做結案對齊")
         return c
+    finally:
+        await db.close()
+
+
+async def _skip(db, ids: List[int], user: dict) -> int:
+    from datetime import datetime
+    now, n = datetime.now().strftime("%Y-%m-%d %H:%M:%S"), 0
+    for i in ids:
+        cur = await db.execute("UPDATE aipm_closures SET aligned = ?, aligned_by = ?, aligned_at = ? WHERE id = ? AND aligned = 0",
+                               (M.SKIPPED, user.get("id"), now, i))
+        n += cur.rowcount
+    await db.commit()
+    return n
+
+
+class SkipIn(BaseModel):
+    last: int                                            # the newest one the person saw: later ones stay
+    others: bool = False                                 # also those another person is responsible for
+
+
+@router.post("/closures/skip")
+async def skip_closures(body: SkipIn, request: Request):
+    """略過 everything waiting for me; nothing is written on the items."""
+    user = _member(request)
+    db = await get_db()
+    try:
+        ids = [c["id"] for c in await _closures(db, user) if c["id"] <= body.last and (body.others or c["user_id"] in (None, user.get("id")))]
+        return {"skipped": await _skip(db, ids, user)}
+    finally:
+        await db.close()
+
+
+@router.post("/closures/{cid}/skip")
+async def skip_closure(cid: int, request: Request):
+    """略過: this one needs no 結案摘要."""
+    c = await _closure(cid, request)
+    db = await get_db()
+    try:
+        return {"skipped": await _skip(db, [c["id"]], request.state.user)}
     finally:
         await db.close()
 
