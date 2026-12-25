@@ -414,7 +414,7 @@
           const what = r.kind === 'conflict' ? (r.status === 'kept-mine' ? _t('衝突已處理：保留我的版本（{0}）', r.field) : _t('衝突已處理：保留對方的版本（{0}）', r.field))
             : r.kind === 'refused' ? _t("伺服器拒絕：{0}{1}", r.note || '', r.field ? _t("（{0}：{1} → 維持 {2}）", r.field, r.mine, r.theirs) : '')
             : r.note || r.kind;
-          det.append(el('div', { class: 'sync-past-row' }, el('span', { class: 'hint', text: r.at.slice(5, 16) }),
+          det.append(el('div', { class: 'sync-past-row' }, el('span', { class: 'hint', text: TT.utcLocalShort(r.at) }),
             el('span', { text: _t('{0}：{1}', r.card || r.what, what) })));
         });
         box.append(det);

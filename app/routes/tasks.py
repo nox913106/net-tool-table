@@ -1159,7 +1159,7 @@ class ExportIn(BaseModel):
     scale: str = "auto"                    # 甘特圖 columns: auto | day | week | month
     # 時段工作報告: only the work in this date range (the board's 時段搜尋, app/period.py), with a 時段摘要 sheet first
     range: Optional["RangeIn"] = None
-    tz: Optional[int] = None               # the browser's getTimezoneOffset() (minutes): completion → its local day
+    tz: Optional[int] = None               # the browser's getTimezoneOffset() (minutes): completions and comments → their local day
     tz_name: Optional[str] = None          # the browser's time zone name (exact across daylight saving when known here)
     scope_text: Optional[str] = None       # what the board was showing (its filters), written in the report
     # 時段工作報告 only: work left out of it (the list's unticked rows, the cards ticked in 排除勾選的 mode); ignored without a range
@@ -1243,7 +1243,7 @@ async def export_xlsx(body: ExportIn, request: Request):
         raise HTTPException(status_code=400, detail="依人員匯出不能同時指定時段")
     if rng and body.format == "mspdi":
         raise HTTPException(status_code=400, detail="時段工作報告沒有 MS Project 格式，請選 Excel")
-    zone = period.Zone(body.tz, body.tz_name) if rng else None
+    zone = period.Zone(body.tz, body.tz_name)
     db = await get_db()
     try:
         P, scope_note, full_cards = set(), None, set()
@@ -1411,7 +1411,7 @@ async def export_xlsx(body: ExportIn, request: Request):
     ctx = contextvars.copy_context()                   # the worker thread keeps the request's language
     data = await asyncio.get_running_loop().run_in_executor(
         None, lambda: ctx.run(xlsx_export.build_report, cards, subtasks, comments, times, names, author, sub_deps=sub_deps,
-                              analysis=analysis, project_titles=pj_titles, scope_note=scope_note, gantt=gantt, period=per))
+                              analysis=analysis, project_titles=pj_titles, scope_note=scope_note, gantt=gantt, period=per, zone=zone))
     safe = re.sub(r'[\\/:*?"<>|\s]+', "_", cards[0]["title"])[:60]
     name = i18n.tr("工作進度報告-{0}.xlsx", stamp) if len(cards) > 1 else f"{safe}-{stamp}.xlsx"
     if scope_note:

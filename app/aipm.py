@@ -51,6 +51,7 @@ from . import richtext
 from . import upgrade
 from .auth import ANON
 from .database import get_db
+from .period import Zone, local_day_of_stamp
 
 log = logging.getLogger("tool_table")
 
@@ -182,10 +183,10 @@ async def snapshot(request, card_id: int) -> Dict:
             it["desc"] = x.get("body") or ""
             it["files"] = x.get("files") or 0
             acts = [v for v in (x.get("edited_at"), x.get("last_reply"), x.get("last_time"), x.get("started_at"), x.get("created_at")) if v]
-            it["last_act"] = A._d(max(str(v) for v in acts)) if acts else None
+            it["last_act"] = max((d for d in map(A._local, acts) if d), default=None)
         else:
             it["files"] = card_files.get(it["id"], 0)
-            it["last_act"] = A._d(it.get("updated"))
+            it["last_act"] = A._local(it.get("updated"))
     sig = signals(items, today)
     db = await get_db()
     try:                                     # closed without being aligned with 賈維斯: flagged (never blocked)
@@ -197,7 +198,7 @@ async def snapshot(request, card_id: int) -> Dict:
         it = where.get((c["card_id"], c["sub_id"]))
         if it:
             sig.append({"code": it["code"], "kind": "unaligned", "severity": "medium", "title": it["title"],
-                        "text": f"已結案但還沒跟賈維斯做結案對齊（{str(c['closed_at'] or '')[:10]}）"})
+                        "text": f"已結案但還沒跟賈維斯做結案對齊（{local_day_of_stamp(c['closed_at'], Zone()) or ''}）"})
     return {"root": root, "items": items, "people": people, "signals": sig, "today": today}
 
 

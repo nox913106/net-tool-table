@@ -41,7 +41,7 @@
     let all = [];
     try { all = await api('/api/tasks?history=1'); } catch (e) { body.replaceChildren(el('p', { class: 'hint', text: e.message })); return; }
     TTBoard.remember(all);
-    [...new Set(all.map(t => ymd(t.closed_at).slice(0, 4)).filter(Boolean))].sort().reverse()
+    [...new Set(all.map(t => TT.utcLocalDay(t.closed_at).slice(0, 4)).filter(Boolean))].sort().reverse()
       .forEach(y => yearSel.append(el('option', { value: y, text: _t("{0} 年", y) })));
     const people = t => [t.owner, ...(t.assignees || [])].filter(Boolean);
     const titleOf = id => TTBoard.find(id)?.title || '';
@@ -49,7 +49,7 @@
       const kw = q.value.trim().toLowerCase();
       return all.filter(t => (tab === 'project') === isProject(t)
         && (!stSel.value || t.status === stSel.value)
-        && (!yearSel.value || ymd(t.closed_at).startsWith(yearSel.value))
+        && (!yearSel.value || TT.utcLocalDay(t.closed_at).startsWith(yearSel.value))
         && (!kw || [t.title, t.description, ...(t.tags || []).map(x => '#' + x), ...people(t).map(p => TT.nameOf(p)), titleOf(t.project_id)]
           .some(v => (v || '').toLowerCase().includes(kw))));
     };
@@ -84,7 +84,7 @@
             proj ? el('td', { class: 'n' + (slip > 0 ? ' bad' : ''), text: slip == null ? '—' : _t("{0}{1} 天", slip > 0 ? '+' : '', slip) })
               : el('td', { class: 'n', text: ymd(t.due_at) || '—' }),
             el('td', {}, stChip(t.status)),
-            el('td', { class: 'n', text: ymd(t.closed_at) }));
+            el('td', { class: 'n', text: TT.utcLocalDay(t.closed_at) }));
           const open = () => { if (proj) location.hash = `#/project/${t.id}`; else TTBoard.openEditor(t); };
           tr.addEventListener('click', open);
           tr.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
@@ -480,7 +480,7 @@
       });
       head.replaceChildren(
         archived ? el('div', { class: 'kb-readonly is-history pj-history', html: svg('archive') },
-          el('span', { text: _t("歷史案件：{0} 結案，超過 {1}，只能檢視，不能修改。", (c.closed_at || '').slice(0, 10), TTBoard.historyText()) }),
+          el('span', { text: _t("歷史案件：{0} 結案，超過 {1}，只能檢視，不能修改。", TT.utcLocalDay(c.closed_at), TTBoard.historyText()) }),
           el('a', { href: '#/history', text: _t('回歷史區') })) : '',
         el('div', { class: 'pj-title' }, el('div', { class: 'pj-kick-row' },
           el('span', { class: 'pj-kicker', text: archived ? _t('專案 · 歷史') : _t("專案{0}", p?.rank ? _t(" · 排序 #{0}", p.rank) : '') }), switcher(a)),
