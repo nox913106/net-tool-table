@@ -29,7 +29,9 @@ for (const [place, open] of Object.entries(PLACES)) {
       await w.at('est').fill('1.5');
       await w.at('est').press('Tab');
       await expect.poll(async () => (await now()).estimate_minutes).toBe(90);
-      await expect(async () => {                                        // the fields are drawn again just after a save: a click can miss
+      // KNOWN PROBLEM, not a way to write tests: the fields are drawn again just after a save, and a click at that moment is lost
+      // (the same closes the 指派 box). Once that is fixed, this must be a plain click again.
+      await expect(async () => {
         if (!/停止/.test(await w.timer().textContent())) await w.timer().click();
         await expect(w.timer()).toContainText('停止', { timeout: 1500 });
       }).toPass({ timeout: 8000 });
