@@ -160,11 +160,11 @@ def _next_title(p) -> str:
     return n["title"]
 
 
-def _blocked_text(card):
+def _blocked_text(card, zone: Zone):
     b = card.get("blocked")
     if not b or card["status"] in ("complete", "canceled"):
         return None
-    return tr("⛔ 卡住（{0} 起）：{1}", _md(b['since']), _one_line(b['reason']))
+    return tr("⛔ 卡住（{0} 起）：{1}", _md(local_day_of_stamp(b['since'], zone)), _one_line(b['reason']))
 
 
 def _is_late(due, status, today: date) -> bool:
@@ -307,14 +307,14 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
         due = _dt(t["due_at"])
         late = _is_late(due, t["status"], today) or t["status"] == "overdue"
         late_n += late
-        blocked_n += bool(_blocked_text(t))
+        blocked_n += bool(_blocked_text(t, zone))
         cmts = comments.get(t["id"], [])
         rows.append((0, [
             None, KIND_PROJECT if t.get("kind") == "project" else KIND["card"], _txt(t["title"]), _txt(" ".join("#" + x for x in t.get("tags") or [])) or None,
             _txt(seeded_name(lead["name"])) if lead else None, STATUS_ZH.get(t["status"], t["status"]),
             PRIORITY.get(t["priority"], t["priority"]), None if t.get("milestone") else _dt(t["start_at"]), due,
             MS if t.get("milestone") else None, None, pct, _hours(est), _hours(spent),
-            _txt(_blocked_text(t) or _latest(cmts, names, None, zone) or (_md_line(t["description"]) or None)), None, f"T{t['id']}"], t["status"], late))
+            _txt(_blocked_text(t, zone) or _latest(cmts, names, None, zone) or (_md_line(t["description"]) or None)), None, f"T{t['id']}"], t["status"], late))
         # the card heads its own numbering and has no number (predecessors on a card are written by its name)
         wide[id(rows[-1][1])] = (_txt(project_titles.get(t.get("project_id"))) if t.get("project_id") else None, win_title.get(t.get("win")))
         if t.get("deps"):

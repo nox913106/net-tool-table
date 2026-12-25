@@ -435,6 +435,14 @@ const TT = (() => {
   };
   /** the same without the year: 'MM-DD HH:MM' (comments, 🔔, the sync log) */
   const utcLocalShort = v => utcLocalFull(v).slice(5);
+  /** the day alone: 'YYYY-MM-DD' (when a case was closed) */
+  const utcLocalDay = v => utcLocalFull(v).slice(0, 10);
+  /** The browser's time zone, sent with a report: the server counts completions and comments on their local day */
+  function zoneBody() {
+    let n = '';
+    try { n = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* old browser */ }
+    return { tz: new Date().getTimezoneOffset(), tz_name: n };
+  }
   function avatar(person, size = 24) {
     const name = nameOf(person) || '?';
     let h = 0;
@@ -1454,7 +1462,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, userMenu, avatar, nameOf, utcLocalFull, utcLocalShort, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, userMenu, avatar, nameOf, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

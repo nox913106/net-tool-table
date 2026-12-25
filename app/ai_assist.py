@@ -37,6 +37,11 @@ def _d(v) -> Optional[date]:
         return None
 
 
+def _local(v) -> Optional[date]:
+    """A UTC time stamp (completed_at, blocked_at …) → the server's local day."""
+    return _d(local_day_of_stamp(v, Zone()))
+
+
 def _md(d: Optional[date]) -> str:
     return f"{d.month}/{d.day}" if d else "—"
 
@@ -96,7 +101,7 @@ async def collect(request, scope: str, project_id: Optional[int] = None) -> Dict
             sc = child(code, depth, k)
             items.append({"code": prefix + sc, "level": depth + 1, "kind": "sub", "id": s["id"], "card": card["id"], "title": s["title"] or "",
                           "status": s["status"], "who": (s.get("assignee") or {}).get("name") or "", "start": _d(s["start_at"]),
-                          "due": _d(s["due_at"]), "done_at": _d(s.get("completed_at")), "priority": s.get("priority") or "normal",
+                          "due": _d(s["due_at"]), "done_at": _local(s.get("completed_at")), "priority": s.get("priority") or "normal",
                           "blocked": "", "est": s.get("estimate") or 0, "spent": s.get("spent") or 0, "milestone": s.get("milestone"),
                           "project": names.get(card.get("project_id")) or (card["title"] if card.get("kind") == "project" else ""),
                           "mine": bool(s.get("assignee") and s["assignee"]["id"] == me),
@@ -112,9 +117,9 @@ async def collect(request, scope: str, project_id: Optional[int] = None) -> Dict
         prefix = "" if scope == "project" and n == 1 else f"{code}:"
         b = c.get("blocked") or {}
         items.append({"code": code, "level": 1, "kind": "card", "id": c["id"], "card": c["id"], "title": c["title"], "status": c["status"],
-                      "who": who_of_card(c), "start": _d(c.get("start_at")), "due": _d(c.get("due_at")), "done_at": _d(c.get("completed_at")),
+                      "who": who_of_card(c), "start": _d(c.get("start_at")), "due": _d(c.get("due_at")), "done_at": _local(c.get("completed_at")),
                       "priority": c.get("priority") or "normal", "blocked": b.get("reason") if b.get("since") else "",
-                      "blocked_since": _d(b.get("since")), "est": 0, "spent": 0, "milestone": c.get("milestone"),
+                      "blocked_since": _local(b.get("since")), "est": 0, "spent": 0, "milestone": c.get("milestone"),
                       "project": names.get(c.get("project_id")) or (c["title"] if c.get("kind") == "project" else ""),
                       "is_project": c.get("kind") == "project", "notes": notes.get(c["id"], []), "mine": bool(c.get("mine")),
                       "uid": owner_of_card(c).get("id"), "username": owner_of_card(c).get("username") or "",

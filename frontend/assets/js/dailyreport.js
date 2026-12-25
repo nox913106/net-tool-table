@@ -54,7 +54,7 @@
       body.replaceChildren(rangeBar, el('p', { class: 'hint', text: _t('讀取中…') }));
       go.disabled = true;
       try {
-        const q = new URLSearchParams({ scope: scopeNow, ids: idsNow.join(','), start: range.all ? '' : range.start, end: range.all ? '' : range.end });
+        const q = new URLSearchParams({ scope: scopeNow, ids: idsNow.join(','), start: range.all ? '' : range.start, end: range.all ? '' : range.end, ...TT.zoneBody() });
         S = await api('/api/reports/daily/prefill?' + q);
         fname.value = `${S.header.date || today()}_${S.header.author || ''}_${S.header.project_name || ''}`.replace(/[\\/:*?"<>|]+/g, '_');
         paint();

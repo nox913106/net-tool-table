@@ -266,7 +266,7 @@ const TTBoard = window.TTBoard = (() => {
   /** Download the cards as a one-sheet progress report (.xlsx): 主任務 > 子任務／協作. */
   async function exportXlsx(ids, extra = null) {
     try {
-      const res = await fetch('/api/tasks/export', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...zoneBody(), ...(extra || {}) }) });
+      const res = await fetch('/api/tasks/export', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...TT.zoneBody(), ...(extra || {}) }) });
       if (!res.ok) {
         let msg = `HTTP ${res.status}`;
         try { msg = (await res.json()).detail || msg; } catch { /* not json */ }
@@ -1163,12 +1163,6 @@ const TTBoard = window.TTBoard = (() => {
     return el('span', { class: 'kb-chip kb-chip-range', title: tip, html: svg('calendar') + `<span>${TT.esc(parts.join(DOT))}</span>` });
   }
 
-  /** The browser's time zone, sent with every export: completions and comments count on their local day, as on the board */
-  function zoneBody() {
-    let tzName = null;
-    try { tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { /* old browser */ }
-    return { tz: new Date().getTimezoneOffset(), tz_name: tzName };
-  }
   /** The export request's 時段 part: the range and what the board was showing. */
   function periodBody(scopeText, extra = {}) {
     return { format: 'xlsx', ...extra, range: { from: range.from, to: range.to, open: range.open }, scope_text: scopeText || null };
@@ -3011,7 +3005,7 @@ const TTBoard = window.TTBoard = (() => {
         null, others.length ? el('small', { class: 'kb-sf-hint', text: _t("{0} 計時中", others.map(e => TT.nameOf(e.user || {}) || _t('有人')).join(SEP)) }) : null));
       box.append(grid);
     }
-    if (stKey === 'complete' && s.completed_at) box.append(el('p', { class: 'kb-sf-hint', text: _t("完成於 {0}", s.completed_at.slice(0, 16)) }));
+    if (stKey === 'complete' && s.completed_at) box.append(el('p', { class: 'kb-sf-hint', text: _t("完成於 {0}", TT.utcLocalFull(s.completed_at)) }));
 
     // a refused save: the message, and what can be done about it (Esc puts the saved value back)
     const errRows = () => [...fails].map(([key, { err, kind }]) => {
@@ -3415,7 +3409,7 @@ const TTBoard = window.TTBoard = (() => {
     const roBox = el('div', { class: 'kb-ed-ro', hidden: true });
     part(() => [isRO(), isHist(), t.closed_at || null], () => {
       roBox.hidden = !isRO();
-      if (isHist()) roBox.replaceChildren(el('span', { html: svg('archive') }), el('span', { text: _t("歷史案件：{0} 結案，超過 {1}，只能檢視，不能修改或留言。", (t.closed_at || '').slice(0, 10), historyText()) }));
+      if (isHist()) roBox.replaceChildren(el('span', { html: svg('archive') }), el('span', { text: _t("歷史案件：{0} 結案，超過 {1}，只能檢視，不能修改或留言。", TT.utcLocalDay(t.closed_at), historyText()) }));
       else roBox.replaceChildren(el('span', { html: svg('lock') }), el('span', { text: _t('唯讀：這張卡片你可以檢視與留言，不能修改。') }));
       roBox.classList.toggle('is-history', isHist());
     });

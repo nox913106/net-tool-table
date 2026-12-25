@@ -27,6 +27,7 @@ from .. import images as img
 from .. import richtext
 from ..auth import current_user, require_admin
 from ..database import DB_DIR, get_db
+from ..period import Zone, local_stamp
 
 router = APIRouter(tags=["reports"])
 TEMPLATE = DB_DIR / "templates" / "daily_report.xlsx"
@@ -256,8 +257,11 @@ async def _cards(db, user, scope: str, ids: List[int]) -> List[dict]:
 
 
 @router.get("/api/reports/daily/prefill")
-async def prefill(request: Request, scope: str = "card", ids: str = "", start: str = "", end: str = ""):
+async def prefill(request: Request, scope: str = "card", ids: str = "", start: str = "", end: str = "",
+                  tz: Optional[int] = None, tz_name: str = ""):
     user = current_user(request)
+    zone = Zone(tz, tz_name)                             # completed_at, blocked_at and the pictures' created_at are UTC
+    local = lambda v: local_stamp(v, zone)               # noqa: E731
     id_list = [int(x) for x in re.findall(r"\d+", ids)][:200]
     if not id_list:
         raise HTTPException(status_code=400, detail="請選擇卡片或專案")
@@ -307,7 +311,7 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
             while x and not sec and hops < 50:           # the nearest heading above names the section
                 sec = _section(x["title"])
                 x, hops = by_id.get(x["task_parent_id"]), hops + 1
-            d = _day(s["start_at"]) or _day(s["due_at"]) or _day(s["completed_at"])
+            d = _day(s["start_at"]) or _day(s["due_at"]) or _day(local(s["completed_at"]))
             if (lo or hi) and not in_range(d):
                 continue
             card = card_of.get(s["task_id"]) or {}
@@ -320,11 +324,11 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
             if s["started_at"] or s["start_at"]:
                 firsts.append(str(s["started_at"] or s["start_at"]))
             if s["completed_at"]:
-                lasts.append(str(s["completed_at"]))
+                lasts.append(local(s["completed_at"]) or "")
         for c in cards:                                  # cards with no subtasks are rows themselves
             if any(s["task_id"] == c["id"] for s in subs) or c.get("kind") == "project":
                 continue
-            d = _day(c["start_at"]) or _day(c["due_at"]) or _day(c["completed_at"])
+            d = _day(c["start_at"]) or _day(c["due_at"]) or _day(local(c["completed_at"]))
             if (lo or hi) and not in_range(d):
                 continue
             done = c["status"] == "complete"
@@ -335,10 +339,10 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
             if c.get("started_at") or c.get("start_at"):
                 firsts.append(str(c.get("started_at") or c.get("start_at")))
             if c.get("completed_at"):
-                lasts.append(str(c["completed_at"]))
+                lasts.append(local(c["completed_at"]) or "")
         for c in cards:                                  # 卡住 → 問題
             if c.get("blocked_reason") and c["status"] not in ("complete", "canceled"):
-                sections["issue"].append({"name": f"卡住：{c['title']} — {c['blocked_reason']}", "date": _day(c.get("blocked_at")),
+                sections["issue"].append({"name": f"卡住：{c['title']} — {c['blocked_reason']}", "date": _day(local(c.get("blocked_at"))),
                                           "author": names.get(c.get("blocked_by")) or names.get(c["owner_id"]) or "", "done": False, "ref": f"b{c['id']}"})
         # header
         single = len(cards) == 1 or scope == "card"
@@ -364,7 +368,7 @@ async def prefill(request: Request, scope: str = "card", ids: str = "", start: s
                                    WHERE i.task_id IN ({marks}) AND i.pending = 0 AND i.kind = 'image' ORDER BY i.created_at, i.id""", card_ids)
         photos = []
         for r in await cur.fetchall():
-            d = _day(r["created_at"])
+            d = _day(local(r["created_at"]))
             if (lo or hi) and not in_range(d):
                 continue
             first = next((ln for ln in richtext.to_plain(r["body"], links="name").split("\n") if ln.strip()), "")
