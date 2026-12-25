@@ -56,8 +56,8 @@ class Zone:
         return self.local(datetime.now(timezone.utc)).date()
 
 
-def done_day(v, zone: Zone) -> Optional[str]:
-    """completed_at (a UTC time stamp, CURRENT_TIMESTAMP) → the local day it falls on (board.js doneDay)."""
+def local_stamp(v, zone: Zone) -> Optional[str]:
+    """A UTC time stamp (CURRENT_TIMESTAMP) → local 'YYYY-MM-DD HH:MM' (common.js utcLocalFull); a bare date stays as it is."""
     s = str(v) if v else ""
     if len(s) <= 10:
         return day_of(s)
@@ -70,7 +70,12 @@ def done_day(v, zone: Zone) -> Optional[str]:
         d = datetime.fromisoformat(t)
     except ValueError:
         return day_of(s)
-    return zone.local(d).date().isoformat()
+    return zone.local(d).strftime("%Y-%m-%d %H:%M")
+
+
+def done_day(v, zone: Zone) -> Optional[str]:
+    """completed_at (a UTC time stamp) → the local day it falls on (board.js doneDay)."""
+    return day_of(local_stamp(v, zone))
 
 
 def local_day_of_stamp(v, zone: Zone) -> Optional[str]:

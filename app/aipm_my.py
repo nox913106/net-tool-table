@@ -28,6 +28,7 @@ from fastapi import HTTPException
 from . import ai, aipm, i18n, richtext, sysconfig
 from . import ai_assist as A
 from .database import get_db
+from .period import Zone, local_day_of_stamp
 
 CONF_KEY = "_aipm_my"
 MAX_UPLOADS = 6
@@ -186,7 +187,7 @@ async def recall(request, text: str, limit: int = 20) -> List[str]:
                 body = richtext.to_plain(c["body"], links="name (url)", keep_lines=False)
                 hit = len(toks & _tokens(body + " " + c["title"]))
                 if hit >= need:
-                    scored.append((hit, f"[C{c['id']}] 卡片「{c['title']}」的留言 {str(c['created_at'])[:10]}：{body[:240]}"))
+                    scored.append((hit, f"[C{c['id']}] 卡片「{c['title']}」的留言 {local_day_of_stamp(c['created_at'], Zone()) or ''}：{body[:240]}"))
         for p in await _rows(db, "SELECT id, text, at FROM aipm_personal WHERE user_id IS ? AND role = 'user' ORDER BY id DESC LIMIT 500",
                              (user.get("id"),)):
             hit = len(toks & _tokens(p["text"]))

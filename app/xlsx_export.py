@@ -35,6 +35,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from . import richtext
 from .i18n import seeded_name, sys_mark, tr
 from .numbering import TOKEN, child, from_path, to_path
+from .period import Zone, local_day_of_stamp
 
 STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
@@ -129,8 +130,9 @@ def lead_and_collaborators(card: dict, subtasks: list):
     return lead, out
 
 
-def _latest(comments: list, names: Dict[int, str], under: Optional[int]):
-    """Newest comment in a thread: under=None → the card's own threads (not subtasks); else replies to that subtask."""
+def _latest(comments: list, names: Dict[int, str], under: Optional[int], zone: Zone):
+    """Newest comment in a thread: under=None → the card's own threads (not subtasks); else replies to that subtask.
+    Its date is the reader's local day (created_at is UTC)."""
     pick = None
     roots = {c["id"]: c for c in comments if c["parent_id"] is None}
     for c in comments:
@@ -147,7 +149,7 @@ def _latest(comments: list, names: Dict[int, str], under: Optional[int]):
     if not pick:
         return None
     who = names.get(pick["user_id"]) if pick["user_id"] else None
-    return f"{_md(pick['created_at'])} {seeded_name(who) or tr('本機')}{tr('：')}{sys_mark(_md_line(pick['body']))}"
+    return f"{_md(local_day_of_stamp(pick['created_at'], zone))} {seeded_name(who) or tr('本機')}{tr('：')}{sys_mark(_md_line(pick['body']))}"
 
 
 def _next_title(p) -> str:
@@ -158,11 +160,11 @@ def _next_title(p) -> str:
     return n["title"]
 
 
-def _blocked_text(card):
+def _blocked_text(card, zone: Zone):
     b = card.get("blocked")
     if not b or card["status"] in ("complete", "canceled"):
         return None
-    return tr("⛔ 卡住（{0} 起）：{1}", _md(b['since']), _one_line(b['reason']))
+    return tr("⛔ 卡住（{0} 起）：{1}", _md(local_day_of_stamp(b['since'], zone)), _one_line(b['reason']))
 
 
 def _is_late(due, status, today: date) -> bool:
@@ -256,12 +258,14 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
                  names: Dict[int, str], author: str = "", now: Optional[datetime] = None,
                  sub_deps: Optional[Dict[int, list]] = None, analysis: Optional[dict] = None,
                  project_titles: Optional[Dict[int, str]] = None, scope_note=None, gantt: Optional[str] = None,
-                 period: Optional[dict] = None) -> bytes:
+                 period: Optional[dict] = None, zone: Optional[Zone] = None) -> bytes:
     """cards: enriched rows (owner / assignees / mentions as dicts with id, username, name, done).
     subtasks / comments / times are keyed by card id; names maps user id → display name.
     period (時段工作報告, routes/tasks.py export_xlsx): {range, zone, keep: card id → the subtask ids listed, hits, planned,
     scope, label} — only those subtasks are written (with their usual numbers; no collaborator rows), times hold only
-    the work logged in the range, and a 時段摘要 sheet (add_period_summary) comes first."""
+    the work logged in the range, and a 時段摘要 sheet (add_period_summary) comes first.
+    zone: the reader's time zone for the dates of comments (default: the period's, else the server's local time)."""
+    zone = zone or (period or {}).get("zone") or Zone()
     names = {k: seeded_name(v) for k, v in names.items()}           # 本機管理員 → Local administrator (English only)
     now = now or datetime.now()
     today = now.date()
@@ -303,14 +307,14 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
         due = _dt(t["due_at"])
         late = _is_late(due, t["status"], today) or t["status"] == "overdue"
         late_n += late
-        blocked_n += bool(_blocked_text(t))
+        blocked_n += bool(_blocked_text(t, zone))
         cmts = comments.get(t["id"], [])
         rows.append((0, [
             None, KIND_PROJECT if t.get("kind") == "project" else KIND["card"], _txt(t["title"]), _txt(" ".join("#" + x for x in t.get("tags") or [])) or None,
             _txt(seeded_name(lead["name"])) if lead else None, STATUS_ZH.get(t["status"], t["status"]),
             PRIORITY.get(t["priority"], t["priority"]), None if t.get("milestone") else _dt(t["start_at"]), due,
             MS if t.get("milestone") else None, None, pct, _hours(est), _hours(spent),
-            _txt(_blocked_text(t) or _latest(cmts, names, None) or (_md_line(t["description"]) or None)), None, f"T{t['id']}"], t["status"], late))
+            _txt(_blocked_text(t, zone) or _latest(cmts, names, None, zone) or (_md_line(t["description"]) or None)), None, f"T{t['id']}"], t["status"], late))
         # the card heads its own numbering and has no number (predecessors on a card are written by its name)
         wide[id(rows[-1][1])] = (_txt(project_titles.get(t.get("project_id"))) if t.get("project_id") else None, win_title.get(t.get("win")))
         if t.get("deps"):
@@ -342,7 +346,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
                 MS if _get(s, "milestone") else None, None,
                 1.0 if st == "complete" else 0.0 if st != "canceled" else None, _hours(s["estimate_minutes"]),
                 _hours(tree_minutes(s["id"]) if children else own_minutes(s["id"])),
-                _txt(_latest(cmts, names, s["id"]) or (_md_line(desc) or None)), None, f"S{s['id']}"], st, _is_late(sdue, st, today)))
+                _txt(_latest(cmts, names, s["id"], zone) or (_md_line(desc) or None)), None, f"S{s['id']}"], st, _is_late(sdue, st, today)))
             number[f"s:{s['id']}"] = (num, t["id"])
             wide[id(rows[-1][1])] = (None, win_title.get(_get(s, "win")))
             if sub_deps.get(s["id"]):

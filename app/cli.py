@@ -21,6 +21,7 @@ import sys
 from . import config as C
 from .auth import generate_password, hash_password
 from .database import DB_PATH, init_db
+from .period import Zone, local_stamp
 
 
 def local_admin(reset: bool, password: str = None) -> int:
@@ -63,7 +64,7 @@ def list_users() -> int:
     rows = con.execute("SELECT username, source, role, active, department, display_name, last_login, sys_admin FROM users ORDER BY role, username").fetchall()
     for r in rows:
         role = r[2] + ("+系統管理" if r[7] and r[2] not in ("superadmin", "guest") else "")
-        print(f"{r[0]:<20} {r[1]:<6} {role:<18} {'啟用' if r[3] else '停用':<3} {r[4] or '':<12} {r[5] or '':<12} {r[6] or ''}")
+        print(f"{r[0]:<20} {r[1]:<6} {role:<18} {'啟用' if r[3] else '停用':<3} {r[4] or '':<12} {r[5] or '':<12} {local_stamp(r[6], Zone()) or ''}")
     if not rows:
         print("（沒有帳號）")
     return 0
