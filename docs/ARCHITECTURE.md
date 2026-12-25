@@ -656,6 +656,7 @@ TT.api(path, { method, body, form })
 - `next` 以 `/admin` 開頭時為後台模式：標題「後台登入」、管理員標籤、警語、AD／本機切換（未設定 AD 時只有本機）。
 - `GET /api/public/branding` 套外觀、建頁尾「名稱 · vX.Y.Z · ©」。
 - `GET /api/auth/status`：未啟用登入或已登入就直接前往 `next`；AD 帳號自動補「@後綴」；Entra 啟用時顯示「以 Microsoft 帳號登入」。
+- 表單由 `login.js` 一開始就接手（按鈕在那之前停用、表單為 `method="post"`），瀏覽器不會自己送出，密碼不會進網址；載入中按下的登入會等準備好再送。
 - `POST /api/auth/login`；需要改密碼時同一張卡片內進行（12 字元以上）。
 
 ---

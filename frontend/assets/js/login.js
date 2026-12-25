@@ -2,6 +2,18 @@
 'use strict';
 (async () => {
   const $ = id => document.getElementById(id);
+  const form = $('login-form');
+  const btn = $('login-btn');
+  // From the first moment the form is ours: sent by the browser itself, the password would leave this page (it was
+  // once in the address, and so in the server's log). Pressed before the page is ready: signed in as soon as it is.
+  let ready = false, waiting = false;
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (ready) { signIn(); return; }
+    waiting = true;
+    btn.disabled = true;
+  });
+  btn.disabled = false;
   const { api, el, tile, svg } = TT;
   const nextUrl = (() => {                     // same-origin paths only (no //host, /\host, javascript:)
     const n = new URLSearchParams(location.search).get('next') || '/';
@@ -133,12 +145,9 @@
     try { const m = await api('/api/auth/me'); if (m.user?.must_change_password) { changePasswordStep(''); return; } } catch { /* not signed in */ }
   }
 
-  const form = $('login-form');
   const err = $('login-error');
-  const btn = $('login-btn');
-  setTimeout(() => $('username').focus(), 50);
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
+  setTimeout(() => { if (!form.contains(document.activeElement)) $('username').focus(); }, 50);      // not away from the password being typed
+  async function signIn() {
     err.hidden = true;
     const username = suffix && bare() ? `${bare()}@${suffix}` : $('username').value.trim();
     const password = $('password').value;
@@ -156,5 +165,7 @@
       btn.disabled = false;
       btn.textContent = _t('登入');
     }
-  });
+  }
+  ready = true;
+  if (waiting) { btn.disabled = false; signIn(); }
 })();
