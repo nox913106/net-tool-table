@@ -1908,7 +1908,7 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .kb-nav-sstate.is-ok { color: var(--success); }
 .kb-nav-sbody { padding: 0 14px 12px; font-size: 13px; }
 .kb-nav-sbody .kb-sched { padding: 0; border: 0; background: none; }
-.kb-nav-sbody .kb-sched-row { flex-direction: column; align-items: stretch; gap: 4px; }
+.kb-nav-sbody .kb-sched-row { flex-flow: column nowrap; align-items: stretch; gap: 4px; }   /* nowrap: a column that may wrap is as wide as its longest text */
 .kb-nav-sbody .kb-sched-ms { flex-wrap: wrap; }
 .kb-nav-sbody .kb-sched-ms small { flex-basis: 100%; }
 .kb-nav-sbody .kb-sched .input[type=date] { width: 100%; max-width: 180px; }
@@ -2114,6 +2114,11 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .kb-dep-title { flex: 1 1 auto; min-width: 2em; }
 .kb-nav .kb-dep-chip { width: 100%; }
 .kb-nav .kb-dep-title { max-width: none; }
+/* the narrow side column: the whole name on its own line(s), the days below it */
+.kb-nav-sbody .kb-dep-chip { flex-wrap: wrap; padding: 4px; }
+.kb-nav-sbody .kb-dep-kind { align-self: flex-start; margin-top: 3px; }
+.kb-nav-sbody .kb-dep-title { flex: 1 1 calc(100% - 34px); white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.kb-nav-sbody .kb-dep-find { text-overflow: ellipsis; }
 .g-bar.can-drag, .g-ms.can-drag, .g-h { touch-action: none; }
 
 /* ================================================================ projects */
