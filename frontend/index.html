@@ -20,7 +20,14 @@
   <script src="/assets/vendor/tiptap/tiptap.min.js" defer></script>
   <script src="/assets/js/common.js" defer></script>
   <script src="/assets/js/clock.js" defer></script>
-  <script src="/assets/js/board.js" defer></script>
+  <link rel="modulepreload" href="/assets/js/board-core.js">
+  <link rel="modulepreload" href="/assets/js/board-dates.js">
+  <link rel="modulepreload" href="/assets/js/board-data.js">
+  <link rel="modulepreload" href="/assets/js/board-files.js">
+  <link rel="modulepreload" href="/assets/js/board-alerts.js">
+  <link rel="modulepreload" href="/assets/js/board-period.js">
+  <link rel="modulepreload" href="/assets/js/board-export.js">
+  <script type="module" src="/assets/js/board.js"></script>
   <script src="/assets/js/radar.js" defer></script>
   <script src="/assets/js/gantt.js" defer></script>
   <script src="/assets/js/projects.js" defer></script>

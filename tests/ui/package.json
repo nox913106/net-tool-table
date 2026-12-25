@@ -2,6 +2,13 @@
   "name": "ipms-ui-tests",
   "private": true,
   "description": "Browser tests of the app (see tests/README.md)",
-  "scripts": { "test": "playwright test" },
-  "devDependencies": { "playwright": "1.63.0" }
+  "scripts": {
+    "test": "playwright test",
+    "lint": "cd ../.. && tests/ui/node_modules/.bin/eslint -c tests/ui/eslint.config.js frontend/assets/js frontend/sw.js"
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "playwright": "1.63.0"
+  }
 }

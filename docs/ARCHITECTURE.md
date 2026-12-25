@@ -152,7 +152,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 | `.github/workflows/windows-portable.yml` | 有 | Windows 建置的 smoke test 與安裝測試 |
 | `tests/`（pytest、Playwright）＋ `.github/workflows/tests.yml` | 有 | 每次 push 自動執行，見 `tests/README.md` |
 | 同步一致性 harness | **沒有**（在 repo 外臨時執行） | 改到同步時的獨立驗證 |
-| lint／formatter（ruff/eslint） | **沒有**（只檢查未定義的名稱與 JS 語法） | 缺口，見第 10.6 節 |
+| lint／formatter（ruff/eslint） | **沒有**（只檢查未定義的名稱、漏掉的 import 與語法：pyflakes、`tests/ui` 的 `npm run lint`） | 缺口，見第 10.6 節 |
 
 ---
 
@@ -204,7 +204,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 │   ├── apidocs.html           Swagger UI
 │   ├── sw.js                  Service worker（CACHE 版號）
 │   └── assets/
-│       ├── js/                23 個模組（common.js、admin.js、board.js…）
+│       ├── js/                各模組（common.js、admin.js、board.js 與 board-*.js…）
 │       ├── css/               base / tactical / portal / admin / dashboard / login / apidocs
 │       ├── i18n/en.json, en.js   前端英文字典（原始／產生物）
 │       ├── vendor/            swagger-ui、tiptap
@@ -553,7 +553,15 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |
 | `portal.js` | `TTPortal` | 入口網站外殼、路由、側欄、搜尋面板 | 外殼可重用 |
-| `board.js`（最大，約 435 KB）、`gantt.js`、`projects.js`、`weekly.js`、`radar.js`、`aiassist.js`、`aipm.js`、`aipm-my.js`、`dailyreport.js`、`dashboard.js` | `TTBoard` 等 | 看板領域功能 | IPMS 專屬 |
+| `board.js` + `board-*.js`（ES modules，見下方）、`gantt.js`、`projects.js`、`weekly.js`、`radar.js`、`aiassist.js`、`aipm.js`、`aipm-my.js`、`dailyreport.js`、`dashboard.js` | `TTBoard` 等 | 看板領域功能 | IPMS 專屬 |
+
+**看板（`board.js`）是唯一拆成多個檔案的模組**，用瀏覽器原生的 ES modules，不需要編譯：
+
+- `board.js` 是入口（`<script type="module">`，和其他 `defer` 腳本依同一順序執行），對外仍只有 `window.TTBoard`。
+- `board-core.js` 放固定清單與共用狀態（`tasks`、`settings`、`meInfo`…），**不 import 任何看板檔**，所以其他檔案載入時就能用它。
+- 其他檔案可以互相 import，但只能在函式執行時使用對方；載入當下只能用 `board-core.js` 的東西，否則會因為循環引用而出錯。
+- import 進來的變數只能讀。要改別的檔案的狀態，呼叫它提供的 `putXxx()`。
+- 新增檔案時，`index.html` 的 `modulepreload` 與 `sw.js` 的 `SHELL` 都要加（`tests/ui/files.spec.js` 會檢查）。
 
 模組之間用全域溝通（`window.TTAI?.on`、`TTBoard.find(...)`）和自訂 DOM 事件（`tt:theme`、`tt:perf`）。
 
@@ -987,7 +995,7 @@ python3 scripts/i18n.py check
 | `.github/workflows/` | 小改 | 換 smoke test 的 URL |
 | `CHANGELOG` 格式、`VERSION` | 可直接用 | 從 v1.0.0 起算 |
 | `nodes`、`auth_links`、`search`、portal.js | 有入口網站需求才用 | 連結庫 |
-| `app/routes/tasks.py`、`board.js`、`gantt.js`、`projects.js`、`radar.js`、`app/projects.py`、`period.py`、`numbering.py`、`richtext.py`、`xlsx_export.py`、`gantt_export.py` | IPMS 專屬 | 看板領域 |
+| `app/routes/tasks.py`、`board.js`、`board-*.js`、`gantt.js`、`projects.js`、`radar.js`、`app/projects.py`、`period.py`、`numbering.py`、`richtext.py`、`xlsx_export.py`、`gantt_export.py` | IPMS 專屬 | 看板領域 |
 | `app/ai_assist.py`、`aipm.py`、`aipm_my.py`、`aiassist.js`、`aipm*.js` | IPMS 專屬 | 概念（提案需核准、可復原）可借鏡 |
 | `app/dailyreport.py`、`app/routes/reports.py`、`dailyreport.js`、後台 reports | **公司專屬，不可帶走** | 範本內容不得重用或公開 |
 | `app/routes/dashboard.py`、`dashboard.js` | IPMS 專屬 | TV／輪播模式可借鏡 |

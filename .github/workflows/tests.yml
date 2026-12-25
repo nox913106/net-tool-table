@@ -43,7 +43,7 @@ jobs:
       - run: /opt/venv/bin/python -m pytest
 
   source:
-    name: Texts and syntax
+    name: Texts
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -53,8 +53,6 @@ jobs:
           python-version: '3.12'
       - name: Every text has its English
         run: python scripts/i18n.py check
-      - name: JavaScript syntax
-        run: for f in frontend/assets/js/*.js frontend/sw.js; do node --check "$f" || exit 1; done
 
   ui:
     name: Browser
@@ -72,6 +70,9 @@ jobs:
           node-version: '22'
       - run: pip install -r requirements.txt
       - run: npm ci
+        working-directory: tests/ui
+      - name: JavaScript (undefined names, missing imports, syntax)
+        run: npm run lint
         working-directory: tests/ui
       - run: npx playwright install --with-deps chromium
         working-directory: tests/ui

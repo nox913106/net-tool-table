@@ -2,9 +2,9 @@
    Network first: the portal always shows the latest data; when the server cannot be
    reached the last copy of the pages, scripts and icons is shown instead.
    API responses are never cached. */
-const CACHE = 'tool-table-v146';
+const CACHE = 'tool-table-v147';
 const SHELL = ['/', '/admin', '/assets/css/base.css', '/assets/css/portal.css', '/assets/css/admin.css', '/assets/css/tactical.css',
-  '/assets/js/profile.js', '/assets/vendor/tiptap/tiptap.min.js', '/assets/i18n/en.js', '/assets/js/i18n.js', '/assets/js/common.js', '/assets/js/clock.js', '/assets/js/board.js', '/assets/js/radar.js', '/assets/js/gantt.js', '/assets/js/projects.js', '/assets/js/weekly.js', '/assets/js/tutorials.js', '/assets/js/help-zh.js', '/assets/js/help-en.js', '/assets/js/help.js', '/assets/js/aiassist.js', '/assets/js/aipm.js', '/assets/js/aipm-my.js', '/assets/js/dailyreport.js', '/assets/js/portal.js', '/assets/js/sync.js', '/assets/js/admin-org.js', '/assets/js/admin.js',
+  '/assets/js/profile.js', '/assets/vendor/tiptap/tiptap.min.js', '/assets/i18n/en.js', '/assets/js/i18n.js', '/assets/js/common.js', '/assets/js/clock.js', '/assets/js/board.js', '/assets/js/board-core.js', '/assets/js/board-dates.js', '/assets/js/board-data.js', '/assets/js/board-files.js', '/assets/js/board-alerts.js', '/assets/js/board-period.js', '/assets/js/board-export.js', '/assets/js/radar.js', '/assets/js/gantt.js', '/assets/js/projects.js', '/assets/js/weekly.js', '/assets/js/tutorials.js', '/assets/js/help-zh.js', '/assets/js/help-en.js', '/assets/js/help.js', '/assets/js/aiassist.js', '/assets/js/aipm.js', '/assets/js/aipm-my.js', '/assets/js/dailyreport.js', '/assets/js/portal.js', '/assets/js/sync.js', '/assets/js/admin-org.js', '/assets/js/admin.js',
   '/assets/app/icon-192.png'];
 
 self.addEventListener('install', e => {

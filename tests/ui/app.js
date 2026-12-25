@@ -13,8 +13,8 @@ const test = base.test.extend({
     expect(errors, 'script errors on the page').toEqual([]);
   },
 
-  api: async ({ playwright, baseURL }, use) => {
-    const http = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'X-Tool-Table': '1', Cookie: 'tt_session=tok-boss' } });
+  api: async ({ playwright, baseURL, who }, use) => {
+    const http = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'X-Tool-Table': '1', Cookie: `tt_session=tok-${who || 'boss'}` } });
     const call = async (method, url, data) => {
       const r = await http.fetch(url, { method, data });
       expect(r.ok(), `${method} ${url} → ${r.status()} ${await r.text()}`).toBeTruthy();

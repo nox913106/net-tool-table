@@ -1,5 +1,5 @@
 """
-時段 (a date range): which work falls in it — the server's copy of the board's 時段搜尋 (frontend/assets/js/board.js
+時段 (a date range): which work falls in it — the server's copy of the board's 時段搜尋 (frontend/assets/js/board-period.js
 rangeMatch / rangeIndex), so the 時段工作報告 export lists exactly the items the board lists.
 
 An item — a card, or a subtask at any depth — matches when one of its dates falls in the range (both ends included,
@@ -74,7 +74,7 @@ def local_stamp(v, zone: Zone) -> Optional[str]:
 
 
 def done_day(v, zone: Zone) -> Optional[str]:
-    """completed_at (a UTC time stamp) → the local day it falls on (board.js doneDay)."""
+    """completed_at (a UTC time stamp) → the local day it falls on (board-period.js doneDay)."""
     return day_of(local_stamp(v, zone))
 
 
@@ -118,7 +118,7 @@ def _get(x, k):
 
 
 def match(x, derived: bool, rng: Range, zone: Zone) -> Optional[dict]:
-    """Why item x is in the range: {why: [{k, d, d2?}], at} (earliest first) or None (board.js rangeMatch)."""
+    """Why item x is in the range: {why: [{k, d, d2?}], at} (earliest first) or None (board-period.js rangeMatch)."""
     why = []
     if not derived:
         e = day_of(_get(x, "due_at"))
@@ -169,7 +169,7 @@ def card_derived(card, rows: list) -> bool:
 
 def index(cards: List[dict], subtasks: Dict[int, list], rng: Range, zone: Zone) -> Dict[int, dict]:
     """card id → {self: match | None, subs: [(row, match)]} for the cards that match themselves or through a subtask
-    (board.js rangeIndex). subtasks: card id → every subtask row of the card (all levels)."""
+    (board-period.js rangeIndex). subtasks: card id → every subtask row of the card (all levels)."""
     live = lambda x: not rng.open or _status(x) not in CLOSED          # noqa: E731
     out = {}
     for t in cards:
