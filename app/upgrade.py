@@ -10,7 +10,7 @@ copy without the file). The Chinese answers are exactly what they were without t
 The service has no root rights and cannot upgrade itself. The button only drops a request file in
 <data>/upgrade_request/; the tool-table-upgrade.path unit (root) sees it and runs
 `tool-table.sh web-upgrade` — exactly what `tool-table.sh upgrade` does on the host (backup first →
-git pull → packages → restart → health check). The request's content is never used (only whether it exists);
+the newest tested version → packages → restart → health check). The request's content is never used (only whether it exists);
 the source is always the installed git remote. Progress and the log are written by root to
 /var/lib/tool-table-upgrade (readable, not writable, by the service).
 """
@@ -86,16 +86,19 @@ def _cached(key, fn, ttl=300):
     return val
 
 
-def remote_head() -> str:
-    """The newest commit on GitHub main ('' when the host cannot reach GitHub or this is not a git checkout)."""
+def remote_heads() -> tuple:
+    """(tested, main): the newest commit that passed the automated tests — the tag "latest", moved only then
+    (.github/workflows/windows-portable.yml); the one an upgrade installs — and the newest on main. '' when there is
+    none, both '' when the host cannot reach GitHub or this is not a git checkout."""
     def get():
-        out = _git("ls-remote", "origin", "refs/heads/main", timeout=15)
-        return out.split()[0] if out else ""
-    return _cached("head", get, ttl=60)
+        out = _git("ls-remote", "origin", "refs/heads/main", "refs/tags/latest", "refs/tags/latest^{}", timeout=15)
+        refs = {ref: sha for sha, ref in (x.split()[:2] for x in out.splitlines() if len(x.split()) >= 2)}
+        return refs.get("refs/tags/latest^{}") or refs.get("refs/tags/latest", ""), refs.get("refs/heads/main", "")
+    return _cached("heads", get, ttl=60)
 
 
 def contains(commit: str) -> bool:
-    """Does the running checkout already include this commit (running at or ahead of GitHub main)?"""
+    """Does the running checkout already include this commit (running at or ahead of it)?"""
     try:
         r = subprocess.run(["git", "-c", f"safe.directory={APP_DIR}", "-C", str(APP_DIR), "merge-base", "--is-ancestor", commit, "HEAD"],
                            capture_output=True, text=True, timeout=10)
@@ -175,16 +178,18 @@ def overview(refresh: bool = False, lang: str = "zh-TW") -> dict:
     if refresh:
         _cache.clear()
     cur = current()
-    head = remote_head()
-    # Up to date only when GitHub main is this commit or already contained in it (running ahead of main);
-    # any other commit on main means there is something to upgrade to, even if its CHANGELOG adds no row.
-    up_to_date = bool(head) and bool(cur["commit"]) and (head.startswith(cur["commit"]) or contains(head))
+    head, main = remote_heads()
+    # Up to date only when the tested commit is this one or already contained in it (running ahead of it);
+    # any other one means there is something to upgrade to, even if its CHANGELOG adds no row.
+    have = lambda sha: bool(cur["commit"]) and (sha.startswith(cur["commit"]) or contains(sha))
+    up_to_date = bool(head) and have(head)
+    waiting = main if main and main != head and not have(main) else ""       # on main, but not (yet) through the tests
     new = [] if up_to_date or not head else new_versions(cur["version"], head, lang)
     rows = changelog(lang)
     return {
         "current": cur, "rows": rows, "types": TYPES,
         "counts": {k: sum(1 for r in rows if r["type"] == k) for k in ("X", "Y", "Z")},
-        "remote": head[:7], "up_to_date": up_to_date,
+        "remote": head[:7], "up_to_date": up_to_date, "waiting": waiting[:7],
         "new": new,
         "available": available(), "server": C.AUTH, "status": status(), "cmd": UPGRADE_CMD, "repo": REPO,
     }

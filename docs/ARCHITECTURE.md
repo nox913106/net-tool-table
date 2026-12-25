@@ -812,7 +812,7 @@ curl …/scripts/bootstrap.sh | sudo bash [-s -- 選項]
 
 ### 8.7 網頁升級
 
-後台「版本紀錄」列出 GitHub 上比目前新的版本 → 系統管理員按升級 → 寫要求檔（記入稽核）→ root `web-upgrade`（呼叫 `tool-table.sh upgrade`）：`git pull --ff-only` → exec 新版腳本 → 升級前備份 → 套件 → units → env 遷移 → 內建圖示 → nginx → 重啟 → 健康檢查。前端輪詢到版本改變後 reload。
+後台「版本紀錄」列出 GitHub 上比目前新的版本 → 系統管理員按升級 → 寫要求檔（記入稽核）→ root `web-upgrade`（呼叫 `tool-table.sh upgrade`）：快轉到標籤 `latest`（最新一個通過自動測試與 Windows 建置的 commit，`update_source`）→ exec 新版腳本 → 升級前備份 → 套件 → units → env 遷移 → 內建圖示 → nginx → 重啟 → 健康檢查。前端輪詢到版本改變後 reload。
 
 ### 8.8 健檢
 
@@ -923,7 +923,7 @@ repo 內可重跑的檢查：
 
 ### 10.6 已知缺口（新系統建議補上）
 
-- 回歸測試還沒涵蓋：單機版同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗會擋下 GitHub 上的 Windows 版發佈（`windows-portable.yml` 的 `publish` 要等 `tests` 與 `build` 都通過）；伺服器升級直接抓 main，不受影響，而已安裝的單機版是跟著伺服器更新的。
+- 回歸測試還沒涵蓋：單機版同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗會擋下 GitHub 上的 Windows 版發佈（`windows-portable.yml` 的 `publish` 要等 `tests` 與 `build` 都通過）；標籤 `latest` 也只在這時移動，伺服器安裝與升級都跟著它而不是 main，已安裝的單機版又跟著伺服器更新，所以都不會拿到沒通過測試的版本（例外：`upgrade --untested`、`TOOL_TABLE_BRANCH`）。
 - 沒有 lint／formatter 設定。
 - SQLite 沒開 WAL（一般連線等鎖最多 20 秒）。
 - 限速、Entra PENDING、連結代碼在記憶體內（單 worker 前提）。

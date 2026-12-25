@@ -2562,9 +2562,9 @@
     const upTop = el('div', { class: 'adm-card-head' }, el('h3', { class: 'settings-card-title', text: _t('升級') }), el('span', { class: 'spacer' }), V.server ? recheck : null);
     up.append(upTop);
     if (!V.server) up.append(el('p', { class: 'hint', text: _t('單機版不在這裡升級：連線到伺服器後，會自動從伺服器下載與伺服器相同的版本。') }));
-    else if (!V.remote) up.append(el('p', { class: 'hint', text: _t('無法連線到 GitHub 檢查新版（主機需要能連到 github.com）。') }));
-    else if (V.up_to_date) up.append(el('p', {}, el('span', { class: 'tm-lv lv-ok', text: _t('已是最新版') }), ' ', el('span', { class: 'hint' }, 'GitHub main ', el('code', { text: V.remote }))));
-    else {
+    else if (!V.remote && !V.waiting) up.append(el('p', { class: 'hint', text: _t('無法連線到 GitHub 檢查新版（主機需要能連到 github.com）。') }));
+    else if (V.up_to_date) up.append(el('p', {}, el('span', { class: 'tm-lv lv-ok', text: _t('已是最新版') }), ' ', el('span', { class: 'hint' }, 'GitHub ', el('code', { text: V.remote }))));
+    else if (V.remote) {
       if (V.available) upTop.append(upBtn);
       up.append(el('p', {}, _t('GitHub 上有新版 '), el('code', { text: V.remote }), V.new && V.new.length ? _t('，共 {0} 個版本：', V.new.length) : _t('：')));
       if (V.new && V.new.length) up.append(el('ul', { class: 'upgrade-new' }, ...V.new.map(r => el('li', {}, el('b', { text: r.version }), ' ', vtype(r.type), ' ', el('span', { class: 'hint', text: r.date }), el('br'), r.text))));
@@ -2572,8 +2572,9 @@
       else up.append(el('p', { class: 'hint', text: _t('（這次的更新沒有新的版本號，例如只改文件）') }));
       if (!V.available) up.append(el('p', { class: 'notice-inline' }, _t('主機尚未安裝升級服務，這次請在主機執行：'), el('code', { class: 'wrap', text: V.cmd }), el('br'), _t('升級到這一版以後，之後都可以直接按這裡的按鈕升級。')));
     }
+    if (V.server && V.waiting) up.append(el('p', { class: 'hint' }, _t('GitHub 上有更新的變更，還在測試或沒有通過自動測試，通過後才能升級：'), el('code', { text: V.waiting })));
     up.append(progress,
-      el('p', { class: 'hint', text: _t('按鈕與主機指令 tool-table.sh upgrade 做的事完全相同：升級前自動備份 → 更新程式（git pull）→ 安裝相依套件 → 重新啟動服務 → 健康檢查。只有系統管理員可以升級，每次升級都記錄在稽核紀錄。') }));
+      el('p', { class: 'hint', text: _t('按鈕與主機指令 tool-table.sh upgrade 做的事完全相同：升級前自動備份 → 更新到最新一個通過自動測試的版本 → 安裝相依套件 → 重新啟動服務 → 健康檢查。只有系統管理員可以升級，每次升級都記錄在稽核紀錄。') }));
     paintStatus(V.status);
     if (V.status && (V.status.pending || V.status.state === 'running')) poll();
     const all = el('section', { class: 'panel settings-card' }, el('h3', { class: 'settings-card-title', text: _t('全部版本（{0}）', V.rows.length) }),

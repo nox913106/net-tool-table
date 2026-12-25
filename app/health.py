@@ -128,7 +128,7 @@ async def _config_checks(lang: str = "zh-TW", net: Optional[dict] = None) -> Lis
     if C.AUTH:
         net = net if net is not None else {}
         if "head" not in net:
-            net["head"] = await loop.run_in_executor(None, upgrade.remote_head)
+            net["head"] = await loop.run_in_executor(None, lambda: upgrade.remote_heads()[0])
         head = net["head"]
         V, PV = Z("版本", "Version"), Z("程式版本", "Program version")
         ver = Z(f"v{cur['version']}（{cur['commit'] or '—'}）", f"v{cur['version']} ({cur['commit'] or '—'})")
@@ -138,7 +138,7 @@ async def _config_checks(lang: str = "zh-TW", net: Optional[dict] = None) -> Lis
             out.append(_it(V, "upgrade", PV, "ok", Z(f"v{cur['version']}（{cur['commit']}），已是最新版", f"v{cur['version']} ({cur['commit']}), up to date")))
         else:
             if "new" not in net:
-                net["new"] = await loop.run_in_executor(None, upgrade.new_versions, cur["version"])
+                net["new"] = await loop.run_in_executor(None, upgrade.new_versions, cur["version"], head)
             new = net["new"]
             if new == []:
                 out.append(_it(V, "upgrade", PV, "ok", ver + Z("；GitHub 上沒有更新的版本", "; no newer version on GitHub")))

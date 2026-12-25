@@ -84,7 +84,7 @@ curl -fsSL https://raw.githubusercontent.com/nox913106/net-tool-table/main/scrip
 | `--app-port N` | `8080` | 應用程式埠（只綁 127.0.0.1，不對外） |
 | `--fqdn 名稱` | 空（接受任何主機名稱） | nginx `server_name` 與自簽憑證的 CN |
 
-環境變數：`TOOL_TABLE_BRANCH`（預設 `main`）、`TOOL_TABLE_REPO`、`TOOL_TABLE_DIR`（預設 `/opt/tool-table`）。
+環境變數：`TOOL_TABLE_BRANCH`（不設時安裝最新一個通過自動測試的版本；設了就用那個分支的最新內容）、`TOOL_TABLE_REPO`、`TOOL_TABLE_DIR`（預設 `/opt/tool-table`）。
 
 已經裝好之後要改埠號，直接再跑一次 install 即可（設定與資料都會保留）：
 
@@ -278,8 +278,15 @@ curl -skI https://127.0.0.1/ | grep -iE 'strict-transport|content-security|x-fra
 sudo bash /opt/tool-table/scripts/tool-table.sh upgrade
 ```
 
-流程：`git pull` → 備份 → 更新 Python 套件 → 更新 systemd / nginx 設定 → 重啟 → 確認有回應。
+流程：更新到 GitHub 上最新一個**通過自動測試**的版本 → 備份 → 更新 Python 套件 → 更新 systemd / nginx 設定 → 重啟 → 確認有回應。
 設定檔、資料庫、圖示、憑證都會保留。
+
+main 上剛推送的變更要等測試與 Windows 建置都通過（約 5–10 分鐘）才會裝得到；沒有通過就維持前一個版本，指令與後台都會說明。
+緊急時要直接用 main 的最新內容（不管測試結果）：
+
+```bash
+sudo bash /opt/tool-table/scripts/tool-table.sh upgrade --untested
+```
 
 **從網頁升級**（v19.0.0 起）：後台「系統設定 → 版本紀錄」列出 GitHub 上比目前新的版本與內容，系統管理員按「升級到最新版」，
 `tool-table-upgrade.path` 會以 root 執行 `tool-table.sh web-upgrade`，做的事和上面的指令完全相同（先備份），頁面顯示進度與升級記錄

@@ -5,7 +5,7 @@
 # Usage:
 #   tool-table.sh install   [--https-port 443] [--http-port 80|0] [--app-port 8080]
 #                           [--fqdn portal.example.com]
-#   tool-table.sh upgrade   [--no-pull]
+#   tool-table.sh upgrade   [--untested | --no-pull]    to the newest version that passed the automated tests
 #   tool-table.sh uninstall [--purge] [--yes]
 #   tool-table.sh doctor
 #   tool-table.sh backup    [--quiet]
@@ -350,11 +350,38 @@ cmd_install() {
 }
 
 # --------------------------------------------------------------- upgrade ---
+# The tag "latest" on GitHub moves only when the automated tests and the Windows build pass
+# (.github/workflows/windows-portable.yml). A server follows it, not main: standalone copies take their program from
+# the server, so whatever is installed here reaches everybody.
+update_source() {   # <untested: 0|1>
+    local branch rc=0 tested=refs/tool-table/tested git=(git -C "$APP_DIR")
+    branch="$("${git[@]}" symbolic-ref --quiet --short HEAD || true)"
+    if (( $1 )) || [[ -n "$branch" && "$branch" != main ]]; then
+        warn "更新到 ${branch:-main} 的最新內容，不管有沒有通過自動測試"
+        "${git[@]}" pull --ff-only || die "git pull 失敗（$APP_DIR 有本機修改？）"
+        return 0
+    fi
+    log "更新原始碼（GitHub 上最新一個通過自動測試的版本）"
+    "${git[@]}" ls-remote --exit-code origin refs/tags/latest >/dev/null || rc=$?
+    (( rc != 2 )) || die "來源沒有通過測試的版本（標籤 latest）。確定要直接用 main 的話：tool-table.sh upgrade --untested"
+    (( rc == 0 )) || die "無法連線到程式來源（GitHub）"
+    "${git[@]}" fetch --quiet --no-tags origin "+refs/tags/latest:$tested" "+refs/heads/main:refs/remotes/origin/main" \
+        || die "無法下載新版（git fetch 失敗）"
+    if "${git[@]}" merge-base --is-ancestor "$tested^{commit}" HEAD; then
+        log "已經是最新一個通過測試的版本（或更新）"
+    else
+        "${git[@]}" merge --quiet --ff-only "$tested^{commit}" || die "更新原始碼失敗（$APP_DIR 有本機修改？）"
+    fi
+    "${git[@]}" merge-base --is-ancestor refs/remotes/origin/main HEAD \
+        || warn "GitHub 上有更新的變更還在測試或沒有通過測試，這次不安裝；通過之後再執行一次升級即可"
+}
+
 cmd_upgrade() {
-    local pull=1
+    local pull=1 untested=0
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --no-pull) pull=0; shift ;;
+            --untested) untested=1; shift ;;
             *) die "未知參數：$1" ;;
         esac
     done
@@ -362,8 +389,7 @@ cmd_upgrade() {
     [[ -f "$ENV_FILE" ]] || die "尚未安裝（找不到 $ENV_FILE），請先執行 install"
 
     if (( pull )); then
-        log "更新原始碼（git pull）"
-        git -C "$APP_DIR" pull --ff-only || die "git pull 失敗（$APP_DIR 有本機修改？）"
+        update_source "$untested"
         # Hand over to the freshly pulled script so new upgrade steps take effect now
         exec bash "$APP_DIR/scripts/tool-table.sh" upgrade --no-pull
     fi
@@ -900,4 +926,5 @@ main() {
     esac
 }
 
-main "$@"
+# (sourced by tests/api/test_upgrade.py: only the functions)
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi
