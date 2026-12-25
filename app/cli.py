@@ -123,7 +123,7 @@ def export_cmd(name: str, out: str) -> int:
     from pathlib import Path
     from . import backup as bk
     p = bk.safe_path(name)
-    if bk.kind_of(name) == "inc":
+    if not bk.self_contained(name):
         tmp = bk.consolidate(p)
         shutil.move(str(tmp), out)
     else:
@@ -144,6 +144,8 @@ def restore_cmd(file: str) -> int:
         src = target
     r = bk.restore(src)
     print(f"已還原 {r['restored']}（{r['files']} 個檔案）；還原前的狀態存成 {r['safety_backup']}")
+    if r.get("missing_videos"):
+        print(f"有 {r['missing_videos']} 支教學影片不在備份資料夾裡：到後台「教學影片」重新上傳同名的影片即可（標題與順序已還原）")
     return 0
 
 

@@ -502,6 +502,18 @@ cmd_backup() {
     out="$backup_dir/tool-table-$stamp-full.tar.gz"
     cp "$data_dir/backups/$name" "$out"
     chmod 0600 "$out"
+    # 教學影片: each video once (not in every archive); a video still in use is touched, so it outlives the archives that name it
+    if [[ -d "$data_dir/backups/videos" ]]; then
+        install -d -m 0700 "$backup_dir/videos"
+        local v
+        for v in "$data_dir"/backups/videos/*.mp4; do
+            [[ -f "$v" ]] || continue
+            [[ -f "$backup_dir/videos/${v##*/}" ]] || { cp "$v" "$backup_dir/videos/.part" && mv "$backup_dir/videos/.part" "$backup_dir/videos/${v##*/}"; } \
+                || { warn "教學影片沒有複製到 $backup_dir（空間不足？）"; break; }
+            touch "$backup_dir/videos/${v##*/}"
+        done
+        find "$backup_dir/videos" -maxdepth 1 -name '*.mp4' -mtime +"$((keep + 1))" -delete
+    fi
     # the host's own settings, for rebuilding the machine: /etc/tool-table (settings, TLS certificate and key,
     # initial admin note) and the nginx site
     local etc_list=()
@@ -540,6 +552,14 @@ cmd_restore() {
     install -d -m 0700 -o "$APP_USER" -g "$APP_USER" "$data_dir/backups"
     staged="$data_dir/backups/tool-table-$(date +%Y%m%d-%H%M%S)-upload.tar.gz"
     install -m 0600 -o "$APP_USER" -g "$APP_USER" "$file" "$staged"
+    local v from; from="$(dirname "$file")/videos"       # 教學影片, kept once next to the archives
+    if [[ -d "$from" && ! "$from" -ef "$data_dir/backups/videos" ]]; then
+        install -d -m 0700 -o "$APP_USER" -g "$APP_USER" "$data_dir/backups/videos"
+        for v in "$from"/*.mp4; do
+            [[ -f "$v" && ! -e "$data_dir/backups/videos/${v##*/}" ]] || continue
+            install -m 0600 -o "$APP_USER" -g "$APP_USER" "$v" "$data_dir/backups/videos/${v##*/}"
+        done
+    fi
     systemctl stop tool-table.service
     if app_cli restore "$staged"; then
         systemctl start tool-table.service

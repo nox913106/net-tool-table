@@ -447,7 +447,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 ### 5.12 備份與還原（`app/backup.py`）
 
 - 完整（`tool-table-YYYYmmdd-HHMMSS-full.tar.gz`）與增量（`-inc`）封存。
-- 內容：SQLite 線上備份（`src.backup(dst)`）、`.secret.key`、icons/、attachments/、templates/（報表範本 .xlsx）、tutorials/（教學影片與 index.json）、`manifest.json`（每個檔的大小、mtime、sha256、在哪個封存、DB checksum、DB ↔ 檔案參照檢查 `check_refs`）、`meta.json`。
+- 內容：SQLite 線上備份（`src.backup(dst)`）、`.secret.key`、icons/、attachments/、templates/（報表範本 .xlsx）、tutorials/（index.json 與字幕；`.mp4` 不放進封存，只在備份資料夾的 `videos/` 存一份，manifest 記 `"in": "videos"`，同一顆磁碟用硬連結，還原時缺影片不會失敗）、`manifest.json`（每個檔的大小、mtime、sha256、在哪個封存、DB checksum、DB ↔ 檔案參照檢查 `check_refs`）、`meta.json`。
 - 依鏈清除：保留天數到期，但保留後續增量需要的完整備份；增量可組合成單一封存供下載。
 - `restore()`：先做安全備份、重跑富文字遷移、保留較新的稽核列、解壓時檢查 tar 成員。
 - 預設排程（`_sys_backup`）：完整每週日 03:30、增量每 6 小時、保留 14 天。

@@ -503,7 +503,7 @@ def _existing(name: str):
 @router.get("/backups/{name}")
 async def download_backup(name: str):
     p = _existing(name)
-    if bk.kind_of(name) != "inc":
+    if await asyncio.get_running_loop().run_in_executor(None, bk.self_contained, name):
         return FileResponse(p, media_type="application/gzip", filename=name)
     from starlette.background import BackgroundTask
     loop = asyncio.get_running_loop()
@@ -522,6 +522,7 @@ async def delete_backup(name: str, force: bool = False):
     if deps and not force:
         raise HTTPException(status_code=409, detail=f"有 {len(deps)} 份增量備份需要這份備份的檔案，刪掉後它們就無法還原")
     p.unlink()
+    await asyncio.get_running_loop().run_in_executor(None, bk.sweep_videos)
     return {"success": True}
 
 
@@ -551,7 +552,7 @@ async def upload_backup(file: UploadFile = File(...)):
         with tarfile.open(target, "r:gz") as tar:
             bk._check_members(tar)
         m = bk.read_manifest(target)
-        if m and any(v.get("in") != m.get("name") for v in m.get("files", {}).values()):
+        if m and any(v.get("in") not in (m.get("name"), bk.STORE) for v in m.get("files", {}).values()):
             raise ValueError("這是增量備份，只有它本身不完整；請上傳完整備份（增量備份在後台按「下載」會得到完整的檔案）")
     except HTTPException:
         target.unlink(missing_ok=True)

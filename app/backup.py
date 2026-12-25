@@ -9,6 +9,9 @@ Every archive holds
   tool-table.db   consistent copy (SQLite online backup, safe while the app runs) — always complete
   .secret.key     so encrypted settings (AD service password, Entra secret, webhooks) still work after a restore
   icons/ attachments/ templates/ tutorials/   files (an incremental one: only the new / changed ones)
+                  except the 教學影片 .mp4 files: each is kept ONCE, in videos/ next to the archives (a hard link
+                  when that is the same disk: no extra space), and every manifest names it with "in": "videos".
+                  A download carries them inside; a restore without them keeps the list and says which are missing
   manifest.json   EVERY file of that moment (size, mtime, sha256) and which archive holds it ("in"), the
                   database's checksum, and the check of database ↔ files (see check_refs)
   meta.json       version, time, reason, kind, base
@@ -41,6 +44,7 @@ log = logging.getLogger("tool_table.backup")
 BACKUP_DIR = Path(os.environ.get("TOOL_TABLE_APP_BACKUP_DIR") or DB_DIR / "backups")
 NAME_RE = re.compile(r"^tool-table-\d{8}-\d{6}(-[a-z]+)?(-\d{1,3})?\.tar\.gz$")
 MAX_UPLOAD = 2 * 1024 * 1024 * 1024
+STORE = "videos"                  # 教學影片 files, once for all backups (see above)
 KIND_LABEL = {"full": "完整", "inc": "增量", "before": "還原前（完整）", "upload": "上傳", "": "完整"}
 FULL_KINDS = ("full", "before", "upload", "scheduled", "manual", "")
 
@@ -82,6 +86,48 @@ def _sha(path: Path) -> str:
 
 def _tutorial(name: str) -> bool:
     return name == "index.json" or bool(tutorials.FILE_RE.match(name))
+
+
+def _is_video(arc: str) -> bool:
+    return arc.startswith("tutorials/") and arc.endswith(".mp4") and bool(tutorials.FILE_RE.match(arc[10:]))
+
+
+def _link(src: Path, dst: Path):
+    """dst becomes the same file as src: a hard link, or a copy on another disk. (A video file is never written to again.)"""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    part = dst.with_suffix(".part")
+    part.unlink(missing_ok=True)
+    try:
+        os.link(src, part)
+    except OSError:
+        shutil.copy2(src, part)
+    os.replace(part, dst)
+    part.unlink(missing_ok=True)                         # (replacing a link by another link to the same file leaves it)
+
+
+def store_video(f: Path) -> bool:
+    """Keep this 教學影片 file in the backup folder's videos/ (once)."""
+    kept = _dir() / STORE / f.name
+    try:
+        if not kept.is_file() or kept.stat().st_size != f.stat().st_size:
+            _link(f, kept)
+        return True
+    except FileNotFoundError:                            # replaced or deleted this very moment
+        return False
+
+
+def sweep_videos():
+    """Remove kept videos that no backup names any more (never one still on the 教學影片 page)."""
+    d = _dir() / STORE
+    if not d.is_dir():
+        return
+    used = set()
+    for p in _dir().glob("tool-table-*.tar.gz"):
+        if NAME_RE.match(p.name):
+            used |= {k[10:] for k in ((read_manifest(p) or {}).get("files") or {}) if _is_video(k)}
+    for f in d.iterdir():
+        if tutorials.FILE_RE.match(f.name) and f.name not in used and not (tutorials.DIR / f.name).is_file():
+            f.unlink(missing_ok=True)
 
 
 def _current_files() -> Dict[str, Path]:
@@ -190,7 +236,7 @@ def _latest_with_manifest() -> Optional[Path]:
 
 
 def chain_ok(manifest: dict) -> bool:
-    return all((_dir() / n).exists() for n in {v["in"] for v in manifest.get("files", {}).values()} | {manifest.get("name")} if n)
+    return all((_dir() / n).exists() for n in ({v["in"] for v in manifest.get("files", {}).values()} | {manifest.get("name")}) - {STORE} if n)
 
 
 def make_backup(reason: str = "manual", incremental: bool = False) -> dict:
@@ -209,7 +255,14 @@ def make_backup(reason: str = "manual", incremental: bool = False) -> dict:
     manifest_files = {}
     old = (pman or {}).get("files", {})
     to_add = []
+    known = {it["video"]["file"]: it["video"].get("sha256") for it in tutorials.load()}
     for arc, f in files.items():
+        if _is_video(arc):                               # never inside an archive
+            if store_video(f):
+                kept = _dir() / STORE / f.name
+                st = kept.stat()
+                manifest_files[arc] = {"size": st.st_size, "mtime": int(st.st_mtime), "sha256": known.get(f.name) or _sha(kept), "in": STORE}
+            continue
         st = f.stat()
         prev = old.get(arc)
         if arc != "tutorials/index.json" and prev and prev.get("size") == st.st_size and int(prev.get("mtime", -1)) == int(st.st_mtime) and prev.get("sha256"):
@@ -261,7 +314,7 @@ def describe(p: Path, manifest: Optional[dict] = None) -> dict:
         out.update(base=m.get("base"), files=len(m.get("files", {})), added=m.get("added"),
                    total=sum(v.get("size", 0) for v in m.get("files", {}).values()) + m.get("db", {}).get("size", 0),
                    check=_summary(m.get("check") or {}), check_ok=bool((m.get("check") or {}).get("ok")),
-                   chain=sorted({v["in"] for v in m.get("files", {}).values()} - {p.name}),
+                   chain=sorted({v["in"] for v in m.get("files", {}).values()} - {p.name, STORE}),
                    complete=chain_ok(m))
     else:
         out.update(complete=True)
@@ -298,6 +351,7 @@ def purge(keep_days: int) -> int:
         if p.stat().st_mtime < cutoff and p.name not in protected:
             p.unlink(missing_ok=True)
             n += 1
+    sweep_videos()
     return n
 
 
@@ -335,17 +389,24 @@ def assemble(path: Path, dest: Path) -> dict:
     m = read_manifest(path)
     _extract(path, dest)
     if m:
-        missing = [n for n in {v["in"] for v in m["files"].values()} if not (_dir() / n).exists() and n != path.name]
+        missing = [n for n in {v["in"] for v in m["files"].values()} - {STORE} if not (_dir() / n).exists() and n != path.name]
         if missing:
             raise ValueError("這份增量備份需要的備份檔不見了：" + "、".join(sorted(missing)))
         by_arch: Dict[str, list] = {}
         for arc, v in m["files"].items():
-            if v["in"] != path.name:
+            if v["in"] == STORE:                         # a missing or damaged video does not stop a restore
+                for kept in (_dir() / STORE / arc[10:], tutorials.DIR / arc[10:]):
+                    if _is_video(arc) and kept.is_file() and _sha(kept) == v["sha256"]:
+                        _link(kept, dest / arc)
+                        break
+            elif v["in"] != path.name:
                 by_arch.setdefault(v["in"], []).append(arc)
         for arch, names in by_arch.items():
             _extract(_dir() / arch, dest, only=set(names))
         for arc, v in m["files"].items():
             f = dest / arc
+            if v["in"] == STORE:
+                continue
             if not f.is_file():
                 raise ValueError(f"備份裡缺少檔案：{arc}")
             if _sha(f) != v["sha256"]:
@@ -366,7 +427,7 @@ def assemble(path: Path, dest: Path) -> dict:
 
 
 def consolidate(path: Path) -> Path:
-    """One complete archive for this backup (an incremental one gathered from its chain), in a temp file."""
+    """One complete archive for this backup (an incremental one gathered from its chain, the 教學影片 inside), in a temp file."""
     with tempfile.TemporaryDirectory(dir=_dir()) as tmp:
         stage = Path(tmp) / "s"
         stage.mkdir()
@@ -377,7 +438,7 @@ def consolidate(path: Path) -> Path:
                 if f.is_file() and f.name not in ("manifest.json", "meta.json"):
                     tar.add(f, arcname=f.relative_to(stage).as_posix())
             if m:
-                full = {**m, "kind": "full", "base": None, "files": {k: {**v, "in": "."} for k, v in m["files"].items()}}
+                full = {**m, "kind": "full", "base": None, "files": {k: {**v, "in": "."} for k, v in m["files"].items() if (stage / k).is_file()}}
                 raw = json.dumps(full, ensure_ascii=False).encode()
                 info = tarfile.TarInfo("manifest.json")
                 info.size, info.mtime = len(raw), int(time.time())
@@ -447,13 +508,20 @@ def restore(path: Path) -> dict:
             if src.is_dir():
                 for f in src.iterdir():
                     if f.is_file() and ok_name(f.name):
-                        shutil.copy2(f, target / f.name)
+                        (_link if _is_video(f"{sub}/{f.name}") else shutil.copy2)(f, target / f.name)
+        gone = sum(1 for k, v in (m or {}).get("files", {}).items() if v["in"] == STORE and not (stage / k).is_file())
         key = stage / ".secret.key"
         if key.exists():
             shutil.copy2(key, sysconfig.KEY_FILE)
             os.chmod(sysconfig.KEY_FILE, 0o600)
     sysconfig.invalidate()
-    return {"restored": path.name, "safety_backup": safety["name"], "files": len((m or {}).get("files", {}))}
+    return {"restored": path.name, "safety_backup": safety["name"], "files": len((m or {}).get("files", {})) - gone, "missing_videos": gone}
+
+
+def self_contained(name: str) -> bool:
+    """Can this file be handed out as it is? (not an incremental one, nor one whose 教學影片 are in videos/)"""
+    m = read_manifest(_dir() / name)
+    return kind_of(name) != "inc" and not any(v.get("in") == STORE for v in ((m or {}).get("files") or {}).values())
 
 
 def _due(cfg, now: datetime):

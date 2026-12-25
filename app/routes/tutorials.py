@@ -81,7 +81,7 @@ async def list_tutorials(request: Request, manage: bool = False):
     admin = is_admin(user)
     if manage and not admin:
         raise HTTPException(status_code=403, detail="需要管理員權限")
-    return {"linked": True, "offline": False, "manage": admin, "items": [T.shown(x, manage) for x in T.load() if T.visible(x, admin)]}
+    return {"linked": True, "offline": False, "manage": admin, "items": [T.shown(x, manage) for x in T.load() if T.visible(x, admin) and (manage or T.here(x))]}
 
 
 @router.get("/api/tutorials/{tid}/state")
@@ -113,7 +113,7 @@ async def list_for_device(request: Request):
     """For a linked standalone copy: the videos its account may see."""
     _server()
     user = current_user(request)
-    return {"items": [T.shown(x) for x in T.load() if T.visible(x, is_admin(user), copy=True)]}
+    return {"items": [T.shown(x) for x in T.load() if T.visible(x, is_admin(user), copy=True) and T.here(x)]}
 
 
 @router.get("/api/sync/tutorials/{tid}/{kind}")

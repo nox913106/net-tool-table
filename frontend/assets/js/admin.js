@@ -1501,7 +1501,7 @@
       el('ul', { class: 'hint rpt-list' }, ...[
         _t('字幕檔要和影片同名，例如「03-看板-篩選.mp4」和「03-看板-篩選.zh-TW.vtt」；開頭的數字是順序，其餘是標題。'),
         _t('上傳同名的影片會取代舊的，標題、說明、對象和順序不變；只上傳字幕檔就只換字幕。'),
-        _t('完整備份會包含影片，檔案會變大。連線的單機版會顯示同一份清單，第一次播放時下載。'),
+        _t('影片在備份資料夾裡只存一份，不會每份備份都重複存。連線的單機版會顯示同一份清單，第一次播放時下載。'),
       ].map(t => el('li', { text: t }))), box);
 
     let busy = false;
@@ -1865,7 +1865,7 @@
       restore.addEventListener('click', async () => {
         if (!(await confirmDialog(_t("還原 {0} 的備份？", b.created.replace('T', ' ')),
           _t('資料庫、圖示、所有附件與加密設定會換成這份備份的內容（帳號、看板、連結、設定）。還原前會先驗證每個檔案的檢查碼，並自動再備份一次目前的狀態。還原後需要重新登入。'), _t('還原')))) return;
-        try { const r = await api(`/api/system/backups/${encodeURIComponent(b.name)}/restore`, { method: 'POST' }); toast(_t("已還原（還原前的狀態存成 {0}）", r.safety_backup)); setTimeout(() => location.reload(), 1200); }
+        try { const r = await api(`/api/system/backups/${encodeURIComponent(b.name)}/restore`, { method: 'POST' }); toast(_t("已還原（還原前的狀態存成 {0}）", r.safety_backup) + (r.missing_videos ? ' ' + _t('有 {0} 支教學影片不在備份資料夾裡，請到「教學影片」重新上傳。', r.missing_videos) : '')); setTimeout(() => location.reload(), r.missing_videos ? 5000 : 1200); }
         catch (e) { toast(e.message, true); }
       });
       del.addEventListener('click', async () => {

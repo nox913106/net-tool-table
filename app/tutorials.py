@@ -85,6 +85,11 @@ def visible(item: dict, admin: bool, copy: bool = False) -> bool:
     return admin if a == "admin" else not (a == "server" and copy)
 
 
+def here(item: dict) -> bool:
+    """False: the list came back from a backup without its video files (upload them again)."""
+    return (DIR / item["video"]["file"]).is_file()
+
+
 def shown(item: dict, admin: bool = False) -> dict:
     """One entry for the pages. sha: a standalone copy checks what it downloaded with it."""
     v = item["video"]
