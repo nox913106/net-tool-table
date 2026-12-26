@@ -6,10 +6,10 @@ const { test, expect, startWith } = require('./app');
 test('leaving a page ends it, and the next one is drawn', async ({ page }) => {
   await page.goto('/#/help');
   await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
-  for (const [hash, title] of [['#/projects', '專案總覽'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/help', '使用說明'], ['#/weekly', '每週回顧']]) {
+  for (const [hash, title] of [['#/projects', '專案總覽'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/projects', '專案總覽']]) {
     await page.evaluate(h => { location.hash = h; }, hash);
     await expect(page.locator('#view h1')).toHaveText(title);
-    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials/.test(hash) ? 1 : 0);
+    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|weekly/.test(hash) ? 1 : 0);
   }
   expect(await page.evaluate(() => { const box = document.querySelector('#view').firstElementChild; TTVue.leave(); return box.isConnected; })).toBe(true);   // nothing left to end
 });
