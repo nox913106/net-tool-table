@@ -410,8 +410,8 @@ for (const vue of [true, false]) {
 
     test.describe('while it is open', () => {
       const card = (id, at) => ({ id, title: 'x', updated_at: at, status: 'ongoing', comments: 0, assignees: [], sort_order: id });
-      /** The board has changed, as when a colleague has saved something. */
-      const changed = async (page, s, list) => { s.tasks = list; await page.evaluate(() => TTBoard.load(true)); };
+      /** The board has changed, as when a colleague has saved something; not before it has been read the first time. */
+      const changed = async (page, s, list) => { await page.evaluate(() => TTBoard.load()); s.tasks = list; await page.evaluate(() => TTBoard.load(true)); };
 
       test('something changed on the board: the week is read again, but not under what is typed', async ({ page }) => {
         const s = await open(page, DATA, { tasks: [card(1, 'a')] });
@@ -431,6 +431,18 @@ for (const vue of [true, false]) {
         await page.waitForTimeout(700);
         expect(weeks()).toBe(2);
         await expect(box(page)).toHaveValue('打到一半');
+      });
+
+      test('opened when the board was there already: the first change counts too', async ({ page }) => {
+        const s = await open(page, DATA, { tasks: [card(1, 'a')] });
+        const weeks = () => s.asked.filter(x => /^weekly( |$)/.test(x)).length;
+        await page.evaluate(() => TTBoard.load());
+        await show(page, '#/favorites');
+        await show(page, '#/weekly');
+        await expect(main(page)).toBeVisible();
+        const before = weeks();
+        await changed(page, s, [card(1, 'b')]);
+        await expect.poll(weeks).toBe(before + 1);
       });
 
       test('what was not read again because of the text comes when the text is gone', async ({ page }) => {

@@ -43,9 +43,10 @@ function week(n) {
 }
 
 // something changed on the board: the week is read again
-let timer = 0, mark = null;
+const stamp = () => props.board.tasks.reduce((a, t) => a + '|' + t.id + t.updated_at + t.status + t.comments, '');
+let timer = 0, mark = props.board.tasks.length ? stamp() : null;                          // null: the board is not there yet, and its first reading is no change
 function onTasks() {
-  const now = props.board.tasks.reduce((a, t) => a + '|' + t.id + t.updated_at + t.status + t.comments, ''), same = mark === null || now === mark;
+  const now = stamp(), same = mark === null || now === mark;
   mark = now;
   if (same) return;
   clearTimeout(timer);

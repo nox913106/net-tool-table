@@ -559,8 +559,8 @@
     };
     document.addEventListener('keydown', onKey);
     // something changed on the board: read the week again, never under someone's typing
-    let timer = 0, mark = null;
     const stamp = () => TTBoard.tasks.reduce((a, t) => a + '|' + t.id + t.updated_at + t.status + t.comments, '');
+    let timer = 0, mark = TTBoard.tasks.length ? stamp() : null;                          // null: the board is not there yet, and its first reading is no change
     const onTasks = () => {
       if (!root.isConnected) { document.removeEventListener('tt:tasks', onTasks); document.body.classList.remove('wk-meeting'); return; }
       const now = stamp();
