@@ -75,8 +75,9 @@ test('not under an open dialog', async ({ page, api, name }) => {
 
 test('a page without links is not drawn again', async ({ page, api, name }) => {
   const f = await folder(page, api, name);
-  for (const hash of ['#/help', '#/mine', '#/history', '#/weekly', '#/projects', '#/board']) {
+  for (const [hash, title] of [['#/help', '使用說明'], ['#/mine', '我的工作'], ['#/history', '歷史區'], ['#/weekly', '每週回顧'], ['#/projects', '專案總覽'], ['#/board', '待辦看板']]) {
     await page.evaluate(h => { location.hash = h; }, hash);
+    await expect(page.locator('#view h1')).toHaveText(title);                               // the page changes a moment after the address
     await expect(page.locator('#view')).not.toContainText('載入中…');
     await page.locator('#view > *').first().evaluate(x => { x.mine = true; });
     await f.rename(name + hash);

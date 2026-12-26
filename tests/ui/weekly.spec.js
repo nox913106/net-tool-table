@@ -83,7 +83,9 @@ for (const vue of [true, false]) {
       if (!late) await expect(page.locator('.wk-body')).not.toHaveText(/^(載入中…|Loading…)$/);   // the week is there: some tests read the page without waiting
       return s;
     };
-    const show = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); if (hash === '#/weekly') await expect(page.locator('h1')).toHaveText(/每週回顧|Weekly/); };
+    const TITLE = { '#/weekly': /每週回顧|Weekly/, '#/favorites': /我的最愛|Favorites/ };
+    /** Goes to a page, and waits for it: the browser changes the page a moment after the address, and until then the keys still go to the one before. */
+    const show = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await expect(page.locator('#view h1')).toHaveText(TITLE[hash]); };
     const main = page => page.locator('.wk-main');
     const btn = (at, name) => at.getByRole('button', { name, exact: true });
     const row = (page, title) => page.locator('.wk-row', { has: page.locator('.wk-t > b', { hasText: title }) });
