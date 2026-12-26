@@ -267,6 +267,49 @@ for (const vue of [true, false]) {
       expect(s.sent).toEqual([['POST /refresh', null], ['POST /refresh', null]]);         // read a minute ago: not by itself
     });
 
+    test('the result of reading AD is said on whatever page is open by then', async ({ page }) => {
+      const s = await open(page, vue);
+      for (const refuse of ['連不到網域控制站', null]) {
+        const go = s.hold('POST /api/users/refresh');
+        s.refuse = refuse;
+        await page.locator('.dirsync-bar button').click();
+        await expect.poll(() => s.sent.length).toBe(refuse ? 1 : 2);
+        await page.evaluate(() => { location.hash = '#audit'; });
+        await expect(page.locator('.dirsync-bar')).toHaveCount(0);
+        go();
+        await toast(page, refuse || '已從 AD 更新：檢查 5 人，變動 0 人');
+        await expect(page.locator('.users-row')).toHaveCount(0);
+        await page.evaluate(() => { location.hash = '#users'; });
+        await shown(page, vue);
+      }
+    });
+
+    test('a Chinese name filters while it is being typed', async ({ page, context }) => {
+      await open(page, vue);
+      await filterBox(page).focus();
+      const keys = await context.newCDPSession(page);                                   // as an input method does: the text is there, not yet confirmed
+      await keys.send('Input.imeSetComposition', { text: '陳', selectionStart: 1, selectionEnd: 1 });
+      await expect(filterBox(page)).toHaveValue('陳');
+      await expect(page.locator('.users-row:not(.users-head)')).toHaveCount(1);
+      await keys.send('Input.insertText', { text: '陳安' });
+      await expect(filterBox(page)).toHaveValue('陳安');
+      expect(await names(page)).toEqual(['陳安安']);
+    });
+
+    test('the list cannot be read', async ({ page }) => {
+      const s = await open(page, vue, { hash: '#home' });
+      s.error = '資料庫忙碌中';
+      await page.evaluate(() => { location.hash = '#users'; });
+      await expect(page.locator('.stage-body')).toContainText('資料庫忙碌中');
+      await expect(page.locator('h1')).toHaveText('帳號管理');
+      await expect(page.locator('.stage-body .panel, .stage-body input')).toHaveCount(0);
+      s.error = null;
+      await page.evaluate(() => { location.hash = '#home'; });
+      await expect(page.locator('h1')).not.toHaveText('帳號管理');
+      await page.evaluate(() => { location.hash = '#users'; });
+      await shown(page, vue);
+    });
+
     test('without a service account: read once with my own password', async ({ page }) => {
       const s = await open(page, vue, { directory: false, sync: { available: false, with_password: true, me: 'chief', last: null } });
       const dialog = page.getByRole('dialog'), again = page.locator('.dirsync-bar button');

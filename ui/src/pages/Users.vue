@@ -86,7 +86,7 @@ const LEVELS = [
   <p v-if="error" class="hint">{{ error }}</p>
   <template v-if="data">
     <div class="users-tools">
-      <input v-model="q" class="input" :placeholder="_t('篩選帳號、姓名或部門…')">
+      <input class="input" :value="q" @input="q = $event.target.value" :placeholder="_t('篩選帳號、姓名或部門…')">
       <div class="users-summary">
         <span class="badge">{{ _t('{0} 個帳號', data.users.length) }}</span>
         <span class="badge" :class="{ 'badge-alert': !data.ad_admins }">{{ _t('{0} 位 AD 系統管理', data.ad_admins) }}</span>

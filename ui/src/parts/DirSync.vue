@@ -1,7 +1,7 @@
 <script setup>
 /* 「立即從 AD 更新」 and when that last ran. AD / Entra is only read, never written.
    `read`: the accounts have been read again, and may have changed. */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
 import Btn from './Btn.vue';
 import Dialog from './Dialog.vue';
@@ -29,18 +29,14 @@ const text = computed(() => {
 });
 const said = r => _t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed);
 
-let here = true;
-onBeforeUnmount(() => { here = false; });
-
 async function run(body) {
   busy.value = 'now';
   try {
     const r = await api('/api/users/refresh', { method: 'POST', body });
-    if (!here) return;
     last.value = r;
     toast(r.error || said(r), !!r.error);
     emit('read');
-  } catch (e) { if (here) toast(e.message, true); }
+  } catch (e) { toast(e.message, true); }        // said even when another page is open by now, as it was asked for here
   busy.value = '';
 }
 async function start() {
@@ -63,7 +59,7 @@ function answer() {
 if (props.info.available && (props.info.age == null || props.info.age > (props.info.open_minutes || 15) * 60)) {
   busy.value = 'opening';
   api('/api/users/refresh-if-stale', { method: 'POST' }).then(r => {
-    if (!here || !r || r.skipped) return;
+    if (!r || r.skipped) return;
     last.value = r;
     if (r.changed) { toast(said(r)); emit('read'); }
   }).catch(() => {}).finally(() => { busy.value = ''; });
@@ -79,9 +75,9 @@ if (props.info.available && (props.info.age == null || props.info.age > (props.i
     <Dialog v-if="ask" :title="_t('用你的 AD 帳號讀取')" @close="ask = false">
       <p class="hint">{{ _t('沒有設定 AD 服務帳號：用你的 AD 帳號密碼查詢所有帳號一次（一般 AD 帳號就能讀取）。密碼只用這一次，不保存、不記錄；要自動定期更新，請在「AD 驗證」設定唯讀服務帳號。') }}</p>
       <label class="field"><span class="field-label">{{ _t('AD 帳號') }}</span>
-        <input ref="whoBox" v-model="who" class="input" autocomplete="username" :placeholder="_t('AD 帳號')" @keydown.enter="answer"></label>
+        <input ref="whoBox" :value="who" @input="who = $event.target.value" class="input" autocomplete="username" :placeholder="_t('AD 帳號')" @keydown.enter="answer"></label>
       <label class="field"><span class="field-label">{{ _t('密碼') }}</span>
-        <input ref="passwordBox" v-model="password" class="input" type="password" autocomplete="current-password" :placeholder="_t('密碼')" @keydown.enter="answer"></label>
+        <input ref="passwordBox" :value="password" @input="password = $event.target.value" class="input" type="password" autocomplete="current-password" :placeholder="_t('密碼')" @keydown.enter="answer"></label>
       <template #foot>
         <Btn kind="ghost" @click="ask = false">{{ _t('取消') }}</Btn>
         <Btn kind="primary" @click="answer">{{ _t('讀取') }}</Btn>
