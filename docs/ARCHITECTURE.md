@@ -100,7 +100,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 
 ### 3.2 前端（部署時不需要建置）
 
-**Vue 試用中：**「使用說明」、「教學影片」與後台「帳號管理」三頁改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
+**Vue 試用中：**「使用說明」、「教學影片」與後台的部分頁面改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
 
 其餘前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
 
@@ -109,7 +109,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 | 第三方（`frontend/assets/vendor/`） | 版本 | 授權 | 用途 | 來源 |
 |---|---|---|---|---|
 | `swagger-ui/` | swagger-ui-dist 5.34.1 | Apache-2.0（附 LICENSE、NOTICE） | `/docs` API 文件頁（離線、符合 CSP） | 直接 vendored |
-| `../vue/vue.js` | vue 3.5.48 | MIT（附 THIRD-PARTY-LICENSES.txt） | Vue 頁面的執行環境（不含瀏覽器端編譯器，符合 CSP） | `ui/` 以 vite 8.4.6 打包，和 `pages.js`（我們的頁面）分開 |
+| `../vue/vue.js` | vue 3.5.48 | MIT（附 THIRD-PARTY-LICENSES.txt） | Vue 頁面的執行環境（不含瀏覽器端編譯器，符合 CSP） | `ui/` 以 vite 8.4.6 打包，和 `pages.js`、`admin.js`、`shared.js`（我們的頁面）分開 |
 | `tiptap/` | tiptap 3.35.1 | MIT（附 THIRD-PARTY-LICENSES.txt） | 富文字編輯器，全域 `TTRich`，存 Markdown | `scripts/build-editor/` 以 esbuild 0.25.12 打包 |
 
 `scripts/build-editor/package.json` 所有 devDependencies 都精確釘版（`@tiptap/core`、`pm`、`starter-kit`、`extension-link`、`extension-hard-break`、`extension-mention`、`extensions`、`markdown`、`suggestion` 皆 3.35.1；esbuild 0.25.12），有 `package-lock.json`，需 Node 18+，指令 `npm ci && npm run build`。
@@ -554,7 +554,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `common.js` | `TT` | api、el、esc、svg、toast、store、外觀／主題、PWA、me/userMenu/avatar/langButton、confirmDanger、topModal、richInput…；註冊 service worker | 可重用 |
 | `clock.js` | `TTClock` | 伺服器校時時鐘、ISO 週、netinfo | 選用 |
 | `help.js` + `help-zh.js` / `help-en.js` | `TTHelp` | 說明頁（6.8） | 架構可重用 |
-| `../vue/pages.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`。`route()` 每次換頁先呼叫 `leave()` | 可重用 |
+| `../vue/pages.js`、`admin.js`、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`。`route()` 每次換頁先呼叫 `leave()` | 可重用 |
 | `login.js`、`link.js`、`apidocs.js` | — | 登入、連結核准、API 文件 | 可重用 |
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |

@@ -33,6 +33,7 @@
     { id: 'sysinfo', icon: 'monitor', label: _t('系統資訊'), desc: _t('硬體、作業系統、執行環境、服務、系統套件與 Python 套件（每次開頁即時讀取）。') },
     { id: 'versions', icon: 'history', label: _t('版本紀錄'), desc: _t('目前版本、GitHub 上的新版與升級、全部版本的變更內容。') },
   ];
+  const VUE_PAGES = ['status', 'users', 'audit', 'sysinfo', 'versions'];      // made with Vue (ui/src/admin); below are the same pages as they were before
   const GROUPS = { portal: _t('入口網站'), system: _t('系統設定') };
   // a setting still at the server's default (搜尋…, 快速篩選, 群組 …) is shown in the reader's language
   const dflt = (k, v) => (v && v === state.defaults[k] ? _t(v) : v);
@@ -272,6 +273,7 @@
     paintHealthBar();
     stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter');
 
+    if (window.TTVue && TTProfile.vuePages && VUE_PAGES.includes(panel.id)) { TTVue.show(body, panel.id, { status: { healthBanner }, versions: { confirmDialog } }[panel.id]); return; }
     ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
        org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
        reports: renderReports, tutorials: renderTutorials,
@@ -1332,7 +1334,7 @@
       { key: 'background', label: _t('背景'), type: 'seg', options: [['aurora', _t('戰術方格')], ['gradient', _t('方格（中央淡出）')], ['plain', _t('純色')]] },
       { key: 'density', label: _t('卡片密度'), type: 'seg', options: [['comfortable', _t('舒適')], ['compact', _t('緊湊')]] },
       { key: 'default_view', label: _t('預設顯示方式'), type: 'seg', options: [['grid', _t('格狀'), 'grid'], ['list', _t('清單'), 'list']] },
-      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('目前是「使用說明」、「教學影片」與後台「帳號管理」，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
+      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('部分頁面已改用 Vue 重做（使用說明、教學影片與後台的幾頁），外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
     ] },
     { title: _t('頁首'), icon: 'monitor', fields: [
       { key: 'show_clock', label: _t('顯示時鐘'), type: 'switch' },
@@ -1668,7 +1670,6 @@
 
   async function renderUsers() {
     const body = $('stage-body');
-    if (window.TTVue && TTProfile.vuePages) { TTVue.show(body, 'users'); return; }
     let data;
     try { data = await api('/api/users'); } catch (e) { body.append(el('p', { class: 'hint', text: e.message })); return; }
     const filter = el('input', { class: 'input', placeholder: _t('篩選帳號、姓名或部門…') });

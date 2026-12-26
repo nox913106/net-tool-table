@@ -83,8 +83,15 @@ test('selected cards are exported, Escape ends the selection', async ({ page, ap
 
 test('a card dragged to another column keeps its new status', async ({ page, api, name }) => {
   const c = await api.card(name);
+  // only this card, and no news from elsewhere: the tests that run beside this one move cards on the same board, also between looking where the card is and pressing
+  await page.route(u => u.pathname === '/api/tasks', async r => { if (r.request().method() !== 'GET') return r.fallback(); const x = await r.fetch(); return r.fulfill({ response: x, json: (await x.json()).filter(t => t.title === name) }); });
   await openBoard(page);
-  const mid = async x => { const b = await x.boundingBox(); return [b.x + b.width / 2, Math.max(b.y + Math.min(b.height / 2, 60), 200)]; };
+  await page.evaluate(() => { TTBoard.refresh = () => {}; });
+  const mid = async x => {
+    let b = null;
+    await expect.poll(async () => { b = await x.boundingBox(); return !!b; }).toBe(true);     // none while the board draws itself again
+    return [b.x + b.width / 2, Math.max(b.y + Math.min(b.height / 2, 60), 200)];
+  };
   await card(page, name).evaluate(x => x.scrollIntoView({ block: 'center' }));
   await page.mouse.move(...await mid(card(page, name)));
   await page.mouse.down();
