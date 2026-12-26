@@ -29,15 +29,45 @@ for (const [place, open] of Object.entries(PLACES)) {
       await w.at('est').fill('1.5');
       await w.at('est').press('Tab');
       await expect.poll(async () => (await now()).estimate_minutes).toBe(90);
-      // KNOWN PROBLEM, not a way to write tests: the fields are drawn again just after a save, and a click at that moment is lost
-      // (the same closes the 指派 box). Once that is fixed, this must be a plain click again.
-      await expect(async () => {
-        if (!/停止/.test(await w.timer().textContent())) await w.timer().click();
-        await expect(w.timer()).toContainText('停止', { timeout: 1500 });
-      }).toPass({ timeout: 8000 });
+      await w.timer().click();
+      await expect(w.timer()).toContainText('停止');
       expect((await now()).status).toBe('ongoing');                     // working on it
       await w.timer().click();
       await expect(w.timer()).toContainText('計時');
+    });
+
+    test('the first press on 指派 and on the timer counts, also right after a change', async ({ page, api, name }) => {
+      const c = await api.card(name);
+      const s = await api.sub(c, '甲');
+      const w = await open(page, name, c, s);
+      const press = async box => {                                      // held as long as a person holds it
+        await box.scrollIntoViewIfNeeded();
+        const q = await box.boundingBox();
+        await page.mouse.move(q.x + q.width / 2, q.y + q.height / 2);
+        await page.mouse.down();
+        await page.waitForTimeout(80);
+        await page.mouse.up();
+      };
+      // while it is being saved; with the fields waiting to be drawn again; a date is saved by the press itself (its box is left)
+      for (const [field, v, wait] of [['est', '1', 100], ['est', '2', 500], ['due_at', day(4), 100]]) {
+        await w.at(field).fill(v);
+        await w.at(field).press('Tab');
+        await page.waitForTimeout(wait);
+        await press(w.at('assign'));
+        await w.at('pick').pressSequentially('測');
+        await page.waitForTimeout(1500);                                // the board's reload has come by
+        await expect(w.at('pick')).toBeFocused();
+        await expect(w.at('pick')).toHaveValue('測');
+        await page.keyboard.press('Escape');                            // the list of people
+        await expect(page.locator('.mention-item:visible')).toHaveCount(0);
+        await page.keyboard.press('Escape');                            // the box
+        await expect(w.at('assign')).toBeVisible();
+      }
+      await w.at('est').fill('3');
+      await w.at('est').press('Tab');
+      await page.waitForTimeout(500);
+      await press(w.timer());
+      await expect(w.timer()).toContainText('停止');
     });
 
     test('moved below another item, with a question when its dates would follow', async ({ page, api, name }) => {

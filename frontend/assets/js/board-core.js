@@ -8,20 +8,23 @@ const { el, svg, toast } = TT;
 export const ime = e => e.isComposing || e.keyCode === 229;
 /** A box that saves when it loses the focus repaints only once the mouse / finger press that moved the focus is
  *  over: the click that left it (a row's ⋯, the window's More …) still lands on what it was aimed at. */
-let pressing = false;
-document.addEventListener('pointerdown', () => { pressing = true; }, true);
-for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { pressing = false; }, true);
+let pressing = null;                                    // what the mouse / finger is down on
+document.addEventListener('pointerdown', e => { pressing = e.target; }, true);
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { pressing = null; }, true);
+/** is something in this box held down? Painting it now would take the button away before its click */
+export const pressedIn = box => !!pressing && box.contains(pressing);
 export const afterPress = fn => {
   if (!pressing) { setTimeout(fn, 0); return; }
   let done = false;
-  const go = () => {
+  const go = e => {
     if (done) return;
     done = true;
+    if (!e) pressing = null;
     document.removeEventListener('pointerup', go, true); document.removeEventListener('pointercancel', go, true);
     setTimeout(fn, 0);                                  // after the click that follows the pointer-up
   };
   document.addEventListener('pointerup', go, true); document.addEventListener('pointercancel', go, true);
-  setTimeout(go, 1500);                                 // a press that never ends (left the window): repaint anyway
+  setTimeout(() => go(), 1500);                                 // a press that never ends (left the window): repaint anyway
 };
 
 export const STATUSES = [

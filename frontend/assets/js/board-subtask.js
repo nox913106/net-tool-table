@@ -127,6 +127,7 @@ export function timeForm(cardId, c, { entry = null, prompt = false, done, cancel
  *     開始 / 到期 with the time of day, 優先, 工時 / 預估.
  * kit: { saver (subtaskSaver), people, kids(cid), fetchedAt, drafts (Map, kept across repaints), prompt() / setPrompt(v),
  *        reload(force) (after the timer or a time entry), repaint() (a refused value dropped) }
+ * kit.picking is kept here: the 負責 search box that is open, { cid, text, box, left }, so that a repaint draws it again.
  */
 export function subFields(card, c, { compact = false, kit }) {
   const s = c.task, sv = kit.saver;
@@ -178,23 +179,41 @@ export function subFields(card, c, { compact = false, kit }) {
   let whoField = null;
   if (people) {
     const who = el('div', { class: 'kb-sf-who' });
-    const paintWho = (picking = false) => {
+    const paintWho = () => {
       const cur = shown('assignee');
-      if (picking) {
+      const open = kit.picking?.cid === c.id && !kit.picking.left && s.can_assign ? kit.picking : null;
+      if (open) {
+        const shut = () => { kit.picking = null; paintWho(); who.querySelector('button')?.focus(); };
         const inp = TT.mentionInput(el('input', { class: 'input input-sm kb-sf-in', placeholder: _t('輸入姓名或帳號…'), 'aria-label': _t('指派負責人'), dataset: { k: dk('pick') } }), {
-          onPick: p => { sv.put(c, { assignee: p.username }, { assignee: { username: p.username, name: TT.nameOf(p), department: p.department } }); paintWho(); who.querySelector('button')?.focus(); },
+          onPick: p => { kit.picking = null; sv.put(c, { assignee: p.username }, { assignee: { username: p.username, name: TT.nameOf(p), department: p.department } }); shut(); },
         });
-        inp.addEventListener('keydown', e => { if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); paintWho(); who.querySelector('button')?.focus(); } });
-        inp.addEventListener('blur', () => setTimeout(() => { if (inp.isConnected && document.activeElement !== inp) paintWho(); }, 200));
+        inp.addEventListener('keydown', e => { if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); shut(); } });
+        inp.addEventListener('input', () => { open.text = inp.value; });
+        inp.addEventListener('blur', () => {
+          // a repaint takes the box away too, and draws a new one: only a box still in place was left by the person
+          queueMicrotask(() => { if (open.box === inp && inp.isConnected && document.activeElement !== inp) open.left = true; });
+          setTimeout(() => {
+            if (kit.picking !== open || open.box !== inp || document.activeElement === inp) return;
+            kit.picking = null;
+            if (inp.isConnected) paintWho();
+          }, 200);
+        });
+        inp.addEventListener('focus', () => { open.left = false; });
+        inp.value = open.text;
+        open.box = inp;
         who.replaceChildren(inp);
-        setTimeout(() => inp.focus(), 0);
+        setTimeout(() => {
+          if (!inp.isConnected) return;
+          inp.focus();
+          if (inp.value) { inp.setSelectionRange(inp.value.length, inp.value.length); inp.dispatchEvent(new Event('input')); }     // drawn again: its list too
+        }, 0);
         return;
       }
       const chip = cur ? el('span', { class: 'kb-sf-person' }, TT.avatar(cur, 18), el('span', { text: TT.nameOf(cur) })) : el('span', { class: 'kb-sf-ro is-muted', text: _t('未指派') });
       const x = s.can_assign && cur ? el('button', { class: 'kb-person-x', type: 'button', 'aria-label': _t('取消指派'), title: _t('取消指派'), html: svg('x'), dataset: { k: dk('unassign') } }) : null;
       x?.addEventListener('click', () => { sv.put(c, { assignee: '' }, { assignee: null }); paintWho(); who.querySelector('button')?.focus(); });
       const pick = s.can_assign ? el('button', { class: 'kb-link-btn kb-sf-pick', type: 'button', text: cur ? _t('改派') : _t('指派'), dataset: { k: dk('assign') } }) : null;
-      pick?.addEventListener('click', () => paintWho(true));
+      pick?.addEventListener('click', () => { kit.picking = { cid: c.id, text: '', box: null, left: false }; paintWho(); });
       who.replaceChildren(...[chip, x, pick].filter(Boolean));
     };
     paintWho();

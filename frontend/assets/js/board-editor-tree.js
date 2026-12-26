@@ -1,5 +1,5 @@
 /* IPMS — task board, card editor: the tree of subtasks. */
-import { afterPress, CLOSED, DOT, ime, meInfo, now, SEP, STATUS, stName } from './board-core.js';
+import { afterPress, CLOSED, DOT, ime, meInfo, now, pressedIn, SEP, STATUS, stName } from './board-core.js';
 import { dayDiff, fmt, fmtMin, fmtMoment, parse, remindMoment, timing } from './board-dates.js';
 import { find, openTask } from './board-data.js';
 import { thumbs } from './board-files.js';
@@ -395,9 +395,17 @@ export function threadTree(dlg, th) {
   }
 
   /** Paint the column again. While a box in it is being typed in, wait until it is left (force: now, e.g. after
-   *  sending from it); the focus goes back to the element with the same data-k. */
+   *  sending from it); the focus goes back to the element with the same data-k. A button held down in it is let go
+   *  first, forced or not: its click would be lost. */
+  let held = null;                     // waiting for that: { force }
   function paintSubs(force = false) {
     if (!th.loaded) return;
+    if (held) { held.force ||= force; return; }
+    if (pressedIn(subsBox)) {
+      held = { force };
+      afterPress(() => { const f = held.force; held = null; if (subsBox.isConnected) paintSubs(f); });
+      return;
+    }
     if (!force && typing()) { th.pendingPaint = true; return; }
     th.pendingPaint = false;
     if (th.expanded == null) th.expanded = new Set(kidsOf(null).filter(c => kidsOf(c.id).length).map(c => c.id));

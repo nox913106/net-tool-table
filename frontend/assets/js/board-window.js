@@ -140,9 +140,11 @@ export function openNavigator(card, startPath = []) {
   function paintPane(pane, build, force = false) {
     const a = document.activeElement;
     const inside = pane.contains(a);
-    // typing in a box here, or a button held down (its click would be lost): later
-    if (!force && ((inside && isField(a)) || (pressed && pane.contains(pressed)))) {
-      pane.dataset.later = '1';
+    // typing in a box here: later. A button held down (its click would be lost): later too, even when forced
+    const held = pressed && pane.contains(pressed);
+    if (held || (!force && inside && isField(a))) {
+      pane.dataset.later = force || pane.dataset.later === 'force' ? 'force' : '1';
+      if (held && force) { const was = pressed; setTimeout(() => { if (pressed === was) onUp(); }, 1500); }   // a press that never ends
       pane.querySelectorAll('.kb-nav-live').forEach(n => n.live?.());   // texts that follow other fields (the reminder hint) stay right meanwhile
       return false;
     }
@@ -170,7 +172,9 @@ export function openNavigator(card, startPath = []) {
   wrap.addEventListener('focusin', () => { landing = null; });
   let pressed = null;                  // the element a mouse button / finger is down on
   const later = p => setTimeout(() => {
-    if (p.dataset.later && !(p.contains(document.activeElement) && isField(document.activeElement)) && !pressed) paintAll();
+    if (!p.dataset.later || pressed) return;
+    if (p.dataset.later === 'force') paintAll(true);
+    else if (!(p.contains(document.activeElement) && isField(document.activeElement))) paintAll();
   }, 0);
   for (const p of [col1, col2, detail]) p.addEventListener('focusout', () => later(p));
   const onDown = e => { pressed = e.target; landing = null; };
