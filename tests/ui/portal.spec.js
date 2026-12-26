@@ -1,0 +1,56 @@
+/* The pages of the portal that show links and folders, while these are changed. */
+const { test, expect } = require('./app');
+
+/** A personal folder with one link in it, opened. */
+const folder = async (page, api, name) => {
+  const make = body => api.call('POST', '/api/my/nodes', body);
+  const box = await make({ name, node_type: 'folder', parent_id: null });
+  const link = await make({ name: name + '-甲', node_type: 'link', url: 'https://example.com/a', parent_id: box.id });
+  await page.route(u => u.hostname !== '127.0.0.1', r => r.abort());                       // no looking for the icon of a site
+  await page.goto('/#/f/' + box.id);
+  await expect(page.locator('#view')).toContainText(name + '-甲');
+  return { box, link, rename: to => api.call('PUT', '/api/my/nodes/' + link.id, { name: to, url: 'https://example.com/a' }) };
+};
+const live = page => page.evaluate(() => TTPortal.reloadTree('live'));
+
+test('a link that is added is there at once', async ({ page, api, name }) => {
+  await folder(page, api, name);
+  await page.locator('#view').getByRole('button', { name: '新增連結' }).click();
+  const dialog = page.getByRole('dialog', { name: '新增個人連結' });
+  await dialog.getByLabel('名稱').fill(name + '-乙');
+  await dialog.getByLabel('網址').fill('https://example.com/b');
+  await dialog.locator('.modal-foot .btn-primary').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('#view')).toContainText(name + '-乙');
+});
+
+test('a change made elsewhere shows, and the page stays where it was', async ({ page, api, name }) => {
+  await page.setViewportSize({ width: 390, height: 400 });
+  const f = await folder(page, api, name);
+  await page.locator('#view').evaluate(v => { v.style.minHeight = '1500px'; window.scrollTo(0, 300); });
+  await f.rename(name + '-丙');
+  await live(page);
+  await expect(page.locator('#view')).toContainText(name + '-丙');
+  expect(await page.evaluate(() => window.scrollY)).toBe(300);
+});
+
+test('not under an open dialog', async ({ page, api, name }) => {
+  const f = await folder(page, api, name);
+  await page.locator('#view').getByRole('button', { name: '新增連結' }).click();
+  await f.rename(name + '-丁');
+  await live(page);
+  await expect(page.locator('#view')).toContainText(name + '-甲');
+});
+
+test('a page without links is not drawn again', async ({ page, api, name }) => {
+  const f = await folder(page, api, name);
+  for (const hash of ['#/help', '#/mine', '#/history', '#/weekly', '#/projects', '#/board']) {
+    await page.evaluate(h => { location.hash = h; }, hash);
+    await expect(page.locator('#view')).not.toContainText('載入中…');
+    await page.locator('#view > *').first().evaluate(x => { x.mine = true; });
+    await f.rename(name + hash);
+    await live(page);
+    await page.waitForTimeout(150);
+    expect(await page.locator('#view > *').first().evaluate(x => x.mine), hash).toBe(true);
+  }
+});

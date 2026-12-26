@@ -1348,7 +1348,12 @@
     indexTree(tree);
     buildTree();
     buildFilters();
-    if (rerender && !/^#\/(board|weekly)/.test(location.hash) && !document.querySelector('.modal')) route();
+    // the pages that show links and folders are drawn again; not under an open dialog (the search is always there, hidden)
+    if (rerender && /^(#?\/?|#\/(favorites|recent|(f|search|icon)\/.*))$/.test(location.hash) && !document.querySelector('.modal:not([hidden])')) {
+      const y = window.scrollY;
+      route();
+      window.scrollTo({ top: y });
+    }
   }
   window.TTPortal = { reloadTree };
 

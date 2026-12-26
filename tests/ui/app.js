@@ -89,11 +89,11 @@ async function fits(page) {
 /** What the page is told when it starts (GET /api/profile): the language, and whether the pages made with Vue are on. Both
     are kept for everyone or for the account, so a test must not really change them; nor is what the page then saves kept
     (tests that run at the same time share the account). */
-async function startWith(page, { lang, ...site }) {
+async function startWith(page, { lang, prefs = {}, ...site }) {
   await page.route('**/api/profile', async route => {
     if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } });
     const res = await route.fetch(), was = await res.json();
-    return route.fulfill({ response: res, json: { ...was, ...site, prefs: { 'board-overdue-day': was.prefs?.['board-overdue-day'], ...(lang ? { lang } : {}) } } });
+    return route.fulfill({ response: res, json: { ...was, ...site, prefs: { 'board-overdue-day': was.prefs?.['board-overdue-day'], ...(lang ? { lang } : {}), ...prefs } } });
   });
 }
 

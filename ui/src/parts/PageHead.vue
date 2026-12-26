@@ -4,7 +4,7 @@ import { Icon } from '../tt.js';
 defineProps({ icon: String, title: String, desc: String });
 </script>
 
-<!-- The title of a page. Buttons on the right: in the slot. -->
+<!-- The title of a page. Buttons on the right: in the slot; a row of them under it: in the slot "tools". -->
 <template>
   <div class="page-head">
     <div class="page-title-row">
@@ -15,5 +15,6 @@ defineProps({ icon: String, title: String, desc: String });
       </div>
       <slot />
     </div>
+    <div v-if="$slots.tools" class="board-tools"><slot name="tools" /></div>
   </div>
 </template>

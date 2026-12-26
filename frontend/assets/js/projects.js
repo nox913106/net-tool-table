@@ -229,7 +229,11 @@
     inS.focus({ preventScroll: true });
   }
 
+  /** What the Vue page of the overview (ui/src/pages/Projects.vue) takes from here. */
+  const kit = { day, md, st, todayN, openBaseline };
+
   async function renderProjects(view) {
+    if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'projects', { board: TTBoard, kit }) !== false) return;
     const add = el('button', { class: 'btn btn-primary', type: 'button', html: svg('plus') + _t('新增專案') });
     add.addEventListener('click', () => TTBoard.openEditor(null, { kind: 'project' }));
     const imp = el('button', { class: 'btn', type: 'button', title: _t('匯入 Excel 工作進度報告（類型為「專案」的列會建立專案），先預覽再套用'), html: svg('upload') + _t('匯入 Excel') });
@@ -304,7 +308,7 @@
             p.next ? el('span', { class: 'pj-mg-ms', style: { left: `calc(${pos(p.next.due)} - 5px)` } }) : null,
             el('span', { class: 'pj-mg-today', style: { left: pos(new Date(T * 864e5).toISOString()) } })) : el('span', { class: 'hint', text: _t('未排日期') })));
         tr.addEventListener('click', () => { location.hash = `#/project/${p.id}`; });
-        tr.addEventListener('keydown', e => { if (e.key === 'Enter') location.hash = `#/project/${p.id}`; });
+        tr.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === tr) location.hash = `#/project/${p.id}`; });
         return tr;
       });
       const table = el('div', { class: 'pj-tw' }, el('table', { class: 'pj-table' },

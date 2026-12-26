@@ -6,10 +6,10 @@ const { test, expect, startWith } = require('./app');
 test('leaving a page ends it, and the next one is drawn', async ({ page }) => {
   await page.goto('/#/help');
   await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
-  for (const [hash, title] of [['#/projects', '專案總覽'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/projects', '專案總覽']]) {
+  for (const [hash, title] of [['#/favorites', '我的最愛'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/projects', '專案總覽'], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/favorites', '我的最愛']]) {
     await page.evaluate(h => { location.hash = h; }, hash);
     await expect(page.locator('#view h1')).toHaveText(title);
-    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|weekly/.test(hash) ? 1 : 0);
+    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|projects|weekly/.test(hash) ? 1 : 0);
   }
   expect(await page.evaluate(() => { const box = document.querySelector('#view').firstElementChild; TTVue.leave(); return box.isConnected; })).toBe(true);   // nothing left to end
 });
@@ -23,8 +23,8 @@ test('an error inside a page is a script error like any other', async ({ context
   expect(errors).toEqual([]);
   await page.evaluate(() => TTVue.show(document.querySelector('#view'), 'help', { sections: [{ id: 'x', title: 'x', items: [null] }] }));
   await expect.poll(() => errors.length).toBeGreaterThan(0);
-  await page.evaluate(() => { location.hash = '#/projects'; });                           // and the portal goes on
-  await expect(page.locator('#view h1')).toHaveText('專案總覽');
+  await page.evaluate(() => { location.hash = '#/favorites'; });                          // and the portal goes on
+  await expect(page.locator('#view h1')).toHaveText('我的最愛');
 });
 
 /* nginx sends this rule with every page; the server of these tests is not behind nginx. What it forbids (a template
