@@ -3,6 +3,8 @@
 const { test, expect, fits } = require('./app');
 const { openAdmin, go, later, toast } = require('./admin');
 
+test.use({ viewport: { width: 1440, height: 1400 } });      // the strip under the chart is in sight in every font: the mouse does not get to what is below the window
+
 const button = (within, name) => within.getByRole('button', { name, exact: true });
 const dialog = page => page.getByRole('dialog');
 const row = (page, name) => page.locator('.org-row', { has: page.locator('.org-uname', { hasText: new RegExp(`^${name}$`) }) });
