@@ -6,7 +6,7 @@
 
 | 位置 | 頁面 | 編譯成 |
 |---|---|---|
-| `src/pages`（列在 `src/main.js`） | 入口網站：使用說明、教學影片、每週回顧、專案總覽、我的工作 | `pages.js` |
+| `src/pages`（列在 `src/main.js`） | 入口網站：使用說明、教學影片、每週回顧、專案總覽、我的工作、單一專案頁 | `pages.js` |
 | `src/admin`（列在 `src/admin.js`） | 後台（全部）：內容、首頁版面、快速連結、圖示、外觀與設定、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
 兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。入口網站的其他頁面仍是 `frontend/assets/js` 裡的程式。
@@ -17,7 +17,7 @@
 
 入口的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。整頁一起儲存的頁面用 `src/admin/settings/form.js` 的 `useSettings()` 和 `SaveBar`；設定的項目和首頁的區塊種類仍列在 `admin.js`（`SETTINGS_GROUPS`、`SECTION_INFO`），新舊頁面共用。
 
-「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。「專案總覽」的基準線視窗與日期計算在 `projects.js`（`kit`），單一專案頁也用同一份；「我的工作」的清單（`kit.myItems`）也在那裡，側欄的數字和單一專案頁共用。`#/project/ID` 與歷史區還沒有改用 Vue。
+「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。「專案總覽」的基準線視窗與日期計算在 `projects.js`（`kit`），單一專案頁也用同一份；「我的工作」的清單（`kit.myItems`）也在那裡，側欄的數字和單一專案頁共用。單一專案頁的甘特圖仍由 `gantt.js` 畫：`project/Gantt.vue` 只給它一個空的框，別在那個框加任何會變動的屬性。歷史區還沒有改用 Vue。
 
 ## 改完要做的事
 
@@ -51,7 +51,8 @@ npm run build
 - **元件裡有 `<Teleport>` 時**，外面給的 `class` 不會自動套上，要自己寫 `v-bind="$attrs"`（見 `PersonSearch.vue`）。
 - **失去焦點才整理的內容**（例如把打好的信箱變成標籤）如果會改變版面，用 `TTBoard.afterPress()` 等按下的動作結束再做，否則要按的按鈕會先移開（見 `MailTo.vue`）。
 - **勾選框的值沒有變時** Vue 不會改畫面：按下後由程式決定仍是勾選的，要自己設回 `e.target.checked`（見 `projects/Picker.vue`）。
-- **會換順序的列**：被移動的列會失去焦點，在 `onBeforeUpdate`／`onUpdated` 放回去（見 `projects/List.vue`）；換到另一組的列是重新建立的，要用 `data-key` 找回來（見 `Mine.vue`）。
+- **會換順序的列**：被移動的列會失去焦點，在 `onBeforeUpdate`／`onUpdated` 放回去（見 `projects/List.vue`）；換到另一組的列是重新建立的，要用 `data-key` 找回來（`src/focus.js`，見 `Mine.vue`）。
+- **拖曳中不要重畫被拖的東西**：瀏覽器會忘記這次拖曳。新資料先等著，放下後再換（見 `project/Board.vue` 的 `shown`）。
 - **用 `focusout` 收起東西時**要先看是誰失去焦點：Vue 換掉剛按下的按鈕，也會觸發它（見 `UserRow.vue`）。
 - 不能用需要在瀏覽器裡編譯的寫法（字串 template）：nginx 的內容安全規則會擋下。
 

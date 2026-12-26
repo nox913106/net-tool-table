@@ -3,13 +3,14 @@ const fs = require('fs');
 const path = require('path');
 const { test, expect, startWith } = require('./app');
 
-test('leaving a page ends it, and the next one is drawn', async ({ page }) => {
+test('leaving a page ends it, and the next one is drawn', async ({ page, api, name }) => {
+  const id = await api.card(name, { kind: 'project' });
   await page.goto('/#/help');
   await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
-  for (const [hash, title] of [['#/favorites', '我的最愛'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/projects', '專案總覽'], ['#/mine', '我的工作'], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/favorites', '我的最愛']]) {
+  for (const [hash, title] of [['#/favorites', '我的最愛'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/projects', '專案總覽'], ['#/mine', '我的工作'], [`#/project/${id}`, name], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/favorites', '我的最愛']]) {
     await page.evaluate(h => { location.hash = h; }, hash);
     await expect(page.locator('#view h1')).toHaveText(title);
-    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|projects|mine|weekly/.test(hash) ? 1 : 0);
+    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|project|mine|weekly/.test(hash) ? 1 : 0);
   }
   expect(await page.evaluate(() => { const box = document.querySelector('#view').firstElementChild; TTVue.leave(); return box.isConnected; })).toBe(true);   // nothing left to end
 });
@@ -29,7 +30,9 @@ test('an error inside a page is a script error like any other', async ({ context
 
 /* nginx sends this rule with every page; the server of these tests is not behind nginx. What it forbids (a template
    compiled in the browser needs eval) would only fail on the real server. */
-test('the pages keep to the content rules of nginx', async ({ page }) => {
+test('the pages keep to the content rules of nginx', async ({ page, api, name }) => {
+  const id = await api.card(name, { kind: 'project' });
+  await api.sub(id, `${name}-A`);
   const conf = fs.readFileSync(path.join(__dirname, '../../deploy/nginx/tool-table.conf'), 'utf8');
   const csp = /add_header Content-Security-Policy "(default-src 'self';[^"]+)"/.exec(conf)[1];
   expect(csp).toContain("script-src 'self';");
@@ -46,6 +49,8 @@ test('the pages keep to the content rules of nginx', async ({ page }) => {
     await expect(page.locator('#view')).not.toContainText('載入中…');
     await expect(page.locator('#view > *').first()).toBeVisible();
   }
+  await page.evaluate(h => { location.hash = h; }, `#/project/${id}`);
+  for (const [tab, what] of [['甘特圖', '.g-row'], ['專案看板', '.pj-item'], ['清單', '.pj-row']]) { await page.getByRole('tab', { name: tab }).click(); await expect(page.locator(`.pj-pane ${what}`).first()).toBeVisible(); }
   expect(await page.evaluate(() => window.refused)).toEqual([]);
   await page.goto('/admin#users');
   await expect(page.locator('.vue-page .users-row').nth(1)).toBeVisible();

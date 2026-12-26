@@ -232,8 +232,19 @@
     inS.focus({ preventScroll: true });
   }
 
-  /** What the Vue page of the overview (ui/src/pages/Projects.vue) takes from here. */
-  const kit = { day, md, st, todayN, openBaseline, myItems };
+  /** What the pages made with Vue (ui/src/pages/Projects.vue, Mine.vue, Project.vue) take from here. */
+  const kit = { day, md, st, todayN, openBaseline, myItems, me, historyStats, closed: s => CLOSED.has(s),
+    /** the everyday cards of a project */
+    attached: id => TTBoard.all().filter(t => t.project_id === id && !isProject(t)),
+    /** to another project, on the same tab */
+    switchTo(id, tab) { switchTab = tab; location.hash = `#/project/${id}`; },
+    gantt: (box, id) => { TTGantt.mount(box, { project: id }); },
+    /** what is set up here and can be used for that project, and when that is known */
+    tools: c => ({ ai: !!window.TTAI?.on, jarvis: !!(window.TTAI?.on && window.TTAIPM), daily: !!window.TTDaily?.applies(c) }),
+    toolsKnown: () => Promise.all([window.TTAI?.load(), window.TTDaily?.ready]),
+    openJarvis: id => TTAIPM.open(id, {}),
+    openDaily: id => TTDaily.open({ scope: 'project', ids: [id], scopes: [['project', _t('整個專案（含歸屬的卡片）'), [id]]] }),
+  };
 
   async function renderProjects(view) {
     if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'projects', { board: TTBoard, kit }) !== false) return;
@@ -438,6 +449,7 @@
   let switchTab = null;                              // switching projects keeps the tab you were on
   async function renderProject(view, id, tab = 'gantt') {
     if (switchTab) { tab = switchTab; switchTab = null; }
+    if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'project', { id, first: tab, board: TTBoard, kit }) !== false) return;
     view.replaceChildren(el('p', { class: 'hint', text: _t('載入中…') }));
     await TTBoard.load().catch(() => {});
     const card = () => TTBoard.find(id);

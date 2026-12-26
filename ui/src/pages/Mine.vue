@@ -1,8 +1,9 @@
 <script setup>
 /* 我的工作 (#/mine): everything assigned to me, whatever card or project it is in and on whatever level, by due date.
    The list is made in projects.js (`kit.myItems`): the number at the side and the page of one project use it as well. */
-import { computed, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { _t } from '../tt.js';
+import keepFocus from '../focus.js';
 import PageHead from '../parts/PageHead.vue';
 
 const props = defineProps({ board: Object, kit: Object });
@@ -32,14 +33,8 @@ const groups = computed(() => {
   return GROUPS.map(([label, color, has]) => ({ label, color, items: all.filter(x => has(x.left)) })).filter(g => g.items.length);
 });
 
-// A row that goes to another group is a new one there, and would lose the focus.
 const box = ref(null);
-let held = null;
-onBeforeUpdate(() => { const x = document.activeElement; held = box.value?.contains(x) ? x : null; });
-onUpdated(() => {
-  if (!held || document.activeElement === held) return;
-  box.value.querySelector(`[data-key="${held.dataset.key}"]`)?.focus({ preventScroll: true });
-});
+keepFocus(box);                                    // a row that goes to another group is a new one there
 </script>
 
 <template>
