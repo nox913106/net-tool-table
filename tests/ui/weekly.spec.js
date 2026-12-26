@@ -52,9 +52,9 @@ for (const vue of [true, false]) {
     /** What only the page made with Vue does right. */
     const older = () => test.fail(!vue, 'the page before Vue draws everything again, or loses this');
 
-    /** The page with this week. on: { 'GET /api/weekly': value or function(url), … }; prefs: what the account has kept.
+    /** The page with this week. on: { 'GET /api/weekly': value or function(url), … }; prefs: what the account has kept; late: the answer comes later.
         → { sent: other than GET, asked: the weeks and searches asked for, on, tasks } */
-    const open = async (page, data = DATA, { on = {}, prefs = {}, lang, tasks = [] } = {}) => {
+    const open = async (page, data = DATA, { on = {}, prefs = {}, lang, tasks = [], late = false } = {}) => {
       const s = { sent: [], asked: [], tasks, on: { 'GET /api/weekly': data, 'GET /api/weekly/mailbook': [], ...on } };
       await startWith(page, { vue_pages: vue, lang });
       await page.route('**/api/tasks', r => r.request().method() === 'GET' ? r.fulfill({ json: s.tasks }) : r.fallback());
@@ -80,6 +80,7 @@ for (const vue of [true, false]) {
       }, prefs);
       await show(page, '#/weekly');
       await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                   // really that version
+      if (!late) await expect(page.locator('.wk-body')).not.toHaveText(/^(載入中…|Loading…)$/);   // the week is there: some tests read the page without waiting
       return s;
     };
     const show = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); if (hash === '#/weekly') await expect(page.locator('h1')).toHaveText(/每週回顧|Weekly/); };
@@ -458,9 +459,11 @@ for (const vue of [true, false]) {
         after.items.t20.title = '辦公室網路改名';
         after.items.s1.hot = [];
         after.people[1].hot = [];                                                           // that item is no longer one to talk about
+        const came = page.waitForResponse('**/api/weekly?*');
         wait.now(after);
         s.on['GET /api/weekly'] = after;
-        await page.waitForTimeout(300);
+        await (await came).finished();
+        await page.waitForTimeout(300);                                                     // and has been dealt with
         await expect(box(page)).toBeFocused({ timeout: 2000 });
         await page.keyboard.type('一半');
         await expect(box(page)).toHaveValue('打到一半');
