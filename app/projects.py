@@ -366,9 +366,10 @@ async def daily_events(db, today: Optional[date] = None) -> int:
                     count += 1
     # the same events to Teams channels that follow projects (one message per project)
     try:
+        import asyncio
         from . import teams
         from .i18n import translate
-        L = teams.lang()
+        L = await asyncio.to_thread(teams.lang)      # not sysconfig.off_loop: its one thread may be waiting for the write this db holds
         base = teams.site_url()
         for pid, evs in by_project.items():
             if pid is None or not evs:

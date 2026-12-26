@@ -50,6 +50,8 @@ def prepare(data: Path, auth: bool):
                          (name, shown, dept, f"{name}@example.com", role, admin))
         db.execute("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)",
                    (hashlib.sha256(f"tok-{name}".encode()).hexdigest(), cur.lastrowid, now, now))
+    # the daily jobs run at once, whatever the hour the tests run at (else only after 09:30, and what they do wrong shows only then)
+    db.execute("INSERT INTO settings (key, value) VALUES ('board_overdue_remind_time', '\"00:00\"') ON CONFLICT(key) DO UPDATE SET value = excluded.value")
     db.commit()
     db.close()
 

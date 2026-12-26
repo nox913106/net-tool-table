@@ -5,8 +5,14 @@ const { expect } = base;
 const test = base.test.extend({
   who: ['boss', { option: true }],             // an account of tests/serve.py; null = not signed in
 
-  page: async ({ page, context, baseURL, who }, use) => {
-    if (who) await context.addCookies([{ name: 'tt_session', value: `tok-${who}`, url: baseURL }]);
+  reminded: [true, { option: true }],          // had today's 過期未結案提醒: it opens by itself once a day, over whatever a test is doing
+
+  page: async ({ page, context, baseURL, who, reminded }, use) => {
+    if (who) {
+      await context.addCookies([{ name: 'tt_session', value: `tok-${who}`, url: baseURL }]);
+      const r = await context.request.put('/api/profile', { headers: { 'X-Tool-Table': '1' }, data: { values: { 'board-overdue-day': reminded ? day(0) : null } } });
+      expect(r.ok(), 'the reminder of the day marked as seen').toBeTruthy();
+    }
     const errors = [];
     page.on('pageerror', e => errors.push(e.stack || e.message));
     await use(page);
