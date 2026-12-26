@@ -6,7 +6,7 @@
 
 | 位置 | 頁面 | 編譯成 |
 |---|---|---|
-| `src/pages`（列在 `src/main.js`） | 入口網站：使用說明、教學影片 | `pages.js` |
+| `src/pages`（列在 `src/main.js`） | 入口網站：使用說明、教學影片、每週回顧 | `pages.js` |
 | `src/admin`（列在 `src/admin.js`） | 後台（全部）：內容、首頁版面、快速連結、圖示、外觀與設定、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
 兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。入口網站的其他頁面仍是 `frontend/assets/js` 裡的程式。
@@ -16,6 +16,8 @@
 `src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`ValueBox`（輸入的文字和存的值不同時用，例如數字）、`HelpTip`（說明的驚嘆號）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）、`Tile`（圖示）、`IconField`（圖示欄位，會開 `IconPicker`）、`ColorPick`（顏色）。
 
 入口的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。整頁一起儲存的頁面用 `src/admin/settings/form.js` 的 `useSettings()` 和 `SaveBar`；設定的項目和首頁的區塊種類仍列在 `admin.js`（`SETTINGS_GROUPS`、`SECTION_INFO`），新舊頁面共用。
+
+「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。
 
 ## 改完要做的事
 
@@ -47,6 +49,7 @@ npm run build
 - **重新讀取資料時只換資料**，不要重新掛載頁面，也不要重排畫面上的列：使用者可能正在打字。
 - **立即儲存的欄位**照 `Users.vue` 的 `save()`：先顯示新的值，同一筆資料的變更排隊送出，被拒絕就拿掉，畫面自然回到真正的值。
 - **元件裡有 `<Teleport>` 時**，外面給的 `class` 不會自動套上，要自己寫 `v-bind="$attrs"`（見 `PersonSearch.vue`）。
+- **失去焦點才整理的內容**（例如把打好的信箱變成標籤）如果會改變版面，用 `TTBoard.afterPress()` 等按下的動作結束再做，否則要按的按鈕會先移開（見 `MailTo.vue`）。
 - **用 `focusout` 收起東西時**要先看是誰失去焦點：Vue 換掉剛按下的按鈕，也會觸發它（見 `UserRow.vue`）。
 - 不能用需要在瀏覽器裡編譯的寫法（字串 template）：nginx 的內容安全規則會擋下。
 
@@ -54,5 +57,5 @@ npm run build
 
 1. 先在 `tests/ui` 補這一頁的測試，用 `for (const vue of [true, false])` 讓新舊兩版跑同一份，確認舊版通過。
 2. 在 `src/pages`（或 `src/admin`）寫新版，加進 `main.js`（或 `src/admin.js`）。
-3. 入口網站的頁面：舊檔案的 `render()` 開頭加上 `if (window.TTVue && TTProfile.vuePages) { TTVue.show(…); return; }`。後台的頁面：加進 `frontend/assets/js/admin.js` 的 `VUE_PAGES`，後面列出它要從那裡拿的函式（例如 `confirmDialog`），沒宣告成 props 的不要給。後台「外觀與設定 → 使用 Vue 新版頁面」關閉時，就會用舊版。
+3. 入口網站的頁面：舊檔案的 `render()` 開頭加上 `if (window.TTVue && TTProfile.vuePages && TTVue.show(…) !== false) return;`。後台的頁面：加進 `frontend/assets/js/admin.js` 的 `VUE_PAGES`，後面列出它要從那裡拿的函式（例如 `confirmDialog`），沒宣告成 props 的不要給。後台「外觀與設定 → 使用 Vue 新版頁面」關閉時，就會用舊版。
 4. 新版穩定一個版本之後，刪掉舊的程式和測試裡的舊版那一輪。

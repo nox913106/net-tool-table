@@ -10,7 +10,7 @@
    bell, in the sidebar, as highlighted cards and — when allowed — as desktop
    notifications.
    ============================================================================= */
-import { boards, canceledAbove, CLOSED, confirmClosing, expanded, ime, involvement, isBlocked, isSummary, leadOf, loading, meInfo, openSubs, progressOf,
+import { afterPress, boards, canceledAbove, CLOSED, confirmClosing, expanded, ime, involvement, isBlocked, isSummary, leadOf, loading, meInfo, openSubs, progressOf,
   putMeInfo, putSettings, putStarted, SEP, setTagFilter, started, STATUS, STATUSES, stName, tagChip, tagFilter, tagPass, tasks, wipLevel } from './board-core.js';
 import { blockedText, fmt, fmtMin, fmtMoment, nextDue, remindMoment, repeatText, timing } from './board-dates.js';
 import { all, byStatus, deleteCard, find, historyHours, historyText, isProject, load, loadNotes, moveTo, openTask, projectAnalysis, remember, save,
@@ -632,4 +632,4 @@ function refresh() {
   loadNotes();
 }
 
-window.TTBoard = { confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
+window.TTBoard = { afterPress, confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };

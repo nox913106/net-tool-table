@@ -1348,7 +1348,7 @@
     indexTree(tree);
     buildTree();
     buildFilters();
-    if (rerender && !/^#\/board/.test(location.hash) && !document.querySelector('.modal')) route();
+    if (rerender && !/^#\/(board|weekly)/.test(location.hash) && !document.querySelector('.modal')) route();
   }
   window.TTPortal = { reloadTree };
 

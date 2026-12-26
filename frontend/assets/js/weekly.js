@@ -21,8 +21,8 @@
   const FOLD = 3;                                      // so many alike become one line
   const did = i => i.added ? i.changes.slice(1) : i.changes;      // the first one is 本週新增的子任務: 「新」 says it already
   /** 本週異動: the finished (canceled) items of one card are one line → [key | { id, keys, status, card, project }], by project, open items first */
-  function foldDone(keys, keep = () => false /* these stay rows */) {
-    const items = S.data.items, by = new Map(), out = new Map();
+  function foldDone(d, keys, keep = () => false /* these stay rows */) {
+    const items = d.items, by = new Map(), out = new Map();
     const shut = k => (items[k].status === 'complete' || items[k].status === 'canceled') && !items[k].hot.length && !keep(items[k]) ? items[k].card + ':' + items[k].status : null;
     keys.forEach(k => { const f = shut(k); if (f) by.set(f, [...(by.get(f) || []), k]); });
     keys.forEach(k => {
@@ -35,8 +35,8 @@
   }
   /** 下週預計: what starts or is due next week by itself; what only runs on (span, carry) as one line each.
    *  `above`: keys the reader has seen already: 延續 does not list them again. Late or blocked ones not seen above stay rows. */
-  function foldNext(keys, above) {
-    const items = S.data.items, rows = [], folds = [], again = keys.filter(k => items[k].next === 'carry' && above.has(k));
+  function foldNext(d, keys, above) {
+    const items = d.items, rows = [], folds = [], again = keys.filter(k => items[k].next === 'carry' && above.has(k));
     const rest = keys.filter(k => !again.includes(k));
     const lone = k => items[k].next === 'start' || items[k].next === 'due' || (items[k].hot.length > 0 && !above.has(k));
     rows.push(...rest.filter(lone));
@@ -49,8 +49,8 @@
   const foldTitle = f => f.why === 'span' ? _t('排程跨過下週 {0} 項', f.keys.length) : f.why === 'carry' ? _t('延續 {0} 項', f.keys.length)
     : f.status === 'canceled' ? _t('取消 {0} 項', f.keys.length) : _t('完成 {0} 項', f.keys.length);
   /** What is in it: the themes (first level below the card) with their counts, else the titles */
-  function gist(f) {
-    const list = f.keys.map(k => S.data.items[k]), n = new Map(), sep = _t('、');
+  function gist(d, f) {
+    const list = f.keys.map(k => d.items[k]), n = new Map(), sep = _t('、');
     if (!f.why && list.some(i => i.theme)) {
       list.forEach(i => n.set(i.theme || _t('其他'), (n.get(i.theme || _t('其他')) || 0) + 1));
       return [...n].map(([t, c]) => n.size > 1 ? `${t} ${c}` : t).join(sep);
@@ -74,8 +74,8 @@
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 10000);
   }
-  const excelBody = (g, all, by) => ({ week: S.data.week.from, ...zone(), by: by === 'projects' ? 'project' : 'person', id: g?.id ?? null, all });
-  const excel = (g, all = false, by = S.by) => fetchFile('/api/weekly/export.xlsx', excelBody(g, all, by), 'weekly.xlsx')
+  const excelBody = (d, g, all, by) => ({ week: d.week.from, ...zone(), by: by === 'projects' ? 'project' : 'person', id: g?.id ?? null, all });
+  const excel = (d, g, all, by) => fetchFile('/api/weekly/export.xlsx', excelBody(d, g, all, by), 'weekly.xlsx')
     .then(x => saveFile(x.blob, x.name)).then(() => toast(_t('已下載 Excel'))).catch(e => toast(e.message, true));
 
   /** A dialog: Esc and a click outside close it, the focus goes back where it was. */
@@ -95,14 +95,14 @@
   }
 
   function askExcel(g) {
-    const list = S.data[S.by];
-    if (list.length < 2) { excel(g); return; }
+    const d = S.data, by = S.by, list = d[by];
+    if (list.length < 2) { excel(d, g, false, by); return; }
     const one = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + esc(_t('只有{0}', g.name)) });
     const every = el('button', { class: 'btn', type: 'button', html: svg('download') + esc(S.by === 'people' ? _t('全部 {0} 人', list.length) : _t('全部 {0} 個專案', list.length)) });
     const no = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
     const close = dialog('wk-ask', _t('下載 Excel'), 'download', [el('p', { class: 'wk-p', text: _t('第一頁是這一週的異動、新建與下週預計，第二頁是同樣項目的工作報告。') })], [no, every, one]);
-    one.addEventListener('click', () => { close(); excel(g); });
-    every.addEventListener('click', () => { close(); excel(null, true); });
+    one.addEventListener('click', () => { close(); excel(d, g, false, by); });
+    every.addEventListener('click', () => { close(); excel(d, null, true, by); });
     no.addEventListener('click', close);
     one.focus({ preventScroll: true });
   }
@@ -119,8 +119,8 @@
   const P = (t, x = '') => `<p style="${F}font-size:14px;line-height:1.6;color:#1c231f;margin:0 0 10px;${x}">${t}</p>`;
   const H = t => P(`<b>${t}</b>`, 'font-size:16px;margin:22px 0 6px;');
 
-  function mailHtml(g, { hi, note, notes }) {
-    const d = S.data, w = d.week, items = keys => keys.map(k => d.items[k]);
+  function mailHtml(d, g, { hi, note, notes }) {
+    const w = d.week, items = keys => keys.map(k => d.items[k]);
     const pctOf = id => d.projects.find(p => p.id === id)?.pct;
     const name = i => {
       const small = [i.trail && esc(i.trail), i.lead !== g.id && g.id != null && esc(_tc('role', '協作'))].filter(Boolean).join('　');
@@ -138,7 +138,7 @@
           head = `<tr><td colspan="4" style="${TD}background:#e6ebe5;font-weight:bold">${esc(i.project ? i.project_title : _t('一般工作'))}${pct != null ? `　<span style="font-weight:normal;color:#5f6b64">${esc(_t('完成 {0}%', pct))}</span>` : ''}</td></tr>`;
           last = i.project;
         }
-        if (i.keys) return head + `<tr><td colspan="${wide}" style="${TD}"><b>${esc(foldTitle(i))}</b>${i.card !== i.project_title ? '　' + esc(i.card) : ''}<br>${mute(esc(gist(i)))}</td></tr>`;
+        if (i.keys) return head + `<tr><td colspan="${wide}" style="${TD}"><b>${esc(foldTitle(i))}</b>${i.card !== i.project_title ? '　' + esc(i.card) : ''}<br>${mute(esc(gist(d, i)))}</td></tr>`;
         return head + `<tr>${cells(i).map(v => `<td style="${TD}">${v}</td>`).join('')}</tr>`;
       }).join('');
       return `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;width:100%"><tr>${heads.map((h, n) => `<td width="${width[n]}" style="${TH}">${esc(h)}</td>`).join('')}</tr>${rows}</table>`;
@@ -151,11 +151,11 @@
     out += P(_t('W{0}（{1}）異動 {2} 項，完成 {3} 項，新建 {4} 項；W{5} 預計 {6} 項。', w.no, range(w.from, w.to), B(chg.length), B(g.done), B(fresh.length), w.next_no, B(next.length))
       + (late.length ? ' ' + red(esc(_t('{0} 項過期未結案', late.length))) + esc(_tc('sep', '：')) + late.map(i => esc(i.title)).join(esc(_t('、'))) + esc(_t('。')) : ''));
     if (chg.length) out += H(esc(_t('本週異動'))) + table([_tc('col', '項目'), _t('本週異動'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'],
-      foldDone(g.changed, i => notes && i.note).map(x => x.keys ? { ...x, project_title: d.items[x.keys[0]].project_title } : d.items[x]),
+      foldDone(d, g.changed, i => notes && i.note).map(x => x.keys ? { ...x, project_title: d.items[x.keys[0]].project_title } : d.items[x]),
       i => [name(i), did(i).map(esc).join('<br>'), badge(i), when(i, i.due_text)]);
     if (fresh.length) out += H(esc(_t('本週新建'))) + table([_tc('col', '項目'), _tc('col', '建立'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'], fresh,
       i => [name({ ...i, added: false }) + (i.subs ? '　' + mute(esc(subsText(i))) : ''), esc(madeText(i)), badge(i), when(i, i.due_text)]);
-    const plan = foldNext(g.next, new Set([...g.changed, ...g.new].filter(k => !d.items[k].hot.length))), soon = items(plan.rows);
+    const plan = foldNext(d, g.next, new Set([...g.changed, ...g.new].filter(k => !d.items[k].hot.length))), soon = items(plan.rows);
     if (next.length) out += H(esc(_t('下週預計（{0}）', range(w.next_from, w.next_to))));
     if (soon.length) out += table([_tc('col', '項目'), _t('原因'), _t('目前狀態'), _t('預計日期')], ['42%', '20%', '14%', '24%'], soon,
       i => [name({ ...i, note: null, added: false }), [i.next_text, i.stuck].filter(Boolean).map(esc).join('<br>'), badge(i), when(i, i.span)]);
@@ -258,7 +258,7 @@
       } else if (e.key === ' ' && person(input.value)) { e.preventDefault(); hide(); flush(); }
       else if (e.key === 'Backspace' && !input.value && list.length) { e.preventDefault(); list.pop(); paint(); }
     });
-    input.addEventListener('blur', () => { flush(); setTimeout(() => { if (document.activeElement !== input) hide(); }, 120); });
+    input.addEventListener('blur', () => { TTBoard.afterPress(flush); setTimeout(() => { if (document.activeElement !== input) hide(); }, 120); });
     box.addEventListener('mousedown', e => { if (e.target === box) { e.preventDefault(); input.focus(); } });
     document.body.append(pop);
     let shown = false;                                                                  // the list goes when the dialog does
@@ -319,7 +319,7 @@
     const note = el('textarea', { class: 'input wk-note', rows: '4', placeholder: _t('看板上沒有的工作，空白就不會出現在信裡') });
     const notes = el('input', { type: 'checkbox', checked: saved.notes === true });
     const mail = el('div', { class: 'wk-mail', lang: TT_LANG });
-    const paint = () => { mail.innerHTML = mailHtml(g, { hi: hi.value.trim(), note: note.value, notes: notes.checked }); };
+    const paint = () => { mail.innerHTML = mailHtml(d, g, { hi: hi.value.trim(), note: note.value, notes: notes.checked }); };
     const keep = () => TT.store.set('weekly-mail', { to: (to.flush(), to.text()), cc: (cc.flush(), cc.text()), hi: hi.value.trim(), notes: notes.checked });
     [hi, note, notes].forEach(x => x.addEventListener('input', paint));
     const phone = matchMedia('(hover: none) and (pointer: coarse)').matches;   // phones open an .eml only to read it
@@ -335,7 +335,7 @@
           el('label', { class: 'check wk-check' }, notes, el('span', { text: _t('附上每個異動項目的最新留言') }))),
         el('div', { class: 'wk-mail-view' }, mail))], [shut, el('span', { class: 'spacer' }), xls, ...(phone ? [ready, open] : [open, ready])]);
     shut.addEventListener('click', () => { keep(); close(); });
-    xls.addEventListener('click', () => excel(g, false, 'people'));
+    xls.addEventListener('click', () => excel(d, g, false, 'people'));
     open.addEventListener('click', () => {                                     // a mailto link carries no tables: the content is pasted
       if (!allSet()) return;
       keep();
@@ -350,7 +350,7 @@
       keep();
       ready.disabled = true;
       try {
-        const x = await fetchFile('/api/weekly/export.xlsx', excelBody(g, false, 'people'), 'weekly.xlsx');
+        const x = await fetchFile('/api/weekly/export.xlsx', excelBody(d, g, false, 'people'), 'weekly.xlsx');
         const eml = await mailFile({ to: to.value(), cc: cc.value(), subject: subj.value, html: mail.innerHTML, file: x });
         saveFile(new Blob([eml], { type: 'message/rfc822' }), x.name.replace(/\.xlsx$/i, '') + '.eml');
         toast(_t('信已備妥並下載：打開它，按「傳送」就寄出'));
@@ -372,7 +372,11 @@
   }
 
   // ------------------------------------------------------------------ the page
+  /** What the page made with Vue (ui/src/pages/Weekly.vue) uses too: the lists, the mail and the files are made in one place. */
+  const kit = { zone, range, shift, color, gid, did, foldDone, foldNext, foldTitle, gist, subsText, madeText, fetchFile, saveFile, excel, excelBody, mailHtml, mailFile, person, SPLIT };
+
   async function render(view) {
+    if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'weekly', { board: TTBoard, kit }) !== false) return;
     const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' },
       el('span', { class: 'page-icon', html: svg('calendar') }),
       el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('每週回顧') }),
@@ -464,7 +468,7 @@
       const place = f.why ? '' : [S.by === 'people' && f.project && i.project_title !== f.card ? i.project_title : '', f.card].filter(Boolean).join(' › ');
       const b = el('button', { class: 'wk-row wk-fold', type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
         el('span', { class: 'wk-t' }, el('b', { text: foldTitle(f) }), place ? el('small', { text: place }) : null),
-        el('span', { class: 'wk-c' }, el('span', { text: gist(f) })),
+        el('span', { class: 'wk-c' }, el('span', { text: gist(S.data, f) })),
         el('span', { class: 'wk-more-btn', html: svg(on ? 'chevron-down' : 'chevron-right') + `<span>${esc(on ? _t('收合') : _t('展開'))}</span>` }));
       b.addEventListener('click', () => { if (on) S.folds.delete(id); else S.folds.add(id); paint(id); });
       if (!on) return [b];
@@ -524,7 +528,7 @@
       }));
       const hot = new Set(g.hot);
       const sec = (t, sub, key, list) => list.length ? [el('h3', { class: 'wk-sec' }, t, el('small', { text: sub })), ...list.flatMap(x => x.keys ? fold(x, key, g) : row(x, key, g))] : [];
-      const chg = foldDone(g.changed.filter(k => !hot.has(k))), plan = foldNext(g.next, new Set([...g.hot, ...g.changed, ...g.new]));
+      const chg = foldDone(d, g.changed.filter(k => !hot.has(k))), plan = foldNext(d, g.next, new Set([...g.hot, ...g.changed, ...g.new]));
       const ids = S.hot ? [] : [...chg, ...plan.folds].filter(x => x.keys).map(f => gid(g) + '|' + f.id), open = ids.length > 0 && ids.every(x => S.folds.has(x));
       const again = plan.again ? _t('另有 {0} 項延續，上面已列出', plan.again) : '';
       const parts = [

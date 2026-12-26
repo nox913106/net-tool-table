@@ -93,7 +93,7 @@ async function startWith(page, { lang, ...site }) {
   await page.route('**/api/profile', async route => {
     if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } });
     const res = await route.fetch(), was = await res.json();
-    return route.fulfill({ response: res, json: { ...was, ...site, prefs: { ...was.prefs, ...(lang ? { lang } : {}) } } });
+    return route.fulfill({ response: res, json: { ...was, ...site, prefs: { 'board-overdue-day': was.prefs?.['board-overdue-day'], ...(lang ? { lang } : {}) } } });
   });
 }
 
