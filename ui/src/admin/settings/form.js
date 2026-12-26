@@ -1,7 +1,6 @@
 /* The settings of one page as a form that is saved with the bar at its foot. of: `site` of admin.js, which keeps what is stored. */
 import { onBeforeUnmount, reactive, ref } from 'vue';
 import { _t, toast } from '../../tt.js';
-import { settle } from '../../draft.js';
 
 const copy = v => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -20,10 +19,8 @@ export function useSettings(of, keys) {
     busy.value = true;
     try {
       await of.save(sent);
-      if (!gone) {                                // else another page is open by now
-        settle(form, sent, stored());
-        mark(!same(form, stored()));              // something has been changed since it was sent
-      }
+      // The form stays as it is, also where the server has put it in another order: new rows would take the place someone is typing in.
+      if (!gone) mark(!same(form, sent));         // changed since it was sent? (gone: another page is open by now)
       toast(_t('已儲存'));
     } catch (e) { toast(e.message, true); }
     finally { busy.value = false; }

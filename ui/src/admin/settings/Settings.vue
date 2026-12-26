@@ -27,14 +27,15 @@ const words = Object.fromEntries(keys.map(k => [k, v => (v && v === props.site.d
 
 async function store() {
   await save();
-  if (dirty.value) preview();                     // refused, or changed since: the page looks as the form says
+  if (dirty.value && !gone) preview();                     // refused, or changed since: the page looks as the form says
 }
 function back() {
   revert();
   props.site.preview({});
   round.value++;
 }
-onBeforeUnmount(() => { if (dirty.value) props.site.preview({}); });
+let gone = false;
+onBeforeUnmount(() => { gone = true; if (dirty.value) props.site.preview({}); });
 async function reset() {
   if (!(await props.confirmDialog(_t('還原預設設定？'), _t('所有外觀與設定（含首頁版面）會回到預設值，內容資料不受影響。'), _t('還原')))) return;
   try {

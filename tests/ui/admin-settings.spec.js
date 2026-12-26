@@ -206,6 +206,43 @@ for (const vue of [true, false]) {
         });
       });
 
+      test('a shared window, typed on the keyboard, while it is being saved too', async ({ page }) => {
+        const wait = later(), s = await open(page, '#settings', { board_windows: [{ id: 'w1', title: '停電', kind: 'outage', from: '2026-12-05', to: '2026-12-31', capacity: 2 }, { id: 'w2', title: '維護', kind: 'maintenance', from: '2026-12-06', to: '2026-12-07', capacity: 1 }] });
+        const row = page.locator('.win-row').first(), to = row.locator('input[type=date]').last(), name = row.locator('input').first();
+        await to.focus();                                                                         // on the first part of the date: the month
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Backspace');                                                   // the day is empty for a moment
+        await expect(to).toHaveValue('');
+        await page.keyboard.type('28');
+        await expect(to).toHaveValue('2026-12-28');
+        await row.locator('input[type=date]').first().fill('2026-12-09');                         // by the date it now comes after the other one
+        s.answers['PUT /api/settings'] = ({ values }) => wait.promise.then(() => ({ ...DEFAULTS, ...values, board_windows: [...values.board_windows].sort((a, b) => a.from.localeCompare(b.from)) }));
+        await save(page).click();
+        await name.click();
+        await page.keyboard.press('End');
+        wait.now();
+        await toast(page, '已儲存');
+        await expect(save(page)).toBeEnabled();
+        await page.keyboard.type('施工');
+        await expect(name).toBeFocused();
+        await expect(name).toHaveValue('停電施工');
+        expect(last(s).board_windows.map(w => [w.id, w.from, w.to])).toEqual([['w1', '2026-12-09', '2026-12-28'], ['w2', '2026-12-06', '2026-12-07']]);
+      });
+
+      test('refused after the page has been left: the next one does not get the look that was discarded', async ({ page }) => {
+        const wait = later();
+        await open(page, '#settings', { theme: 'light' }, { 'PUT /api/settings': () => wait.promise });
+        const root = page.locator('html');
+        await button(field(page, '背景'), '純色').click();
+        await save(page).click();
+        await go(page, '#versions');
+        await button(dialog(page), '放棄變更').click();
+        await expect(page.locator('#stage h1')).toHaveText('版本紀錄');
+        wait.now({ refuse: '資料庫忙碌' });
+        await toast(page, '資料庫忙碌');
+        if (vue) await expect(root).toHaveAttribute('data-bg', 'aurora');                          // the page before Vue never takes it back (see above)
+      });
+
       test('colours of the tags', async ({ page }) => {
         const s = await open(page, '#settings', { board_tag_colors: { net: '#ff0000', old: '#00ff00' } });
         const rows = page.locator('.tagc-row'), row = name => page.locator('.tagc-row', { has: page.locator(`.tagc-chip[title="${name}"]`) }), add = page.locator('.tagc-add input');
@@ -455,6 +492,23 @@ for (const vue of [true, false]) {
         await toast(page, '已儲存');
         await expect(cards(page)).toHaveCount(5);
         await expect(bar(page)).toHaveClass(/show/, quick);
+      });
+
+      test('someone goes on typing while it is being saved', async ({ page }) => {
+        const wait = later();
+        await open(page, '#home', { home_sections: LONG }, { 'PUT /api/settings': () => wait.promise });
+        const words = cards(page).nth(0).locator('textarea'), title = field(cards(page).nth(2), '標題').locator('input');
+        await title.fill('甲');
+        await save(page).click();
+        await words.click();
+        await page.keyboard.type('停電');
+        wait.now({ ...DEFAULTS, home_sections: [{ type: 'message' }, { type: 'quick_links', title: '捷徑' }, { type: 'folder', title: '甲', node_id: 2, style: 'compact', limit: 6 }, { type: 'board', hide_closed: true }, { type: 'roots' }] });
+        await toast(page, '已儲存');
+        await expect(save(page)).toBeEnabled();
+        await page.keyboard.type('公告');
+        await expect(words).toBeFocused();
+        await expect(words).toHaveValue('停電公告');
+        await expect(title).toHaveValue('甲');
       });
 
       test('nothing sticks out', async ({ page }) => {

@@ -28,7 +28,7 @@ function add() {
       <div class="win-bot">
         <input class="input" type="date" :value="w.from" @change="change(w, { from: $event.target.value, ...(!w.to || w.to < $event.target.value ? { to: $event.target.value } : {}) })">
         <span>{{ _t('至') }}</span>
-        <input class="input" type="date" :value="w.to || w.from" @change="change(w, { to: $event.target.value })">
+        <input class="input" type="date" :value="w.to" @change="change(w, { to: $event.target.value })">
         <label class="win-cap"><span>{{ _t('可容納') }}</span><ValueBox :model-value="w.capacity" type="number" min="0" max="20" :title="_t('同時可容納幾個專案')" :disabled="w.kind === 'freeze'" :read="room" @update:model-value="capacity => change(w, { capacity })" /><span>{{ _t('個專案') }}</span></label>
       </div>
     </div>
