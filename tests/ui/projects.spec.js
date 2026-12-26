@@ -55,6 +55,7 @@ for (const vue of [true, false]) {
       });
       await page.goto('/#/favorites');
       await page.waitForFunction(() => window.TTBoard?.load && window.TTProfile);
+      await expect(page.locator('#view h1')).toBeVisible();                                // the portal has begun: before that, another address would be drawn twice
       await page.evaluate(p => {
         window.did = [];
         Object.entries(p).forEach(([k, v]) => TT.store.set(k, v));
@@ -566,6 +567,7 @@ for (const vue of [true, false]) {
       await startWith(page, { vue_pages: vue });
       await page.goto('/#/board');
       await page.waitForFunction(() => window.TTBoard?.load);
+      await expect(page.locator('#view h1')).toBeVisible();                                // the portal has begun: before that, another address would be drawn twice
       await page.getByRole('link', { name: '專案總覽' }).first().click();
       await expect(row(page, name)).toBeVisible();
       await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);

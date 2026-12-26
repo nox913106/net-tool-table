@@ -74,6 +74,7 @@ for (const vue of [true, false]) {
       });
       await page.goto('/#/favorites');
       await page.waitForFunction(() => window.TTBoard?.load && window.TTProfile);
+      await expect(page.locator('#view h1')).toBeVisible();                                // the portal has begun: before that, another address would be drawn twice
       await page.evaluate(p => {
         Object.entries(p).forEach(([k, v]) => TT.store.set(k, v));
         TTBoard.openTaskWindow = (c, sub) => window.did.opened.push([c, sub]);
