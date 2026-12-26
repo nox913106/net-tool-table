@@ -115,18 +115,22 @@ for (const vue of [true, false]) {
     });
 
     test('a standalone copy downloads a video once, then plays it', async ({ page }) => {
-      let step = 0;
+      let state = { state: 'active', done: 1048576 };                                    // what the copy answers until the test changes it
       const asked = await open(page, { offline: true, items: [item(1, '甲', { here: false }), item(2, '乙')] }, { on: {
         fetch: r => r.fulfill({ json: { state: 'active', done: 0 } }),
-        state: r => r.fulfill({ json: [{ state: 'active', done: 1048576 }, { state: 'error', error: '連線中斷' }, { state: 'active', done: 2 * 1048576 }, { state: 'done' }][Math.min(step++, 3)] }),
+        state: r => r.fulfill({ json: state }),
       } });
       await expect(page.locator('.tut-note')).toHaveText('目前連不到伺服器：已下載過的影片仍可以看。');
       await expect(page.locator('.tut-dl a')).toHaveCount(0);
       await page.getByRole('button', { name: '播放（先從伺服器下載，3.0 MB）' }).click();
       await expect(page.locator('.tut-msg')).toHaveText('正在從伺服器下載… 33%');
       expect(await page.locator('.tut-msg progress').evaluate(b => [b.value, b.max])).toEqual([1048576, 3 * 1048576]);
+      state = { state: 'error', error: '連線中斷' };
       await expect(page.locator('.tut-msg p')).toHaveText('下載沒有完成：連線中斷');
+      state = { state: 'active', done: 2 * 1048576 };
       await page.getByRole('button', { name: '重試' }).click();
+      await expect(page.locator('.tut-msg')).toHaveText('正在從伺服器下載… 66%');
+      state = { state: 'done' };
       const v = page.locator('.tut-video video');
       await expect(v).toHaveAttribute('src', /111111111111/);
       expect(await v.evaluate(x => x.autoplay)).toBe(true);
