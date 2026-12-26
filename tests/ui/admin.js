@@ -2,19 +2,25 @@
    different on every machine, and an upgrade or a restore must not really happen. */
 const { expect, startWith } = require('./app');
 
+/** What was sent: the JSON, or of a form with files [[field, file name], …]. */
+function sentBody(r) {
+  if (/multipart/.test(r.headers()['content-type'] || '')) return [...(r.postDataBuffer() || '').toString().matchAll(/ name="([^"]*)"(?:; filename="([^"]*)")?/g)].map(x => [x[1], x[2]]);
+  try { return r.postDataJSON(); } catch { return r.postData(); }
+}
+
 /** Opens /admin#hash. answers: { 'GET /api/system/status': … } — a value, or a function (body, url) that gives it (or a promise
-    of it); { refuse: 'text' } is an error with that text. What is not listed goes to the real server.
+    of it); { refuse: 'text' } is an error with that text. What is not listed: a GET goes to the real server; anything else is
+    refused, because a restore, an import or a deletion there would take the data of the tests beside this one.
     Gives back { sent: what was asked with other methods than GET, asked: the addresses of the GETs, answers }. */
 async function openAdmin(page, vue, hash, answers, { lang, box = true } = {}) {
   const s = { sent: [], asked: [], answers };
   await startWith(page, { vue_pages: vue, lang });
   await page.route('**/api/**', async route => {
     const r = route.request(), url = new URL(r.url()), what = `${r.method()} ${url.pathname}`;
-    if (!(what in s.answers)) return route.fallback();
-    let body = null;
-    try { body = r.postDataJSON(); } catch { body = r.postData(); }
+    if (!(what in s.answers) && r.method() === 'GET') return route.fallback();
+    const body = sentBody(r);
     if (r.method() === 'GET') s.asked.push(url.pathname + url.search); else s.sent.push([what, body]);
-    const a = s.answers[what], got = await (typeof a === 'function' ? a(body, url) : a);
+    const a = what in s.answers ? s.answers[what] : { refuse: `the test has no answer for ${what}` }, got = await (typeof a === 'function' ? a(body, url) : a);
     return route.fulfill(got?.refuse ? { status: 400, json: { detail: got.refuse } } : { json: got ?? null });
   });
   await page.goto('/admin' + hash);

@@ -33,7 +33,8 @@
     { id: 'sysinfo', icon: 'monitor', label: _t('系統資訊'), desc: _t('硬體、作業系統、執行環境、服務、系統套件與 Python 套件（每次開頁即時讀取）。') },
     { id: 'versions', icon: 'history', label: _t('版本紀錄'), desc: _t('目前版本、GitHub 上的新版與升級、全部版本的變更內容。') },
   ];
-  const VUE_PAGES = ['status', 'users', 'audit', 'sysinfo', 'versions'];      // made with Vue (ui/src/admin); below are the same pages as they were before
+  // made with Vue (ui/src/admin), with what each takes from here; below are the same pages as they were before
+  const VUE_PAGES = { status: { healthBanner }, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, sysinfo: {}, versions: { confirmDialog } };
   const GROUPS = { portal: _t('入口網站'), system: _t('系統設定') };
   // a setting still at the server's default (搜尋…, 快速篩選, 群組 …) is shown in the reader's language
   const dflt = (k, v) => (v && v === state.defaults[k] ? _t(v) : v);
@@ -273,7 +274,7 @@
     paintHealthBar();
     stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter');
 
-    if (window.TTVue && TTProfile.vuePages && VUE_PAGES.includes(panel.id)) { TTVue.show(body, panel.id, { status: { healthBanner }, versions: { confirmDialog } }[panel.id]); return; }
+    if (window.TTVue && TTProfile.vuePages && panel.id in VUE_PAGES) { TTVue.show(body, panel.id, VUE_PAGES[panel.id]); return; }
     ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
        org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
        reports: renderReports, tutorials: renderTutorials,
@@ -2824,6 +2825,14 @@
     }
   }
 
+  /** After an import: what the pages of the administration show and store is read again. */
+  async function reloadPortal() {
+    state.settings = await api('/api/settings');
+    TT.applyAppearance(state.settings); paintBrand();
+    state.selected = null;
+    await loadTree();
+  }
+
   function renderBackup() {
     const exportBtn = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + _t('下載 JSON') });
     exportBtn.addEventListener('click', async () => {
@@ -2857,10 +2866,7 @@
       if (!(await confirmDialog(mode === 'replace' ? _t('取代全部內容？') : _t('附加匯入？'), msg, mode === 'replace' ? _t('取代') : _t('匯入'), mode === 'replace'))) return;
       try {
         const r = await api('/api/import', { method: 'POST', body: { data, replace: mode === 'replace' } });
-        state.settings = await api('/api/settings');
-        TT.applyAppearance(state.settings); paintBrand();
-        state.selected = null;
-        await loadTree();
+        await reloadPortal();
         toast(_t("匯入完成：{0} 個項目、{1} 個快速連結", r.nodes, r.quick_links) + (r.tasks ? _t("、{0} 張待辦卡片", r.tasks) : ''));
       } catch (e) { toast(e.message, true); }
     });
