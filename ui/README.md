@@ -7,11 +7,11 @@
 | 位置 | 頁面 | 編譯成 |
 |---|---|---|
 | `src/pages`（列在 `src/main.js`） | 入口網站：使用說明、教學影片 | `pages.js` |
-| `src/admin`（列在 `src/admin.js`） | 後台：系統狀態、AD 驗證、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
+| `src/admin`（列在 `src/admin.js`） | 後台：系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
 兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。其他頁面仍是 `frontend/assets/js` 裡的程式。
 
-`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）。
+`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`HelpTip`（說明的驚嘆號）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）。
 
 ## 改完要做的事
 

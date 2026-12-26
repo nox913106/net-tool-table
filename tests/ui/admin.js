@@ -11,6 +11,7 @@ function sentBody(r) {
 /** Opens /admin#hash. answers: { 'GET /api/system/status': … } — a value, or a function (body, url) that gives it (or a promise
     of it); { refuse: 'text' } is an error with that text. What is not listed: a GET goes to the real server; anything else is
     refused, because a restore, an import or a deletion there would take the data of the tests beside this one.
+    What the browser remembers for the account (PUT /api/profile, sent a moment later) stays here and is not in `sent`.
     Gives back { sent: what was asked with other methods than GET, asked: the addresses of the GETs, answers }. */
 async function openAdmin(page, vue, hash, answers, { lang, box = true } = {}) {
   const s = { sent: [], asked: [], answers };
@@ -18,6 +19,7 @@ async function openAdmin(page, vue, hash, answers, { lang, box = true } = {}) {
   await page.route('**/api/**', async route => {
     const r = route.request(), url = new URL(r.url()), what = `${r.method()} ${url.pathname}`;
     if (!(what in s.answers) && r.method() === 'GET') return route.fallback();
+    if (what === 'PUT /api/profile') return route.fulfill({ json: null });
     const body = sentBody(r);
     if (r.method() === 'GET') s.asked.push(url.pathname + url.search); else s.sent.push([what, body]);
     const a = what in s.answers ? s.answers[what] : { refuse: `the test has no answer for ${what}` }, got = await (typeof a === 'function' ? a(body, url) : a);

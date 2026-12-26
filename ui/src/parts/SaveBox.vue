@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 
-const props = defineProps({ value: [String, Number], save: Function });      // save(text): stores it; may be refused
+const props = defineProps({ value: [String, Number], save: Function, large: Boolean });      // save(text): stores it; may be refused
 const draft = ref(null);                          // what is typed and not stored yet
 async function changed() {
   const sent = draft.value;
@@ -13,5 +13,5 @@ async function changed() {
 
 <!-- A text box that saves on its own when it is left, or with Enter. -->
 <template>
-  <input class="input input-sm" :value="draft ?? value" @input="draft = $event.target.value" @change="changed" @keydown.enter="$event.isComposing || $event.target.blur()">
+  <input class="input" :class="{ 'input-sm': !large }" :value="draft ?? value" @input="draft = $event.target.value" @change="changed" @keydown.enter="$event.isComposing || $event.target.blur()">
 </template>

@@ -35,7 +35,7 @@
   ];
   // made with Vue (ui/src/admin), with what each takes from here; below are the same pages as they were before
   const VUE_PAGES = {
-    status: { healthBanner }, auth: {}, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, delivery: {},
+    status: { healthBanner }, auth: {}, org: { confirmDialog }, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, delivery: {},
     tls: { confirmDialog, get auth() { return !!state.me?.auth; } }, ai: { confirmDialog, get auth() { return !!state.me?.auth; } }, sysinfo: {}, versions: { confirmDialog },
   };
   const GROUPS = { portal: _t('入口網站'), system: _t('系統設定') };
