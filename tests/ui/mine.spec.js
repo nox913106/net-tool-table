@@ -196,12 +196,21 @@ for (const vue of [true, false]) {
         older();
         const s = await open(page);
         await expect(titles(page)).toHaveCount(7);
-        const asked = s.asked;
         s.on.rows = null;
         await changed(page);
-        await expect.poll(() => s.asked).toBeGreaterThan(asked);
-        await page.waitForTimeout(200);
-        await expect(titles(page)).toHaveCount(7, { timeout: 500 });
+        await expect(page.getByText('無法讀取資料')).toBeVisible({ timeout: 2500 });
+        await expect(titles(page)).toHaveCount(7);
+      });
+
+      test('the cards, once, before the page is opened again: those the board still has', async ({ page }) => {
+        const s = await open(page);
+        await expect(titles(page)).toHaveCount(7);
+        s.on.cards = null;
+        await changed(page);
+        await page.evaluate(() => { location.hash = '#/favorites'; });
+        await expect(page.locator('#view h1')).toHaveText('我的最愛');
+        await page.evaluate(() => { location.hash = '#/mine'; });
+        await expect(titles(page)).toHaveCount(7);
       });
     });
 

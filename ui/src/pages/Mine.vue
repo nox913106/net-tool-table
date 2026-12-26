@@ -20,7 +20,7 @@ onMounted(async () => {
   document.addEventListener('tt:tasks', read);     // also when the cards come for the first time
   const my = turn, there = await props.board.load().then(() => true, () => false);
   if (my !== turn) return;
-  if (there) read(); else failed.value = true;
+  if (there || props.board.tasks.length) read(); else failed.value = true;                  // the last reading failed: the cards from before are still there
 });
 onBeforeUnmount(() => { turn++; document.removeEventListener('tt:tasks', read); });
 
