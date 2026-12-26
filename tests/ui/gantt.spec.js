@@ -9,6 +9,7 @@ test('the Gantt view: rows, and the detail panel of one', async ({ page, api, na
   await page.locator('.page-head, .kb-tools, main').getByRole('button', { name: '甘特圖', exact: true }).or(page.getByRole('tab', { name: '甘特圖', exact: true })).first().click();
   const chart = page.locator('.gantt-main');
   await expect(chart).toBeVisible();
+  await expect(chart.locator(`[data-toggle="t:${c}"]`).first()).toBeVisible();        // the subtasks arrive after the cards: before that there is nothing to unfold
   await page.getByRole('button', { name: '全部展開' }).click();
   await chart.getByText(`${name}-甲`).first().click();
   const side = page.locator('.gantt-side');
