@@ -5,6 +5,7 @@ Serves the API and the static frontend (frontend/).
 import ipaddress
 import json
 import logging
+import mimetypes
 import re
 import socket
 import time
@@ -256,6 +257,8 @@ app.middleware("http")(i18n_mod.middleware)
 
 # --- Static ---
 ICON_DIR.mkdir(parents=True, exist_ok=True)
+# Windows takes the types from its registry, where some programs make .js plain text; browsers then refuse our modules.
+mimetypes.add_type("text/javascript", ".js")
 app.mount("/resource/icon", StaticFiles(directory=ICON_DIR), name="icons")
 app.mount("/assets", StaticFiles(directory=FRONTEND_DIR / "assets"), name="assets")
 
