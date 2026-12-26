@@ -9,7 +9,7 @@ const read = f => fs.readFileSync(path.join(FRONT, f), 'utf8');
 test('every file of the offline copy exists, and every script of the main pages is in it', async ({ page }) => {
   const shell = eval(/const SHELL = (\[[\s\S]*?\]);/.exec(read('sw.js'))[1]);
   for (const f of shell) expect((await page.request.get(f)).status(), f).toBe(200);
-  for (const [html, least] of [['index.html', 6], ['admin.html', 1]]) {
+  for (const [html, least] of [['index.html', 7], ['admin.html', 2]]) {
     const loaded = new Set();
     const add = f => {                                   // a script and the modules it imports
       if (loaded.has(f)) return;
@@ -17,7 +17,7 @@ test('every file of the offline copy exists, and every script of the main pages 
       for (const m of read(f).matchAll(/^(?:import|export)\b[^;]*?\bfrom ?['"]\.\/([^'"]+)['"]/gm)) add(`${path.posix.dirname(f)}/${m[1]}`);
     };
     for (const m of read(html).matchAll(/<script [^>]*src="([^"]+)"/g)) add(m[1]);
-    const modules = [...loaded].filter(f => /\/board-|\/vue\.js$/.test(f));
+    const modules = [...loaded].filter(f => /\/board-|\/vue\/(vue|shared)\.js$/.test(f));
     expect(modules).toContain('/assets/vue/vue.js');
     expect(modules.length).toBeGreaterThanOrEqual(least);
     expect(modules.filter(f => !read(html).includes(`<link rel="modulepreload" href="${f}">`)), `not preloaded in ${html} (one more round trip)`).toEqual([]);

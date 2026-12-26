@@ -7,7 +7,7 @@ const vue = require('eslint-plugin-vue');
 
 // what the scripts offer each other: TT, TTBoard, … (const TTx = … / window.TTx = …), and the text functions of i18n.js
 const JS = path.join(__dirname, '../../frontend/assets/js');
-const code = [...fs.readdirSync(JS).filter(f => f.endsWith('.js')).map(f => path.join(JS, f)), path.join(__dirname, '../../ui/src/main.js')].map(f => fs.readFileSync(f, 'utf8')).join('\n');
+const code = [...fs.readdirSync(JS).filter(f => f.endsWith('.js')).map(f => path.join(JS, f)), path.join(__dirname, '../../ui/src/mount.js')].map(f => fs.readFileSync(f, 'utf8')).join('\n');
 const ours = Object.fromEntries(['_t', '_tc', 'TT_LANG', 'SwaggerUIBundle', ...[...code.matchAll(/^(?:const |(?:.*\b)?window\.)(TT\w*) = /gm)].map(m => m[1])].map(n => [n, 'readonly']));
 const rules = { 'no-undef': 'error', 'no-import-assign': 'error', 'no-const-assign': 'error', 'no-dupe-keys': 'error', 'no-unreachable': 'error', 'no-redeclare': ['error', { builtinGlobals: false }] };
 

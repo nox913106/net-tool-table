@@ -33,12 +33,12 @@ export default defineConfig({
     outDir: '../frontend/assets/vue',
     emptyOutDir: true,
     target: 'es2020',
-    modulePreload: false,                        // index.html does it
+    modulePreload: false,                        // index.html and admin.html do it
     reportCompressedSize: false,
     rolldownOptions: {
-      input: { pages: join(root, 'src/main.js') },
+      input: { pages: join(root, 'src/main.js'), admin: join(root, 'src/admin.js') },
       // fixed names: the server sends no-cache, and sw.js lists them
-      output: { entryFileNames: '[name].js', chunkFileNames: '[name].js', codeSplitting: { groups: [{ name: 'vue', test: /node_modules/ }] } },
+      output: { entryFileNames: '[name].js', chunkFileNames: '[name].js', codeSplitting: { groups: [{ name: 'vue', test: /node_modules/ }, { name: 'shared', test: /src/, minShareCount: 2 }] } },
     },
   },
 });
