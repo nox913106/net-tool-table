@@ -28,6 +28,8 @@ for (const vue of [true, false]) {
     const settings = page => card(page, 'AI 接入點設定'), list = page => card(page, /^AI 服務（/), bench = page => card(page, '測試台'), row = (page, name) => list(page).locator('tbody tr', { has: page.locator('b', { hasText: name }) });
     const chip = (page, name) => bench(page).locator('.scope-chip', { hasText: name }), result = (page, n) => list(page).locator('.ai-test-res').nth(n);
     const ONE = 'PUT /api/ai/providers/1';
+    /** Opens the dialog of a service. The page before Vue moves to the first field a moment after that, so what is typed at once would land there. */
+    const start = async (page, opener) => { await opener.click(); await expect(field(dialog(page), '名稱')).toBeFocused(); };
 
     test('the services and the last calls', async ({ page }) => {
       const s = await open(page);
@@ -155,9 +157,8 @@ for (const vue of [true, false]) {
     test('a service is changed', async ({ page }) => {
       const s = await open(page, { 'PUT /api/ai/providers/2': { ok: true } }), edit = button(row(page, '雲端甲'), '編輯'), d = dialog(page), key = field(d, 'API 金鑰');
       const same = (() => { const { id, key_set, blocked, usage, preset, enabled, ...v } = SERVICES()[1]; return v; })();
-      await edit.click();
+      await start(page, edit);
       await expect(d.getByRole('heading')).toHaveText('編輯 AI 服務');
-      await expect(field(d, '名稱')).toBeFocused();
       await expect(field(d, '呼叫協定')).toHaveValue('anthropic');
       await expect(key).toHaveValue('');
       await expect(key).toHaveAttribute('placeholder', '••••••••（已設定；留空 = 不變）');
@@ -166,7 +167,7 @@ for (const vue of [true, false]) {
       await toast(page, '已儲存');
       await expect(d).toHaveCount(0);
       expect(s.sent).toEqual([['PUT /api/ai/providers/2', { values: same, api_key: null }]]);
-      await edit.click();
+      await start(page, edit);
       await field(d, '名稱').fill('雲端乙');
       await field(d, '位置').selectOption('onprem');
       await field(d, '呼叫協定').selectOption('azure_openai');
@@ -189,14 +190,13 @@ for (const vue of [true, false]) {
       await button(d, '取消').click();
       await expect(d).toHaveCount(0);
       s.answers['PUT /api/ai/providers/2'] = { ok: true };
-      await edit.click();
+      await start(page, edit);
       await button(d, '清除金鑰').click();
       await expect(key).toHaveAttribute('placeholder', '（儲存後清除）');
       await button(d, '儲存').click();
       await expect.poll(() => s.sent.at(-1)[1].api_key).toBe('');
       for (const close of [() => button(d, '關閉視窗').click(), () => page.keyboard.press('Escape'), () => page.mouse.click(4, 4)]) {
-        await edit.click();
-        await expect(d).toHaveCount(1);
+        await start(page, edit);
         await close();
         await expect(d).toHaveCount(0);
       }
@@ -206,7 +206,7 @@ for (const vue of [true, false]) {
     test('a new key counts more than removing the old one', async ({ page }) => {
       older();
       const s = await open(page, { 'PUT /api/ai/providers/2': { ok: true } }), d = dialog(page);
-      await button(row(page, '雲端甲'), '編輯').click();
+      await start(page, button(row(page, '雲端甲'), '編輯'));
       await button(d, '清除金鑰').click();
       await field(d, 'API 金鑰').fill('new');
       await button(d, '儲存').click();
@@ -217,7 +217,7 @@ for (const vue of [true, false]) {
     test('a new service from a template', async ({ page }) => {
       const s = await open(page, { 'POST /api/ai/providers': { id: 9 } }), d = dialog(page), template = list(page).locator('.adm-card-head select');
       expect(await template.locator('optgroup').evaluateAll(x => x.map(g => [g.label, ...[...g.children].map(o => o.textContent)]))).toEqual([['雲端：按量計費', '甲公司', 'Azure'], ['地端', 'Ollama']]);
-      await button(list(page), '新增服務').click();
+      await start(page, button(list(page), '新增服務'));
       await expect(d.getByRole('heading')).toHaveText('新增 AI 服務：甲公司');
       await expect(d).toContainText('填 <模型>');
       await expect(button(d, '清除金鑰')).toHaveCount(0);
@@ -228,7 +228,7 @@ for (const vue of [true, false]) {
       const blank = { deployment: '', api_version: '', region: '', base_url: '', model: '', extra_body: '', note: '', currency: 'USD', monthly_budget: 0, monthly_fee: 0, monthly_token_quota: 0, reset_day: 1, priority: 40 };
       expect(s.sent[0]).toEqual(['POST /api/ai/providers', { api_key: 'k', values: { ...blank, preset: 'claude', name: '甲公司', kind: 'anthropic', location: 'cloud', billing: 'token', model: 'big', price_in: 4, price_out: 20, vision: 1, send_temperature: 0, token_param: 'max_tokens' } }]);
       await template.selectOption('ollama');
-      await button(list(page), '新增服務').click();
+      await start(page, button(list(page), '新增服務'));
       await expect(field(d, 'API 金鑰')).toHaveAttribute('placeholder', '地端服務通常不需要');
       await button(d, '儲存').click();
       await expect.poll(() => s.sent[1]).toEqual(['POST /api/ai/providers', { api_key: '', values: { ...blank, preset: 'ollama', name: 'Ollama', kind: 'openai', location: 'onprem', billing: 'self_hosted', base_url: 'http://127.0.0.1:11434/v1', price_in: 0, price_out: 0, vision: 0, send_temperature: 1, token_param: 'max_tokens' } }]);
