@@ -1,5 +1,5 @@
 /* 後台 教學影片, 報表範本, 備份還原: the same tests for the pages made with Vue and for those before them. */
-const { test, expect, fits } = require('./app');
+const { test, expect, fits, onlyVue } = require('./app');
 const { openAdmin, go, later, toast } = require('./admin');
 
 const file = (name, text = 'x') => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
@@ -24,7 +24,7 @@ const DEMO = { loaded: false, people: 0, tasks: 0 };
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     const quick = vue ? {} : { timeout: 1500 };
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
 
     test.describe('教學影片', () => {
       const row = (page, n) => page.locator('.tut-a-row').nth(n), title = (page, n) => row(page, n).getByLabel('標題'), who = (page, n) => row(page, n).getByLabel('誰看得到');

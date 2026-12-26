@@ -1,5 +1,5 @@
 /* 後台 AI 接入點: the same tests for the page made with Vue and for the one before it. */
-const { test, expect, fits } = require('./app');
+const { test, expect, fits, onlyVue } = require('./app');
 const { openAdmin, go, later, toast } = require('./admin');
 
 const button = (within, name) => within.getByRole('button', { name, exact: true });
@@ -23,7 +23,7 @@ const CALLS = [{ at: '2026-01-05T09:10:11', provider_name: '機房主機', model
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     const quick = vue ? {} : { timeout: 1500 };
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
     const open = (page, more = {}, o) => openAdmin(page, vue, '#ai', { 'GET /api/ai': AI(), 'GET /api/ai/usage': CALLS, ...more }, o);
     const settings = page => card(page, 'AI 接入點設定'), list = page => card(page, /^AI 服務（/), bench = page => card(page, '測試台'), row = (page, name) => list(page).locator('tbody tr', { has: page.locator('b', { hasText: name }) });
     const chip = (page, name) => bench(page).locator('.scope-chip', { hasText: name }), result = (page, n) => list(page).locator('.ai-test-res').nth(n);

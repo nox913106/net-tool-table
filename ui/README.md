@@ -57,7 +57,7 @@ npm run build
 
 ## 換一個舊頁面
 
-1. 先在 `tests/ui` 補這一頁的測試，用 `for (const vue of [true, false])` 讓新舊兩版跑同一份，確認舊版通過。
+1. 先在 `tests/ui` 補這一頁的測試，用 `for (const vue of [true, false])` 讓新舊兩版跑同一份，確認舊版通過。舊版本來就會出錯的測試，開頭呼叫 `onlyVue(vue, 原因)`：平常略過舊版，用 `IPMS_TEST_OLDER=1 npx playwright test …` 確認它在舊版真的會失敗。
 2. 在 `src/pages`（或 `src/admin`）寫新版，加進 `main.js`（或 `src/admin.js`）。
 3. 入口網站的頁面：舊檔案的 `render()` 開頭加上 `if (window.TTVue && TTProfile.vuePages && TTVue.show(…) !== false) return;`。後台的頁面：加進 `frontend/assets/js/admin.js` 的 `VUE_PAGES`，後面列出它要從那裡拿的函式（例如 `confirmDialog`），沒宣告成 props 的不要給。後台「外觀與設定 → 使用 Vue 新版頁面」關閉時，就會用舊版。
 4. 新版穩定一個版本之後，刪掉舊的程式和測試裡的舊版那一輪。

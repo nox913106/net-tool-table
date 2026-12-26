@@ -1,6 +1,6 @@
 /* 後台 組織架構: the same tests for the page made with Vue and for the one before it. People and departments are moved with the
    real mouse: a drag that the browser gives up on is only seen that way. */
-const { test, expect, fits } = require('./app');
+const { test, expect, fits, onlyVue } = require('./app');
 const { openAdmin, go, later, toast } = require('./admin');
 
 test.use({ viewport: { width: 1440, height: 1400 } });      // the strip under the chart is in sight in every font: the mouse does not get to what is below the window
@@ -50,7 +50,7 @@ async function drag(page, from, to, { ctrl, ...where } = {}) {
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     const quick = vue ? {} : { timeout: 1500 };
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
     const open = (page, more = {}, o) => openAdmin(page, vue, '#org', { 'GET /api/org': CHART(), 'GET /api/users': { dirsync: SYNC, users: [] }, ...more }, o);
     const uname = (page, name) => row(page, name).locator('.org-uname');
     /** The n-th change was sent, and its answer is drawn. */

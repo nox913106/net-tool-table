@@ -1,6 +1,6 @@
 /* 我的工作 (#/mine) with cards and subtasks made up here, on the page made with Vue (ui/src/pages/Mine.vue) and on the one
    before it. The dates count from today: the page sorts by them. */
-const { test, expect, day, fits, startWith } = require('./app');
+const { test, expect, day, fits, startWith, onlyVue } = require('./app');
 
 const md = n => { const [, m, d] = day(n).split('-'); return `${+m}/${+d}`; };
 const ME = { id: 2, username: 'boss', display_name: '測試主管' }, AMY = { id: 3, username: 'amy', display_name: '測試甲' };
@@ -28,7 +28,7 @@ const later = () => { let now; const promise = new Promise(r => { now = r; }); r
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     /** What only the page made with Vue does right. */
-    const older = () => test.fail(!vue, 'the page before Vue draws everything again, or loses this');
+    const older = () => onlyVue(vue, 'the page before Vue draws everything again, or loses this');
 
     /** on.cards / on.rows: what the server answers, a value or a function (null: it fails); me: who is signed in. */
     const open = async (page, { cards = clone(CARDS), rows = clone(ROWS), lang, me } = {}) => {

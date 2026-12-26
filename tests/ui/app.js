@@ -103,4 +103,8 @@ const withoutJarvis = page => page.route(/^[^#?]*:\d+\/$/, async route => {
   await route.fulfill({ response: res, body: (await res.text()).replace(/<script src="\/assets\/js\/aipm[\w-]*\.js" defer><\/script>/g, '') });
 });
 
-module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis };
+/** A test that only the page made with Vue passes. For the page before it this says nothing about what people get, and that page sometimes passes by luck:
+    it is left out, unless IPMS_TEST_OLDER=1 asks for the proof that the test finds the fault there. */
+const onlyVue = (vue, why) => (process.env.IPMS_TEST_OLDER ? test.fail : test.skip)(!vue, why);
+
+module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue };

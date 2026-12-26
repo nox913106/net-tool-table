@@ -1,6 +1,6 @@
 /* 專案總覽 (#/projects) with projects made up here, on the page made with Vue (ui/src/pages/Projects.vue) and on the one
    before it. The dates count from today: the page draws them on a line around today. */
-const { test, expect, day, fits, startWith } = require('./app');
+const { test, expect, day, fits, startWith, onlyVue } = require('./app');
 
 const md = n => { const [, m, d] = day(n).split('-'); return `${+m}/${+d}`; };
 const none = { overdue: 0, blocked: 0, conflict: 0, xdep: 0, window: 0, overload: 0 };
@@ -39,7 +39,7 @@ const later = () => { let now; const promise = new Promise(r => { now = r; }); r
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     /** What only the page made with Vue does right. */
-    const older = () => test.fail(!vue, 'the page before Vue draws everything again, or loses this');
+    const older = () => onlyVue(vue, 'the page before Vue draws everything again, or loses this');
 
     /** on: { 'GET /api/tasks/projects/analysis': value or function, … }; prefs: what the account has kept.
         → { sent: other than GET, asked: how often each was read, on, cards } */

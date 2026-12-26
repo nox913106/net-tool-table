@@ -1,5 +1,5 @@
 /* 後台 首頁版面 and 外觀與設定: the same tests for the pages made with Vue and for the ones before them. */
-const { test, expect, fits } = require('./app');
+const { test, expect, fits, onlyVue } = require('./app');
 const { openAdmin, go, later, toast, picture } = require('./admin');
 
 const button = (within, name) => within.getByRole('button', { name, exact: true });
@@ -39,7 +39,7 @@ const last = s => s.sent.at(-1)[1].values;
 
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
     const open = async (page, hash, site, more = {}, o) => { await picture(page); return openAdmin(page, vue, hash, { ...server(site), ...more }, o); };
 
     test.describe('外觀與設定', () => {

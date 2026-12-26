@@ -1,5 +1,5 @@
 /* 後台 內容: the same tests for the page made with Vue and for the one before it. */
-const { test, expect, fits } = require('./app');
+const { test, expect, fits, onlyVue } = require('./app');
 const { openAdmin, go, later, toast, drawn, dropOn, picture } = require('./admin');
 
 test.use({ viewport: { width: 1440, height: 1400 } });      // everything a drag goes to is in sight in every font
@@ -41,7 +41,7 @@ async function drag(page, from, to, y) {
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     const quick = vue ? {} : { timeout: 1500 };
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
     const open = async (page, more = {}, { all = true, ...o } = {}) => {
       await picture(page);
       const s = await openAdmin(page, vue, '#content', { 'GET /api/nodes/tree': TREE(), 'GET /api/icons': ICONS, 'GET /api/users': PEOPLE, 'GET /api/local/status': { enabled: false, allowed: false }, ...more }, o);

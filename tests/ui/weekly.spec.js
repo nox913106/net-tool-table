@@ -1,7 +1,7 @@
 /* 每週回顧 (#/weekly): the same tests for the page made with Vue and for the one before it.
    The week is made up here: which one the server opens with depends on the day, and its lists on everything else in the database. */
 const { readFileSync } = require('fs');
-const { test, expect, fits, startWith, openBoard } = require('./app');
+const { test, expect, fits, startWith, openBoard, onlyVue } = require('./app');
 const { later, toast } = require('./admin');
 
 const W51 = { no: 51, year: 2026, from: '2026-12-14', to: '2026-12-20', next_no: 52, next_from: '2026-12-21', next_to: '2026-12-27', prev: '2026-12-07', current: true };
@@ -50,7 +50,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     /** What only the page made with Vue does right. */
-    const older = () => test.fail(!vue, 'the page before Vue draws everything again, or loses this');
+    const older = () => onlyVue(vue, 'the page before Vue draws everything again, or loses this');
 
     /** The page with this week. on: { 'GET /api/weekly': value or function(url), … }; prefs: what the account has kept; late: the answer comes later.
         → { sent: other than GET, asked: the weeks and searches asked for, on, tasks } */

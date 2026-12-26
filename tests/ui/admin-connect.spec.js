@@ -1,5 +1,5 @@
 /* 後台 AD 驗證, HTTPS 憑證, 發送與通知: the same tests for the pages made with Vue and for those before them. */
-const { test, expect, fits } = require('./app');
+const { test, expect, fits, onlyVue } = require('./app');
 const { openAdmin, go, later, toast } = require('./admin');
 
 const file = (name, text) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
@@ -34,7 +34,7 @@ const MONITOR = { items: [{ key: 'disk', group: '儲存空間', name: '資料磁
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     const quick = vue ? {} : { timeout: 1500 };
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
 
     test.describe('AD 驗證', () => {
       const open = (page, more = {}) => openAdmin(page, vue, '#auth', { 'GET /api/system/ldap': LDAP(), 'GET /api/system/entra': ENTRA(), 'GET /api/system/security': SECURITY, ...more });

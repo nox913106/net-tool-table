@@ -1,5 +1,5 @@
 /* 後台 系統狀態, 稽核紀錄, 系統資訊, 版本紀錄: the same tests for the pages made with Vue and for those before them. */
-const { test, expect, day, fits } = require('./app');
+const { test, expect, day, fits, onlyVue } = require('./app');
 const { openAdmin, go, later, toast } = require('./admin');
 
 const card = (page, title) => page.locator('.settings-card', { has: page.getByRole('heading', { name: title }) });
@@ -35,7 +35,7 @@ const VERSIONS = (more = {}) => ({ current: { version: '1.2.3', commit: 'abc1234
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
     const quick = vue ? {} : { timeout: 1500 };
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
 
     test.describe('系統狀態', () => {
       test('the checks, the maintenance and what was decided at installation', async ({ page }) => {

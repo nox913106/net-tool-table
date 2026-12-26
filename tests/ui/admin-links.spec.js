@@ -1,5 +1,5 @@
 /* 後台 圖示 and 快速連結: the same tests for the pages made with Vue and for the ones before them. */
-const { test, expect, fits } = require('./app');
+const { test, expect, fits, onlyVue } = require('./app');
 const { openAdmin, later, toast, drawn, dropOn, picture } = require('./admin');
 
 const button = (within, name) => within.getByRole('button', { name, exact: true });
@@ -15,7 +15,7 @@ const LINKS = [link(1, '甲', 'B 區'), link(2, '乙', null, { is_active: false 
 
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
-    const older = () => test.fail(!vue, 'the page before Vue does not');
+    const older = () => onlyVue(vue, 'the page before Vue does not');
 
     test.describe('圖示', () => {
       const open = async (page, more = {}, o) => { await picture(page); return openAdmin(page, vue, '#icons', { 'GET /api/nodes/tree': TREE, 'GET /api/icons': ICONS, 'GET /api/local/status': { enabled: false, allowed: false }, ...more }, o); };

@@ -1,7 +1,7 @@
 /* 後台「帳號管理」(/admin#users): the same tests for the page made with Vue and for the one before it.
    The accounts are answered here, as the server does it: changing a level signs that account out, and the other tests use the
    accounts of the test server at the same time. The last test uses the real server, with an account of its own. */
-const { test, expect, fits, startWith } = require('./app');
+const { test, expect, fits, startWith, onlyVue } = require('./app');
 
 const ROLES = [['board_admin', '看板總管理者（RW）'], ['board_viewer', '看板總管理者（RO）'], ['dept_admin', '部門看板管理者（RW）'], ['dept_viewer', '部門看板管理者（RO）'], ['user', '使用者'], ['guest', '訪客（未開通）']];
 const person = (id, username, display_name, department, role, more = {}) => ({ id, username, display_name, department, role, source: 'ldap', email: `${username}@example.com`, active: 1,
@@ -394,7 +394,7 @@ for (const vue of [true, false]) {
        (expected: when one passes there, Playwright says so). */
     test.describe('nothing is lost', () => {
       const quick = vue ? {} : { timeout: 1500 };                                        // there is no need to wait long for what will not come
-      const older = () => test.fail(!vue, 'the page before Vue loses it');
+      const older = () => onlyVue(vue, 'the page before Vue loses it');
       /** AD is read when the page opens; this happens before the answer comes, which has a new department for somebody. */
       const meanwhile = async (page, act) => {
         const s = await open(page, vue, { sync: { age: null, last: null }, hash: '#home' }), go = s.hold('POST /api/users/refresh-if-stale');
