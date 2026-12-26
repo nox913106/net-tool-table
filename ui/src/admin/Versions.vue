@@ -21,12 +21,12 @@ const message = computed(() => {
 });
 watch(() => (running.value ? 'running' : st.value.state), now => { open.value = now === 'running' || now === 'error'; });      // from then on it is up to the reader
 
-let timer = null, turn = 0;
+let timer = null, turn = 0, gone = false;
 function stop() {
   clearTimeout(timer);
   turn++;                                         // an answer still on its way does not count
 }
-onBeforeUnmount(stop);
+onBeforeUnmount(() => { gone = true; stop(); });
 function watchUpgrade() {
   stop();
   const my = turn, was = V.value.current.version;
@@ -69,9 +69,12 @@ load();
 
 async function upgrade() {
   if (!(await props.confirmDialog(_t('升級到 GitHub 上的最新版？'), _t('會先自動備份，再更新程式並重新啟動服務，約需 1–5 分鐘，期間網頁會短暫無法使用。請確認目前沒有人正在編輯。'), _t('升級'), false))) return;
+  const my = turn;
   try {
     await api('/api/system/upgrade', { method: 'POST' });
     toast(_t('已開始升級：會先備份，再更新程式並重新啟動服務；這一頁會自動更新。'));
+    if (gone) return;                             // another page is open: it must not be loaded again at the end
+    if (my !== turn) { load(); return; }          // 重新檢查 meanwhile: what it read may be from before the upgrade
     st.value = { pending: true, log: '' };
     watchUpgrade();
   } catch (e) { toast(e.message, true); }

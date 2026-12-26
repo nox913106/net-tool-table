@@ -417,6 +417,31 @@ for (const vue of [true, false]) {
         expect(s.asked.filter(x => x.endsWith('/upgrade/status'))).toHaveLength(n);
       });
 
+      test('left, or looked at again, before the server has taken the upgrade', async ({ page }) => {
+        const wait = later(), more = later();
+        const { s, loads } = await upgrading(page, {}, { 'POST /api/system/upgrade': () => wait.promise, 'GET /api/system/upgrade/status': RUN('完成', { state: 'done', from: '1.2.3', to: '1.3.0', running_version: '1.3.0' }) });
+        const start = async () => { await button(page).click(); await page.getByRole('dialog').getByRole('button', { name: '升級' }).click(); await expect.poll(() => s.sent.length).toBeGreaterThan(0); };
+        const asked = () => s.asked.filter(x => x.endsWith('/upgrade/status')).length;
+        await start();
+        await go(page, '#sysinfo');
+        await expect(up(page)).toHaveCount(0);
+        wait.now({ ok: true });
+        await toast(page, '已開始升級');
+        for (let i = 0; i < 3; i++) { await page.clock.runFor(3000); await page.waitForTimeout(100); }
+        expect([asked(), loads()]).toEqual([0, 1]);                                          // the page that is open now is not loaded again
+        s.sent.length = 0;
+        s.answers['POST /api/system/upgrade'] = () => more.promise;
+        await go(page, '#versions');
+        await start();
+        await page.getByRole('button', { name: '重新檢查' }).click();
+        await expect(button(page)).toBeEnabled();
+        s.answers['GET /api/system/versions'] = VERSIONS({ status: { state: 'running', at: '09:05', log: '…' } });
+        more.now({ ok: true });
+        await page.waitForTimeout(200);
+        await expect(card(page, '全部版本')).toBeVisible();
+        if (vue) await expect(up(page)).toContainText('升級中（09:05 開始）…');
+      });
+
       test('the log stays closed when it was closed', async ({ page }) => {
         older();
         const { step } = await upgrading(page, { status: { state: 'running', at: '08:59', log: '…' } });
