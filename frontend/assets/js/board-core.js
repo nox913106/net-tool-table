@@ -11,6 +11,8 @@ export const ime = e => e.isComposing || e.keyCode === 229;
 let pressing = null;                                    // what the mouse / finger is down on
 document.addEventListener('pointerdown', e => { pressing = e.target; }, true);
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { pressing = null; }, true);
+// a value chosen in a select: its press is over, though some systems never send the pointer-up of an opened list
+document.addEventListener('change', e => { if (e.target === pressing) pressing = null; }, true);
 /** is something in this box held down? Painting it now would take the button away before its click */
 export const pressedIn = box => !!pressing && box.contains(pressing);
 export const afterPress = fn => {

@@ -397,15 +397,16 @@ export function threadTree(dlg, th) {
   /** Paint the column again. While a box in it is being typed in, wait until it is left (force: now, e.g. after
    *  sending from it); the focus goes back to the element with the same data-k. A button held down in it is let go
    *  first, forced or not: its click would be lost. */
-  let held = null;                     // waiting for that: { force }
+  let held = null;                     // waiting for that: { force }; painted at once when it is over and somebody asks
   function paintSubs(force = false) {
     if (!th.loaded) return;
-    if (held) { held.force ||= force; return; }
     if (pressedIn(subsBox)) {
-      held = { force };
-      afterPress(() => { const f = held.force; held = null; if (subsBox.isConnected) paintSubs(f); });
+      if (held) { held.force ||= force; return; }
+      const mine = held = { force };
+      afterPress(() => { if (held !== mine) return; held = null; if (subsBox.isConnected) paintSubs(mine.force); });
       return;
     }
+    if (held) { force ||= held.force; held = null; }
     if (!force && typing()) { th.pendingPaint = true; return; }
     th.pendingPaint = false;
     if (th.expanded == null) th.expanded = new Set(kidsOf(null).filter(c => kidsOf(c.id).length).map(c => c.id));

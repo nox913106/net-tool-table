@@ -118,6 +118,10 @@ export function timeForm(cardId, c, { entry = null, prompt = false, done, cancel
   return form;
 }
 
+/** the timer's button stays off, also when painted again, until the items were fetched after the answer: a second
+ *  press would start or stop it twice */
+export const timerOff = (timing, cid, fetchedAt) => timing?.cid === cid && !(timing.at && fetchedAt >= timing.at);
+
 /**
  * One subtask's fields, each saving on its own (only that field, with if_match). A field the person may not change
  * is text (can_update: status and the timer; can_edit: the rest; can_assign: 負責).
@@ -127,7 +131,8 @@ export function timeForm(cardId, c, { entry = null, prompt = false, done, cancel
  *     開始 / 到期 with the time of day, 優先, 工時 / 預估.
  * kit: { saver (subtaskSaver), people, kids(cid), fetchedAt, drafts (Map, kept across repaints), prompt() / setPrompt(v),
  *        reload(force) (after the timer or a time entry), repaint() (a refused value dropped) }
- * kit.picking is kept here: the 負責 search box that is open, { cid, text, box, left }, so that a repaint draws it again.
+ * kit.picking is kept here: the 負責 search box that is open, { cid, text, box, left }, so that a repaint draws it again;
+ * and kit.timing: { cid, at }, the subtask whose timer is being started or stopped (at: answered): see timerOff.
  */
 export function subFields(card, c, { compact = false, kit }) {
   const s = c.task, sv = kit.saver;
@@ -312,13 +317,17 @@ export function subFields(card, c, { compact = false, kit }) {
     const timerBtn = s.can_update && (running || !CLOSED.has(s.status))
       ? el('button', { class: 'btn btn-sm kb-sf-timer' + (running ? ' is-on' : ''), type: 'button', dataset: { k: dk('timer') }, text: running ? _t('■ 停止') : _t('▶ 計時'),
         title: running ? _t('停止計時並記下這段工時') : _t('開始計時（再按一次停止，工時自動記錄）') }) : null;
+    if (timerBtn) timerBtn.disabled = timerOff(kit.timing, c.id, kit.fetchedAt);
     timerBtn?.addEventListener('click', async () => {
       timerBtn.disabled = true;
+      const mine = kit.timing = { cid: c.id, at: 0 };
       try {
         const r = await api(`/api/tasks/${card.id}/comments/${c.id}/timer`, { method: 'POST', body: { action: running ? 'stop' : 'start', work_date: isoDay(now()) } });
         if (running && r?.entry) kit.setPrompt({ cid: c.id, entry: r.entry });     // stopped: ask what the time was for
       } catch (e) { toast(e.message, true); }
+      mine.at = Date.now();
       await kit.reload(true);
+      if (kit.timing === mine) kit.timing = null;
     });
     grid.append(field(_t('工時'), el('div', { class: 'kb-sf-time' },
       el('span', { class: 'kb-sf-ro is-mono' + (over ? ' is-over' : ''), text: fmtMin(spent) + (est ? ` / ${fmtMin(est)}` : '') }),

@@ -4,7 +4,7 @@ import { dayDiff, fmt, fmtMin, fmtMoment, isoDay, parse, remindMoment, timing } 
 import { openTask } from './board-data.js';
 import { localItem, pickFiles, thumbs } from './board-files.js';
 import { dayNum, ganttRows, scheduleBlock, TIPS } from './board-schedule.js';
-import { liveClock, timeForm } from './board-subtask.js';
+import { liveClock, timeForm, timerOff } from './board-subtask.js';
 import { openTaskWindow } from './board-window.js';
 
 const { api, el, svg, toast } = TT;
@@ -22,14 +22,18 @@ export function windowSides(nav) {
     const btns = can ? (() => {
       const tb = el('button', { class: 'btn btn-sm kb-nav-timer' + (running ? ' is-on' : ''), type: 'button', dataset: { k: `timer:${c.id}` },
         text: running ? _t('■ 停止計時') : _t('▶ 計時'), title: running ? _t('停止計時並記下這段工時') : _t('開始計時（再按一次停止，工時自動記錄）') });
+      tb.disabled = timerOff(nav.timing, c.id, nav.fetchedAt);
       tb.addEventListener('click', async () => {
         tb.disabled = true;
+        const mine = nav.timing = { cid: c.id, at: 0 };
         try {
           const r = await api(`${base}/${c.id}/timer`, { method: 'POST', body: { action: running ? 'stop' : 'start', work_date: isoDay(now()) } });
           if (running && r?.entry) { nav.prompt = { cid: c.id, entry: r.entry }; nav.focusNext = `tn:${c.id}`; } else nav.focusNext = `timer:${c.id}`;
           flash(running ? _t('已停止計時：{0}', code) : _t('開始計時：{0}', code));
         } catch (e) { toast(e.message, true); }
+        mine.at = Date.now();
         await refreshNow(true);
+        if (nav.timing === mine) nav.timing = null;
       });
       const add = el('button', { class: 'btn btn-sm btn-ghost kb-nav-addtime', type: 'button', dataset: { k: `addtime:${c.id}` }, 'aria-expanded': String(nav.timeOpen === c.id), text: _t('＋ 記錄') });
       add.addEventListener('click', () => { nav.timeOpen = nav.timeOpen === c.id ? null : c.id; nav.editEntry = null; nav.focusNext = nav.timeOpen ? `th:${c.id}` : `addtime:${c.id}`; paintAll(true); });

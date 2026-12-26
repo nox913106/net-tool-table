@@ -70,6 +70,23 @@ for (const [place, open] of Object.entries(PLACES)) {
       await expect(w.timer()).toContainText('停止');
     });
 
+    test('a second press on the timer does not log the time twice', async ({ page, api, name }) => {
+      const c = await api.card(name);
+      const s = await api.sub(c, '甲');
+      const w = await open(page, name, c, s);
+      const entries = async () => (await api.comments(c)).find(x => x.id === s).task.entries || [];
+      await page.route('**/api/tasks/**', async r => { await new Promise(z => setTimeout(z, 300)); await r.continue().catch(() => {}); });   // a slow network
+      await w.at('est').fill('1');
+      await w.at('est').press('Tab');
+      await page.waitForTimeout(1600);                                  // saved, the fields wait to be drawn again
+      const q = await w.timer().boundingBox();
+      for (let i = 0; i < 2; i++) { await page.mouse.click(q.x + q.width / 2, q.y + q.height / 2, { delay: 60 }); await page.waitForTimeout(120); }
+      await expect(w.timer()).toContainText('停止');
+      await expect(w.timer()).toBeEnabled();
+      expect((await entries()).length).toBe(1);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    });
+
     test('moved below another item, with a question when its dates would follow', async ({ page, api, name }) => {
       const c = await api.card(name);
       const a = await api.sub(c, '甲', { start_at: day(1), due_at: day(2) });
@@ -127,4 +144,19 @@ test('a predecessor is found by name and added', async ({ page, api, name }) => 
   await win.locator('.kb-dep-opt').first().click();
   await expect(win.locator('.kb-dep-chip')).toHaveCount(1);
   await expect.poll(async () => ((await api.subs(c))[s].deps || []).map(d => d.key)).toEqual([`s:${a}`]);
+});
+
+test('card editor: a status chosen from the opened list shows at once, also where no pointer-up follows', async ({ page, api, name }) => {
+  const c = await api.card(name);
+  const s = await api.sub(c, '甲');
+  await openEditor(page, name);
+  await page.locator(`[data-k="title:${s}"]`).click();
+  const box = page.locator(`[data-k="status:${s}"]`), q = await box.boundingBox();
+  await page.mouse.move(q.x + 9, q.y + 9);
+  await page.mouse.down();                                              // as some systems leave it once the list is open
+  await box.evaluate(n => { window.oldBox = n; });
+  await box.selectOption('ongoing');
+  await page.waitForFunction(() => !window.oldBox.isConnected, null, { timeout: 1200 });
+  await expect(box).toHaveValue('ongoing');
+  await page.mouse.up();
 });
