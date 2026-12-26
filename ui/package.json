@@ -1,0 +1,15 @@
+{
+  "name": "ipms-vue-pages",
+  "private": true,
+  "type": "module",
+  "description": "Pages made with Vue: ui/src → frontend/assets/vue (committed; see ui/README.md)",
+  "scripts": {
+    "build": "vite build",
+    "watch": "vite build --watch --mode development"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.1.2",
+    "vite": "8.4.6",
+    "vue": "3.5.48"
+  }
+}

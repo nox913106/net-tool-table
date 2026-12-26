@@ -16,7 +16,7 @@
 
 **怎麼拿來開新專案**：
 
-1. 先讀第 2、3 節，確認新系統適合同一套技術（單機程序 + SQLite + 無建置前端）。
+1. 先讀第 2、3 節，確認新系統適合同一套技術（單機程序 + SQLite + 部署時不需建置的前端）。
 2. 看第 11 節的對照表，決定哪些模組整包複製、哪些要改、哪些不能帶走。
 3. 照第 12 節的清單逐項做。
 4. 第 5～10 節是寫程式時的細節參考：遇到「登入怎麼做」「設定存哪」「怎麼發版」時查對應小節。
@@ -98,15 +98,18 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 
 **透過依賴或標準庫使用**：pydantic v2（`BaseModel`、`Field`、`field_validator`，見 `app/models.py`）、starlette、`sqlite3`（執行緒中的同步存取）、`hashlib.scrypt`（本機密碼）、`zipfile`/`xml`（XML 層級填 Excel、MSPDI）、`zoneinfo`、`ctypes`（Windows DPAPI）。
 
-### 3.2 前端（無框架、無建置步驟）
+### 3.2 前端（部署時不需要建置）
 
-前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
+**Vue 試用中：**「使用說明」與「教學影片」兩頁改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
 
-唯一的建置是「一次性」把第三方 ESM 套件打成 IIFE，輸出物提交進 repo，伺服器與單機版都不需要 Node：
+其餘前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
+
+第三方套件「一次性」打包，輸出物提交進 repo，伺服器與單機版都不需要 Node：
 
 | 第三方（`frontend/assets/vendor/`） | 版本 | 授權 | 用途 | 來源 |
 |---|---|---|---|---|
 | `swagger-ui/` | swagger-ui-dist 5.34.1 | Apache-2.0（附 LICENSE、NOTICE） | `/docs` API 文件頁（離線、符合 CSP） | 直接 vendored |
+| `../vue/vue.js` | vue 3.5.48 | MIT（附 THIRD-PARTY-LICENSES.txt） | Vue 頁面的執行環境（不含瀏覽器端編譯器，符合 CSP） | `ui/` 以 vite 8.4.6 打包，和 `pages.js`（我們的頁面）分開 |
 | `tiptap/` | tiptap 3.35.1 | MIT（附 THIRD-PARTY-LICENSES.txt） | 富文字編輯器，全域 `TTRich`，存 Markdown | `scripts/build-editor/` 以 esbuild 0.25.12 打包 |
 
 `scripts/build-editor/package.json` 所有 devDependencies 都精確釘版（`@tiptap/core`、`pm`、`starter-kit`、`extension-link`、`extension-hard-break`、`extension-mention`、`extensions`、`markdown`、`suggestion` 皆 3.35.1；esbuild 0.25.12），有 `package-lock.json`，需 Node 18+，指令 `npm ci && npm run build`。
@@ -195,7 +198,8 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 │   ├── xlsx_export.py gantt_export.py dailyreport.py    匯出（IPMS 專屬）
 │   ├── ai_assist.py aipm.py aipm_my.py                  AI 助理、AI PM（IPMS 專屬）
 │   └── routes/                API 路由（16 個模組，見 5.4）
-├── frontend/                  前端（無框架、無建置）
+├── ui/                        用 Vue 做的頁面的原始碼（編譯到 frontend/assets/vue）
+├── frontend/                  前端（部署時不需建置）
 │   ├── index.html             入口網站 SPA（看板、甘特、專案、說明…）
 │   ├── admin.html             管理後台
 │   ├── login.html             登入頁
@@ -208,6 +212,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 │       ├── css/               base / tactical / portal / admin / dashboard / login / apidocs
 │       ├── i18n/en.json, en.js   前端英文字典（原始／產生物）
 │       ├── vendor/            swagger-ui、tiptap
+│       ├── vue/               ui/ 的編譯結果，不要手改
 │       ├── fonts/             自帶字型與 OFL 授權
 │       └── app/               PWA 圖示、登入頁 logo
 ├── resource/icon/             內建圖示（安裝時複製到資料目錄）
@@ -549,6 +554,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `common.js` | `TT` | api、el、esc、svg、toast、store、外觀／主題、PWA、me/userMenu/avatar/langButton、confirmDanger、topModal、richInput…；註冊 service worker | 可重用 |
 | `clock.js` | `TTClock` | 伺服器校時時鐘、ISO 週、netinfo | 選用 |
 | `help.js` + `help-zh.js` / `help-en.js` | `TTHelp` | 說明頁（6.8） | 架構可重用 |
+| `../vue/pages.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`。`route()` 每次換頁先呼叫 `leave()` | 可重用 |
 | `login.js`、`link.js`、`apidocs.js` | — | 登入、連結核准、API 文件 | 可重用 |
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |
@@ -616,13 +622,13 @@ TT.api(path, { method, body, form })
 - `_tc(ctx, key)`：同一中文詞有多種英文意思時，查 `'ctx|中文'`。
 - 語言順序：帳號選擇 → 管理員設定的網站預設（zh-TW / en / auto 跟隨瀏覽器）→ zh-TW。`TT.langButton()` 是「中⇄EN」切換，PUT `/api/auth/lang`。
 - 字典：`frontend/assets/i18n/en.json` 是原始（HEAD 有 2720 筆），`en.js` 是產生物。
-- `python3 scripts/i18n.py check`：掃描 `frontend/assets/js/*.js`（`i18n.js` 除外）的 `_t('…')`、`_tc('ctx','…')`，列出缺翻譯與佔位符不符，有問題 exit 1。**`_t` 的參數必須是字串常值**，掃描器才看得到。不會報告未使用的鍵。
+- `python3 scripts/i18n.py check`：掃描 `frontend/assets/js/*.js`（`i18n.js` 除外）與 `ui/src` 的 `_t('…')`、`_tc('ctx','…')`，列出缺翻譯與佔位符不符，有問題 exit 1。**`_t` 的參數必須是字串常值**，掃描器才看得到。不會報告未使用的鍵。
 - `python3 scripts/i18n.py build`：en.json → en.js。
 
 ### 6.8 說明頁
 
 - `help-zh.js`（`window.TT_HELP_ZH`）與 `help-en.js`（`window.TT_HELP_EN`）：章節陣列 `{id, icon, title, intro, items:[{h, b}]}`，各 21 章。
-- `help.js` 以 `<details>` 呈現：搜尋、目錄深連結 `#/help/<id>`、全部展開／收合。
+- `Help.vue`（或舊版 `help.js`）以 `<details>` 呈現：搜尋、目錄深連結 `#/help/<id>`、全部展開／收合。
 - 兩種語言是完整的兩份，不經 `_t`；功能改了要同時更新兩份。
 - 情境說明：`TT.helpTip(text)` 顯示「!」泡泡。
 

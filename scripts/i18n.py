@@ -2,12 +2,12 @@
 """Translations of the web interface.
 
 The interface is written in Traditional Chinese; every text shown to people goes through
-_t('中文', ...) in frontend/assets/js. frontend/assets/i18n/en.json maps the Chinese text to
+_t('中文', ...) in frontend/assets/js and ui/src (the pages made with Vue). frontend/assets/i18n/en.json maps the Chinese text to
 English ({0} {1} … are the values filled in). A count can choose the English form:
 '{0} {0|card|cards}' (the singular when value 0 is 1; the same in app/i18n_en.json). The same Chinese word
 with another meaning: _tc('scale', '日') has its own key 'scale|日'.
 
-    python3 scripts/i18n.py check   # texts used in the code that have no English yet (exit 1 if any)
+    python3 scripts/i18n.py check   # texts used in the code that have no English yet, or not in a _t() at all in a Vue page (exit 1 if any)
     python3 scripts/i18n.py build   # en.json → en.js (the file the pages load)
 """
 import json
@@ -17,15 +17,30 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 JS = ROOT / "frontend" / "assets" / "js"
+VUE = ROOT / "ui" / "src"
 EN_JSON = ROOT / "frontend" / "assets" / "i18n" / "en.json"
 EN_JS = ROOT / "frontend" / "assets" / "i18n" / "en.js"
 CALL = re.compile(r"""_t\(\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")""")
 CTX = re.compile(r"""_tc\(\s*'([a-z]+)'\s*,\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")""")   # _tc('ctx', '中文') → key 'ctx|中文'
 
 
+def vue_files():
+    return sorted(f for f in VUE.rglob("*") if f.suffix in (".vue", ".js"))
+
+
+def bare():
+    """Chinese in a Vue page outside _t() and comments: it would stay Chinese in the English interface."""
+    out = []
+    for f in vue_files():
+        src = re.sub(r"<!--.*?-->|/\*.*?\*/|(?<![:'\"])//[^\n]*", lambda m: "\n" * m.group().count("\n"), f.read_text(encoding="utf-8"), flags=re.S)
+        src = CTX.sub("", CALL.sub("", src))
+        out += [(f.relative_to(ROOT).as_posix(), n, line.strip()) for n, line in enumerate(src.split("\n"), 1) if re.search(r"[\u3400-\u9fff]", line)]
+    return out
+
+
 def used():
     keys = {}
-    for f in sorted(JS.glob("*.js")):
+    for f in sorted(JS.glob("*.js")) + vue_files():
         if f.name == "i18n.js":
             continue
         src = f.read_text(encoding="utf-8")
@@ -53,8 +68,11 @@ def check():
         print(f"missing  {f}: {k!r}")
     for k in bad:
         print(f"placeholders differ: {k!r}")
+    loose = bare()
+    for f, n, line in loose:
+        print(f"not in a _t()  {f}:{n}: {line[:90]}")
     print(f"{len(used())} texts in use, {len(miss)} without English, {len(bad)} with mismatched placeholders")
-    return 1 if miss or bad else 0
+    return 1 if miss or bad or loose else 0
 
 
 if __name__ == "__main__":

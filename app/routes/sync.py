@@ -49,9 +49,9 @@ from ..database import get_db
 from ..roles import board_access
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
-# board rules an administrator sets on the server; a linked standalone copy follows them
+# board rules an administrator sets on the server (and whether the pages made with Vue are on); a linked standalone copy follows them
 BOARD_SETTINGS = ("board_tag_colors", "board_history_hours", "board_wip_high", "board_wip_over", "board_supervisor", "board_due_soon_days",
-                  "board_overdue_remind_time", "board_windows", "board_load_hours", "board_default_estimate_hours")
+                  "board_overdue_remind_time", "board_windows", "board_load_hours", "board_default_estimate_hours", "vue_pages")
 MAX_PAYLOAD = 50 * 1024 * 1024
 
 

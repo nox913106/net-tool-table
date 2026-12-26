@@ -669,7 +669,7 @@ async def _pull(cfg):
             if isinstance(res.get("settings"), dict):       # the server's board rules (tag colours, load thresholds…)
                 from .routes.settings import DEFAULT_SETTINGS, validate_setting
                 for k, v in res["settings"].items():
-                    if k in DEFAULT_SETTINGS and k.startswith("board_"):
+                    if k in DEFAULT_SETTINGS and (k.startswith("board_") or k == "vue_pages"):
                         try:
                             v = validate_setting(k, v)
                         except Exception:

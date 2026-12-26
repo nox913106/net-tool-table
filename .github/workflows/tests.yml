@@ -53,6 +53,17 @@ jobs:
           python-version: '3.12'
       - name: Every text has its English
         run: python scripts/i18n.py check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: ui
+      - name: The pages made with Vue are built from their sources (else run npm run build in ui/ and commit frontend/assets/vue)
+        run: |
+          npm run build
+          git status --porcelain -- ../frontend/assets/vue
+          git add -A -- ../frontend/assets/vue && git diff --cached --exit-code --stat -- ../frontend/assets/vue
+        working-directory: ui
 
   ui:
     name: Browser

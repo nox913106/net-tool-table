@@ -8,12 +8,15 @@
   const time = s => (s || s === 0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
   const fold = s => (s || '').normalize('NFKC').toLowerCase();
 
+  const fetchList = async () => (data = await api('/api/tutorials'));
   async function load() {
-    try { data = await api('/api/tutorials'); } catch { /* the menu just stays without it */ }
+    try { await fetchList(); } catch { /* the menu just stays without it */ }
     return data;
   }
 
   async function render(view, want) {
+    // the page made with Vue (ui/src/pages/Tutorials.vue), unless an administrator switched back; below: the page before it
+    if (window.TTVue && TTProfile.vuePages) { TTVue.show(view, 'tutorials', { want, fetchList }); return; }
     const stage = el('div', { class: 'tut-stage' });
     const list = el('ol', { class: 'tut-list' });
     const q = el('input', { class: 'input', type: 'search', placeholder: _t('搜尋影片…'), 'aria-label': _t('搜尋影片') });
@@ -25,7 +28,7 @@
       el('span', { class: 'page-icon', html: svg('play') }),
       el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('教學影片') }),
         el('p', { class: 'page-desc', text: _t('每個功能一支短片。要看步驟說明，請打開播放器的字幕。') })), manage)), note, wrap);
-    try { data = await api('/api/tutorials'); } catch (e) { wrap.replaceChildren(el('p', { class: 'hint', text: e.message })); return; }
+    try { await fetchList(); } catch (e) { wrap.replaceChildren(el('p', { class: 'hint', text: e.message })); return; }
     if (!wrap.isConnected) return;
     manage.hidden = !data.manage;
     if (data.offline) { note.hidden = false; note.textContent = _t('目前連不到伺服器：已下載過的影片仍可以看。'); }

@@ -35,6 +35,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "background": "aurora",             # aurora | gradient | plain
     "density": "comfortable",           # comfortable | compact
     "default_view": "grid",             # grid | list (viewer can still toggle)
+    "vue_pages": True,                  # the pages made with Vue (ui/); off = the same pages as they were before, while both exist
 
     # --- Header ---
     "show_clock": True,

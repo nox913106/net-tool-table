@@ -243,11 +243,12 @@ a.net-chip:hover { border-color: var(--accent-line); color: var(--text); }
 .main { min-width: 0; padding: 26px clamp(16px, 4vw, 48px) 80px; }
 .view { max-width: none; margin: 0 auto; }          /* follows the screen: wide screens get the room (boards, Gantt, tables) */
 .help-body { max-width: 1200px; }                  /* long text stays readable */
-.view.enter > * { animation: rise .45s var(--ease) both; }
-.view.enter > *:nth-child(2) { animation-delay: .04s; }
-.view.enter > *:nth-child(3) { animation-delay: .08s; }
-.view.enter > *:nth-child(4) { animation-delay: .12s; }
-.view.enter > *:nth-child(n+5) { animation-delay: .16s; }
+.vue-page { display: contents; }                   /* the box of a page made with Vue (ui/src/main.js): its parts are laid out as if they were in the view itself */
+:is(.view.enter, .view.enter > .vue-page) > * { animation: rise .45s var(--ease) both; }
+:is(.view.enter, .view.enter > .vue-page) > *:nth-child(2) { animation-delay: .04s; }
+:is(.view.enter, .view.enter > .vue-page) > *:nth-child(3) { animation-delay: .08s; }
+:is(.view.enter, .view.enter > .vue-page) > *:nth-child(4) { animation-delay: .12s; }
+:is(.view.enter, .view.enter > .vue-page) > *:nth-child(n+5) { animation-delay: .16s; }
 
 /* --- hero --- */
 .hero {

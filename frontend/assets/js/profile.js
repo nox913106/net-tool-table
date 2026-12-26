@@ -73,6 +73,7 @@
   window.TTProfile = {
     account: !!data.account,
     siteLang: data.site_lang || 'zh-TW',
+    vuePages: data.vue_pages !== false,              // 後台「使用 Vue 新版頁面」
     get(key, fallback = null) { return key in prefs ? prefs[key] : fallback; },
     set(key, value) {
       if (value === undefined) value = null;

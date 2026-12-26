@@ -267,6 +267,7 @@ body.is-dragging .atree-root-drop, body.link-dragging .atree-root-drop { display
 .chip-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* ------------------------------------------------------------------ 教學影片 --- */
+.switch-note { display: grid; gap: 6px; }            /* a switch with an explanation under it */
 .tut-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
 .tut-bar progress { width: min(360px, 60%); }
 .tut-up { overflow-wrap: anywhere; }

@@ -21,6 +21,17 @@ def test_a_changed_setting_is_kept(boss):
         boss.put("/api/system/security", was)
 
 
+def test_the_vue_pages_can_be_switched_off(boss, amy):
+    """One switch for everybody: each page asks for it when it starts."""
+    assert amy.get("/api/profile")["vue_pages"] is True
+    boss.put("/api/settings", {"values": {"vue_pages": False}})
+    try:
+        assert amy.get("/api/profile")["vue_pages"] is False
+    finally:
+        boss.put("/api/settings", {"values": {"vue_pages": True}})
+    assert amy.get("/api/profile")["vue_pages"] is True
+
+
 def test_only_an_administrator_saves(amy, boss):
     for path in PAGES:
         amy.put(path, boss.get(path), expect=403)

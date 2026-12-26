@@ -3,7 +3,7 @@ Each account's profile: favorites, recently opened, sidebar / board / Gantt / ra
 language … Stored on the server under the account (never in the browser), so it follows the person to any
 computer. A standalone copy keeps its own (user_id 0) and syncs it with the linked account in every sync round.
 
-GET  /api/profile          {prefs: {key: value}, site_lang, account}   (no account: empty, nothing kept)
+GET  /api/profile          {prefs: {key: value}, site_lang, vue_pages, account}   (no account: empty, nothing kept)
 PUT  /api/profile          {values: {key: value | null}}               null removes the key
 POST /api/sync/profile     (standalone copy → server) {changes: [{key, value, at}], since} → {rows, now}
 """
@@ -73,7 +73,7 @@ async def get_profile(request: Request):
                 prefs["lang"] = r[0]
         site = await read_settings(db)
         from .. import presence
-        return {"prefs": prefs, "site_lang": site.get("language") or "zh-TW", "account": uid is not None,
+        return {"prefs": prefs, "site_lang": site.get("language") or "zh-TW", "vue_pages": site.get("vue_pages") is not False, "account": uid is not None,
                 "presence": presence.ENABLED}
     finally:
         await db.close()

@@ -432,6 +432,7 @@
     let m;
     document.body.classList.remove('nav-open');
     if (typeof TTBoard !== 'undefined' && TTBoard.selecting) TTBoard.setSelecting(false);   // leave select mode with the page
+    window.TTVue?.leave();                                 // a page made with Vue ends here: the next one only replaces what is in the view
 
     if ((m = hash.match(/^#\/f\/(\d+)/)) && state.byId.has(Number(m[1]))) renderFolder(state.byId.get(Number(m[1])));
     else if ((m = hash.match(/^#\/search\/(.+)/))) renderSearch(m[1]);

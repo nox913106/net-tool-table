@@ -86,4 +86,21 @@ async function fits(page) {
   expect(r, 'wider than the screen').toEqual({ over: 0, cut: [] });
 }
 
-module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits };
+/** What the page is told when it starts (GET /api/profile): the language, and whether the pages made with Vue are on. Both
+    are kept for everyone or for the account, so a test must not really change them; nor is what the page then saves kept
+    (tests that run at the same time share the account). */
+async function startWith(page, { lang, ...site }) {
+  await page.route('**/api/profile', async route => {
+    if (route.request().method() !== 'GET') return route.fulfill({ json: { ok: true } });
+    const res = await route.fetch(), was = await res.json();
+    return route.fulfill({ response: res, json: { ...was, ...site, prefs: { ...was.prefs, ...(lang ? { lang } : {}) } } });
+  });
+}
+
+/** The standalone copy's page: it comes without the scripts of 賈維斯 (app/main.py, _page_without_jarvis). */
+const withoutJarvis = page => page.route(/^[^#?]*:\d+\/$/, async route => {
+  const res = await route.fetch();
+  await route.fulfill({ response: res, body: (await res.text()).replace(/<script src="\/assets\/js\/aipm[\w-]*\.js" defer><\/script>/g, '') });
+});
+
+module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis };

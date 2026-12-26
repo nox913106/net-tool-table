@@ -1,0 +1,52 @@
+/* What holds for every page made with Vue (ui/), whatever it shows. */
+const fs = require('fs');
+const path = require('path');
+const { test, expect, startWith } = require('./app');
+
+test('leaving a page ends it, and the next one is drawn', async ({ page }) => {
+  await page.goto('/#/help');
+  await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
+  for (const [hash, title] of [['#/projects', '專案總覽'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/help', '使用說明'], ['#/weekly', '每週回顧']]) {
+    await page.evaluate(h => { location.hash = h; }, hash);
+    await expect(page.locator('#view h1')).toHaveText(title);
+    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials/.test(hash) ? 1 : 0);
+  }
+  expect(await page.evaluate(() => { const box = document.querySelector('#view').firstElementChild; TTVue.leave(); return box.isConnected; })).toBe(true);   // nothing left to end
+});
+
+test('an error inside a page is a script error like any other', async ({ context, baseURL }) => {
+  await context.addCookies([{ name: 'tt_session', value: 'tok-boss', url: baseURL }]);
+  const page = await context.newPage(), errors = [];                                     // not the page of app.js: that one allows no error
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/#/help');
+  await expect(page.locator('.help-sec').first()).toBeVisible();
+  expect(errors).toEqual([]);
+  await page.evaluate(() => TTVue.show(document.querySelector('#view'), 'help', { sections: [{ id: 'x', title: 'x', items: [null] }] }));
+  await expect.poll(() => errors.length).toBeGreaterThan(0);
+  await page.evaluate(() => { location.hash = '#/projects'; });                           // and the portal goes on
+  await expect(page.locator('#view h1')).toHaveText('專案總覽');
+});
+
+/* nginx sends this rule with every page; the server of these tests is not behind nginx. What it forbids (a template
+   compiled in the browser needs eval) would only fail on the real server. */
+test('the pages keep to the content rules of nginx', async ({ page }) => {
+  const conf = fs.readFileSync(path.join(__dirname, '../../deploy/nginx/tool-table.conf'), 'utf8');
+  const csp = /add_header Content-Security-Policy "(default-src 'self';[^"]+)"/.exec(conf)[1];
+  expect(csp).toContain("script-src 'self';");
+  await page.route(/^[^#?]*:\d+\/$/, async route => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': csp } });
+  });
+  await page.addInitScript(() => { window.refused = []; document.addEventListener('securitypolicyviolation', e => window.refused.push(`${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}`)); });
+  await startWith(page, { vue_pages: true });
+  await page.goto('/#/help');
+  await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
+  for (const hash of ['#/tutorials', '#/', '#/board', '#/projects', '#/weekly', '#/mine']) {
+    await page.evaluate(h => { location.hash = h; }, hash);
+    await expect(page.locator('#view')).not.toContainText('載入中…');
+    await expect(page.locator('#view > *').first()).toBeVisible();
+  }
+  expect(await page.evaluate(() => window.refused)).toEqual([]);
+  // the rule is really on. Later, by the page itself: what page.evaluate runs directly is exempt
+  expect(await page.evaluate(() => new Promise(done => { setTimeout(() => { try { new Function(''); done('allowed'); } catch { done('refused'); } }); }))).toBe('refused');
+});

@@ -1331,6 +1331,7 @@
       { key: 'background', label: _t('背景'), type: 'seg', options: [['aurora', _t('戰術方格')], ['gradient', _t('方格（中央淡出）')], ['plain', _t('純色')]] },
       { key: 'density', label: _t('卡片密度'), type: 'seg', options: [['comfortable', _t('舒適')], ['compact', _t('緊湊')]] },
       { key: 'default_view', label: _t('預設顯示方式'), type: 'seg', options: [['grid', _t('格狀'), 'grid'], ['list', _t('清單'), 'list']] },
+      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('目前是「使用說明」與「教學影片」，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
     ] },
     { title: _t('頁首'), icon: 'monitor', fields: [
       { key: 'show_clock', label: _t('顯示時鐘'), type: 'switch' },
@@ -1409,7 +1410,7 @@
     function control(f) {
       const v = draft[f.key];
       switch (f.type) {
-        case 'switch': return switchCtl(v, f.label, x => set(f.key, x));
+        case 'switch': { const c = switchCtl(v, f.label, x => set(f.key, x)); return f.hint ? el('div', { class: 'switch-note' }, c, el('span', { class: 'hint', text: f.hint })) : c; }
         case 'text': { const i = el('input', { class: 'input', value: dflt(f.key, v) ?? '', placeholder: f.placeholder || '' }); i.addEventListener('input', () => set(f.key, i.value)); return field(f.label, i, f.hint); }
         case 'number': { const i = el('input', { class: 'input', type: 'number', min: '1', value: v ?? '' }); i.addEventListener('input', () => set(f.key, parseInt(i.value, 10) || 1)); return field(f.label, i, f.hint); }
         case 'seg': return el('div', { class: 'field' }, el('span', { class: 'field-label', text: f.label }), segmented(f.options, f.key === 'clock_style' && v === 'flip' ? 'hud' : v, x => set(f.key, x)), f.hint ? el('span', { class: 'hint', text: f.hint }) : null);

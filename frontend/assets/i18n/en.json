@@ -2901,5 +2901,7 @@
  "正在從伺服器下載…": "Downloading from the server…",
  "正在從伺服器下載… {0}%": "Downloading from the server… {0}%",
  "下載失敗": "Download failed",
- "下載沒有完成：{0}": "The download did not finish: {0}"
+ "下載沒有完成：{0}": "The download did not finish: {0}",
+ "使用 Vue 新版頁面（試用）": "Use the new Vue pages (trial)",
+ "目前是「使用說明」與「教學影片」，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效": "Currently Help and Tutorial videos; they look and work the same as before. If a new page has a problem, turn this off to go back to the previous one. Takes effect after reloading the page"
 }

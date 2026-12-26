@@ -296,7 +296,8 @@ app/                        後端（FastAPI + SQLite）
     ├── auth_links.py       快速連結
     ├── search.py           圖示上傳 / 改名 / 刪除
     └── settings.py         設定、匯出 / 匯入
-frontend/                   前端（無框架、無建置步驟）
+frontend/                   前端（伺服器與單機版都不需要建置）
+ui/                         用 Vue 做的頁面的原始碼，編譯到 frontend/assets/vue（見 ui/README.md）
 ├── index.html              入口
 ├── admin.html              管理後台
 ├── apidocs.html            API 文件（Swagger UI）

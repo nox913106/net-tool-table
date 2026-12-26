@@ -9,6 +9,8 @@
 
   function render(view, anchor) {
     const secs = content();
+    // the page made with Vue (ui/src/pages/Help.vue), unless an administrator switched back; below: the page before it
+    if (window.TTVue && TTProfile.vuePages) { TTVue.show(view, 'help', { anchor, sections: secs, jarvis: !!window.TTAIPM, videos: !!window.TTTutorials?.on }); return; }
     const q = el('input', { class: 'input', type: 'search', placeholder: _t('搜尋說明…'), 'aria-label': _t('搜尋說明') });
     const openAll = el('button', { class: 'btn', type: 'button', text: _t('全部展開') });
     const closeAll = el('button', { class: 'btn', type: 'button', text: _t('全部收合') });
