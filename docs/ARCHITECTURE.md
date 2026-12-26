@@ -100,7 +100,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 
 ### 3.2 前端（部署時不需要建置）
 
-**Vue 試用中：**「使用說明」與「教學影片」兩頁改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
+**Vue 試用中：**「使用說明」、「教學影片」與後台「帳號管理」三頁改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
 
 其餘前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
 

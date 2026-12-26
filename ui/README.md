@@ -2,7 +2,9 @@
 
 `ui/src` 是原始碼，編譯後的檔案在 `frontend/assets/vue`，兩邊都要提交。伺服器和單機版只用編譯後的檔案，不需要 Node。
 
-目前有兩頁：`Help.vue`（使用說明）、`Tutorials.vue`（教學影片）。其他頁面仍是 `frontend/assets/js` 裡的程式。
+目前有三頁：`Help.vue`（使用說明）、`Tutorials.vue`（教學影片）、`Users.vue`（後台的帳號管理，一列是 `UserRow.vue`）。其他頁面仍是 `frontend/assets/js` 裡的程式。
+
+`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`SearchBox`、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。
 
 ## 改完要做的事
 
@@ -22,12 +24,16 @@ npm run build
 
 ## 規則
 
-- **共用的東西從 `src/tt.js` import**（`api`、`store`、`_t`、`Icon`），不要直接用全域變數，打錯字才檢查得出來。
+- **共用的東西從 `src/tt.js` import**（`api`、`store`、`toast`、`_t`、`Icon`、`Avatar`…），不要直接用全域變數，打錯字才檢查得出來。
 - **文字一律用 `_t('中文')`**，英文加在 `frontend/assets/i18n/en.json`。`python3 scripts/i18n.py check` 會找出沒包 `_t` 的中文。
 - **樣式沿用現有的 CSS class**，不在 `.vue` 裡寫 `<style>`。
 - **隱藏用 `:hidden`**，不用 `v-show`：現有的 CSS 認的是 `[hidden]`。
 - **輸入框用 `SearchBox` 的寫法**（`:value` 加 `@input`），不要直接用 `v-model`：它會等輸入法選完字才更新。
-- **離開頁面時要停的事**（計時、輪詢）放在 `onBeforeUnmount`。`portal.js` 的 `route()` 每次換頁都會呼叫 `TTVue.leave()`。
+- **離開頁面時要停的事**（計時、輪詢）放在 `onBeforeUnmount`。`portal.js` 和 `admin.js` 的 `route()` 每次換頁都會呼叫 `TTVue.leave()`。等伺服器回答的程式也一樣：回答到的時候，頁面可能已經換了。
+- **重新讀取資料時只換資料**，不要重新掛載頁面，也不要重排畫面上的列：使用者可能正在打字。
+- **立即儲存的欄位**照 `Users.vue` 的 `save()`：先顯示新的值，同一筆資料的變更排隊送出，被拒絕就拿掉，畫面自然回到真正的值。
+- **元件裡有 `<Teleport>` 時**，外面給的 `class` 不會自動套上，要自己寫 `v-bind="$attrs"`（見 `PersonSearch.vue`）。
+- **用 `focusout` 收起東西時**要先看是誰失去焦點：Vue 換掉剛按下的按鈕，也會觸發它（見 `UserRow.vue`）。
 - 不能用需要在瀏覽器裡編譯的寫法（字串 template）：nginx 的內容安全規則會擋下。
 
 ## 換一個舊頁面

@@ -475,7 +475,7 @@
       if (archived) bell.hidden = true;
       else api(`/api/tasks/${id}/watch`).then(w => { bell.value = w.mode; bell.title += w.default ? _t("\n（目前是預設值：{0}）", w.lead ? _t('負責人預設「全部」') : _t('參與者預設「只跟我有關」')) : ''; }).catch(() => { bell.hidden = true; });
       bell.addEventListener('change', async () => {
-        try { await api(`/api/tasks/${id}/watch`, { method: 'PUT', body: { mode: bell.value } }); toast(_t('已更新這個專案的通知設定'), 'success'); }
+        try { await api(`/api/tasks/${id}/watch`, { method: 'PUT', body: { mode: bell.value } }); toast(_t('已更新這個專案的通知設定')); }
         catch (e) { toast(e.message, 'error'); }
       });
       head.replaceChildren(

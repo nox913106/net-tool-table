@@ -1,11 +1,12 @@
 /* The pages made with Vue. The rest of the portal shows one with TTVue.show(view, 'help', { … }).
-   route() in portal.js calls TTVue.leave() before every page change: the other pages only replace what is in the
+   route() in portal.js and in admin.js calls TTVue.leave() before every page change: the other pages only replace what is in the
    view, which would leave the Vue page running. */
 import { createApp } from 'vue';
 import Help from './pages/Help.vue';
 import Tutorials from './pages/Tutorials.vue';
+import Users from './pages/Users.vue';
 
-const PAGES = { help: Help, tutorials: Tutorials };
+const PAGES = { help: Help, tutorials: Tutorials, users: Users };
 let app = null;
 
 function leave() {

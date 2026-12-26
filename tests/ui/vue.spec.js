@@ -33,7 +33,7 @@ test('the pages keep to the content rules of nginx', async ({ page }) => {
   const conf = fs.readFileSync(path.join(__dirname, '../../deploy/nginx/tool-table.conf'), 'utf8');
   const csp = /add_header Content-Security-Policy "(default-src 'self';[^"]+)"/.exec(conf)[1];
   expect(csp).toContain("script-src 'self';");
-  await page.route(/^[^#?]*:\d+\/$/, async route => {
+  await page.route(/^[^#?]*:\d+\/(admin)?$/, async route => {
     const res = await route.fetch();
     await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': csp } });
   });
@@ -46,6 +46,9 @@ test('the pages keep to the content rules of nginx', async ({ page }) => {
     await expect(page.locator('#view')).not.toContainText('載入中…');
     await expect(page.locator('#view > *').first()).toBeVisible();
   }
+  expect(await page.evaluate(() => window.refused)).toEqual([]);
+  await page.goto('/admin#users');
+  await expect(page.locator('.vue-page .users-row').nth(1)).toBeVisible();
   expect(await page.evaluate(() => window.refused)).toEqual([]);
   // the rule is really on. Later, by the page itself: what page.evaluate runs directly is exempt
   expect(await page.evaluate(() => new Promise(done => { setTimeout(() => { try { new Function(''); done('allowed'); } catch { done('refused'); } }); }))).toBe('refused');

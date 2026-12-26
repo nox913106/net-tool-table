@@ -654,7 +654,7 @@ body.link-dragging .quick-admin { outline: 2px dashed var(--accent-line); outlin
 .ai-result-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .ai-result-text { white-space: pre-wrap; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
 .ai-result.fail .ai-result-text { color: var(--danger); }
-.stage-body > .panel, .sys-grid > .panel { min-width: 0; }
+:is(.stage-body, .stage-body > .vue-page) > .panel, .sys-grid > .panel { min-width: 0; }
 .adm-scroll { max-width: 100%; position: relative; }
 .adm-card-head > .select { width: auto; flex: 0 1 280px; min-width: 0; }
 .sys-sub { font-size: 14px; margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }

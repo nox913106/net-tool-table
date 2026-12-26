@@ -180,7 +180,7 @@
         const a = el('a', { href: url, download: name });
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
-        toast(_t('已產出日報：{0}', name), 'success');
+        toast(_t('已產出日報：{0}', name));
       } catch (e) { toast(_t('產出失敗：') + e.message, true); }
       go.disabled = false; go.innerHTML = was;
     });

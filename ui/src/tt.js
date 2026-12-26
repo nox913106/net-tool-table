@@ -2,8 +2,10 @@
    Import from here, not from the globals, so that a wrong name is found by npm run lint. */
 import { h } from 'vue';
 
-export const { api, store, svg } = TT;
+export const { api, store, svg, esc, toast, nameOf, utcLocalFull } = TT;
 export const _t = window._t;
+
+const attrs = e => Object.fromEntries([...e.attributes].map(a => [a.name, a.value]));
 
 /** The line icons of common.js: <Icon name="play" /> is the same <svg> as TT.svg('play'). */
 const made = new Map();
@@ -12,8 +14,15 @@ export function Icon({ name }) {
     const t = document.createElement('template');
     t.innerHTML = svg(name);
     const s = t.content.firstChild;
-    made.set(name, { ...Object.fromEntries([...s.attributes].map(a => [a.name, a.value])), innerHTML: s.innerHTML });
+    made.set(name, { ...attrs(s), innerHTML: s.innerHTML });
   }
   return h('svg', made.get(name));
 }
 Icon.props = ['name'];
+
+/** The round initials of a person, as TT.avatar draws them. */
+export function Avatar({ of, size }) {
+  const a = TT.avatar(of, size);
+  return h('span', attrs(a), a.textContent);
+}
+Avatar.props = ['of', 'size'];

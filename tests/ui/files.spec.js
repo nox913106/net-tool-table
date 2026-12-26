@@ -9,18 +9,20 @@ const read = f => fs.readFileSync(path.join(FRONT, f), 'utf8');
 test('every file of the offline copy exists, and every script of the main pages is in it', async ({ page }) => {
   const shell = eval(/const SHELL = (\[[\s\S]*?\]);/.exec(read('sw.js'))[1]);
   for (const f of shell) expect((await page.request.get(f)).status(), f).toBe(200);
-  const loaded = new Set();
-  const add = f => {                                     // a script and the modules it imports
-    if (loaded.has(f)) return;
-    loaded.add(f);
-    for (const m of read(f).matchAll(/^(?:import|export)\b[^;]*?\bfrom ?['"]\.\/([^'"]+)['"]/gm)) add(`${path.posix.dirname(f)}/${m[1]}`);
-  };
-  for (const html of ['index.html', 'admin.html']) for (const m of read(html).matchAll(/<script [^>]*src="([^"]+)"/g)) add(m[1]);
-  const modules = [...loaded].filter(f => /\/board-|\/vue\.js$/.test(f));
-  expect(modules).toContain('/assets/vue/vue.js');
-  expect(modules.length).toBeGreaterThan(5);
-  expect(modules.filter(f => !read('index.html').includes(`<link rel="modulepreload" href="${f}">`)), 'not preloaded in index.html (one more round trip)').toEqual([]);
-  expect([...loaded].filter(f => !shell.includes(f)), 'not in SHELL of sw.js').toEqual([]);
+  for (const [html, least] of [['index.html', 6], ['admin.html', 1]]) {
+    const loaded = new Set();
+    const add = f => {                                   // a script and the modules it imports
+      if (loaded.has(f)) return;
+      loaded.add(f);
+      for (const m of read(f).matchAll(/^(?:import|export)\b[^;]*?\bfrom ?['"]\.\/([^'"]+)['"]/gm)) add(`${path.posix.dirname(f)}/${m[1]}`);
+    };
+    for (const m of read(html).matchAll(/<script [^>]*src="([^"]+)"/g)) add(m[1]);
+    const modules = [...loaded].filter(f => /\/board-|\/vue\.js$/.test(f));
+    expect(modules).toContain('/assets/vue/vue.js');
+    expect(modules.length).toBeGreaterThanOrEqual(least);
+    expect(modules.filter(f => !read(html).includes(`<link rel="modulepreload" href="${f}">`)), `not preloaded in ${html} (one more round trip)`).toEqual([]);
+    expect([...loaded].filter(f => !shell.includes(f)), 'not in SHELL of sw.js').toEqual([]);
+  }
 });
 
 /* The two dialogs of the board are made of parts that share an object (dlg, th, nav). A name misspelt there is only "undefined"

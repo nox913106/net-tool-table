@@ -260,6 +260,7 @@
     currentPanel = panel.id;
     document.querySelectorAll('.rail-item').forEach(a => a.classList.toggle('active', a.dataset.panel === panel.id));
 
+    window.TTVue?.leave();                         // a page made with Vue ends here
     const stage = $('stage');
     const head = el('header', { class: 'stage-head' },
       el('div', {},
@@ -1331,7 +1332,7 @@
       { key: 'background', label: _t('背景'), type: 'seg', options: [['aurora', _t('戰術方格')], ['gradient', _t('方格（中央淡出）')], ['plain', _t('純色')]] },
       { key: 'density', label: _t('卡片密度'), type: 'seg', options: [['comfortable', _t('舒適')], ['compact', _t('緊湊')]] },
       { key: 'default_view', label: _t('預設顯示方式'), type: 'seg', options: [['grid', _t('格狀'), 'grid'], ['list', _t('清單'), 'list']] },
-      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('目前是「使用說明」與「教學影片」，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
+      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('目前是「使用說明」、「教學影片」與後台「帳號管理」，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
     ] },
     { title: _t('頁首'), icon: 'monitor', fields: [
       { key: 'show_clock', label: _t('顯示時鐘'), type: 'switch' },
@@ -1667,6 +1668,7 @@
 
   async function renderUsers() {
     const body = $('stage-body');
+    if (window.TTVue && TTProfile.vuePages) { TTVue.show(body, 'users'); return; }
     let data;
     try { data = await api('/api/users'); } catch (e) { body.append(el('p', { class: 'hint', text: e.message })); return; }
     const filter = el('input', { class: 'input', placeholder: _t('篩選帳號、姓名或部門…') });
@@ -1797,7 +1799,7 @@
     filter.addEventListener('input', paint);
     body.append(
       el('div', { class: 'users-tools' }, filter, summary),
-      TT.dirsyncBar(data.dirsync, () => route()),
+      TT.dirsyncBar(data.dirsync, () => { if (currentPanel === 'users') route(); }),      // the answer may come when another page is open: what is typed there stays
       addBox,
       list,
       el('table', { class: 'role-table' },

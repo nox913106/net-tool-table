@@ -1271,7 +1271,7 @@ const TT = (() => {
       try {
         const r = await api('/api/users/refresh', { method: 'POST', body });
         paintText(r);
-        toast(r.error ? r.error : _t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed), r.error ? true : 'success');
+        toast(r.error ? r.error : _t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed), !!r.error);
         after && after(r);
       } catch (e) { toast(e.message, true); }
       btn.disabled = false; btn.innerHTML = was;
@@ -1282,7 +1282,7 @@ const TT = (() => {
       text.textContent = _t('正在從 AD 讀取最新資料…');
       api('/api/users/refresh-if-stale', { method: 'POST' }).then(r => {
         btn.disabled = false;
-        if (r && !r.skipped) { paintText(r); if (r.changed) { toast(_t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed), 'success'); after && after(r); } }
+        if (r && !r.skipped) { paintText(r); if (r.changed) { toast(_t('已從 AD 更新：檢查 {0} 人，變動 {1} 人', r.checked, r.changed)); after && after(r); } }
         else paintText(L);
       }).catch(() => { btn.disabled = false; paintText(L); });
     }

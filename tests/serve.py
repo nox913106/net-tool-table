@@ -28,6 +28,8 @@ PEOPLE = {
     # these two change their own language and board view, which are kept with the account: the other tests must not get them
     "kim": ("測試戊", "工程部", "board_admin", 1),
     "lee": ("測試己", "工程部", "board_admin", 1),
+    "mia": ("測試庚", "法務部", "guest", 0),        # these two are changed by the tests of 帳號管理, one by each version of the page
+    "ned": ("測試辛", "法務部", "guest", 0),
 }
 
 
