@@ -25,13 +25,44 @@ test('a link that is added is there at once', async ({ page, api, name }) => {
 });
 
 test('a change made elsewhere shows, and the page stays where it was', async ({ page, api, name }) => {
-  await page.setViewportSize({ width: 390, height: 400 });
+  await page.setViewportSize({ width: 390, height: 500 });
   const f = await folder(page, api, name);
-  await page.locator('#view').evaluate(v => { v.style.minHeight = '1500px'; window.scrollTo(0, 300); });
+  for (let i = 0; i < 12; i++) await api.call('POST', '/api/my/nodes', { name: `${name}-${i}`, node_type: 'link', url: 'https://example.com/' + i, parent_id: f.box.id });
+  await live(page);
+  await expect(page.locator('#view')).toContainText(name + '-11');
+  await page.evaluate(() => window.scrollTo(0, 300));
   await f.rename(name + '-丙');
   await live(page);
   await expect(page.locator('#view')).toContainText(name + '-丙');
   expect(await page.evaluate(() => window.scrollY)).toBe(300);
+});
+
+test('the home page: after an edit made here, but not under what is being typed when someone else changes something', async ({ page, api, name }) => {
+  const f = await folder(page, api, name);
+  await page.goto('/#/');
+  await expect(page.locator('#view')).toContainText(name);
+  await page.locator('#view > *').first().evaluate(x => { x.mine = true; });
+  await api.call('PUT', '/api/my/nodes/' + f.box.id, { name: name + '-改' });
+  await live(page);
+  await page.waitForTimeout(150);
+  expect(await page.locator('#view > *').first().evaluate(x => x.mine)).toBe(true);
+  await page.evaluate(() => { window.scrollTo(0, 200); window.was = window.scrollY; return TTPortal.reloadTree(); });
+  await expect(page.locator('#view')).toContainText(name + '-改');
+  expect(await page.evaluate(() => window.scrollY - window.was)).toBe(0);
+});
+
+test('on a phone, a link added from the side menu leaves the menu open', async ({ page, api, name }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await folder(page, api, name);
+  await page.getByRole('button', { name: '開啟選單' }).click();
+  await page.locator('.sidebar').getByRole('button', { name: '新增個人連結或資料夾' }).click();
+  const dialog = page.getByRole('dialog', { name: '新增個人連結' });
+  await dialog.getByLabel('名稱').fill(name + '-戊');
+  await dialog.getByLabel('網址').fill('https://example.com/c');
+  await dialog.locator('.modal-foot .btn-primary').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.sidebar')).toContainText(name + '-戊');
+  expect(await page.evaluate(() => document.body.classList.contains('nav-open'))).toBe(true);
 });
 
 test('not under an open dialog', async ({ page, api, name }) => {

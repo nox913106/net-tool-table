@@ -1348,12 +1348,15 @@
     indexTree(tree);
     buildTree();
     buildFilters();
-    // the pages that show links and folders are drawn again; not under an open dialog (the search is always there, hidden)
-    if (rerender && /^(#?\/?|#\/(favorites|recent|(f|search|icon)\/.*))$/.test(location.hash) && !document.querySelector('.modal:not([hidden])')) {
-      const y = window.scrollY;
-      route();
-      window.scrollTo({ top: y });
-    }
+    // The pages of links and folders are drawn again, and after an edit made here the home page too (it has the board, where
+    // something may be half typed); not under an open dialog (the search is always there, hidden).
+    const shows = /^#\/(favorites|recent|(f|search|icon)\/.*)$/.test(location.hash) || (rerender === true && /^(#\/?)?$/.test(location.hash));
+    if (!rerender || !shows || document.querySelector('.modal:not([hidden])')) return;
+    const y = window.scrollY, menu = document.body.classList.contains('nav-open');
+    route();
+    $('view').classList.remove('enter');
+    document.body.classList.toggle('nav-open', menu);
+    window.scrollTo({ top: y });
   }
   window.TTPortal = { reloadTree };
 

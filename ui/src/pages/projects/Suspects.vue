@@ -9,7 +9,9 @@ const list = shallowRef([]), busy = reactive(new Set());
 let turn = 0;
 watch(() => props.cards, async () => {             // the board has been read again
   const my = ++turn, got = await api('/api/tasks/projects/suspected').catch(() => []);
-  if (my === turn) list.value = got;
+  if (my !== turn) return;
+  list.value = got;
+  busy.clear();
 }, { immediate: true });
 
 async function turnInto(x) {

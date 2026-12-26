@@ -167,6 +167,23 @@ for (const vue of [true, false]) {
         await expect(titles(page)).toHaveText(['還沒排日期', '機房搬遷', '網路更新'], { timeout: 2500 });
       });
 
+      test('pressed again before the new order is on the page: two places too', async ({ page }) => {
+        older();
+        const on = kept3(), now3 = on['GET /api/tasks/projects/analysis'], wait = later();
+        const s = await open(page, { on });
+        const up = row(page, '還沒排日期').getByLabel('往前');
+        await expect(up).toBeEnabled();
+        on['GET /api/tasks/projects/analysis'] = () => { const was = now3(); return wait.promise.then(() => was); };   // as it was when it was asked for
+        s.on['GET /api/tasks/projects/analysis'] = on['GET /api/tasks/projects/analysis'];
+        const reads = s.asked.length;
+        await up.click();
+        await expect.poll(() => s.asked.length).toBeGreaterThan(reads);                     // the first one is kept, and being read
+        await up.click();
+        wait.now();
+        await expect(titles(page)).toHaveText(['還沒排日期', '機房搬遷', '網路更新'], { timeout: 2500 });
+        expect(s.sent.map(x => x[1].ids)).toEqual([[10, 30, 20], [30, 10, 20]]);
+      });
+
       test('refused: it is said why, and nothing moves', async ({ page }) => {
         await open(page, { on: { 'POST /api/tasks/projects/order': { refuse: '只有主管可以調整' } } });
         await row(page, '機房搬遷').getByLabel('往後').click();

@@ -24,20 +24,23 @@ const span = computed(() => {
 const open = p => { location.hash = `#/project/${p.id}`; };
 
 // ------------------------------------------------------------------ ▲▼
-let order = null, sending = Promise.resolve(), last = 0, moved = false;    // order: asked for, not here yet
-async function move(p, d) {
+let order = null, sending = Promise.resolve(), last = 0, moved = false;    // order: asked for, not on the page yet
+function move(p, d) {
   const all = order || props.a.projects.map(x => x.id), some = all.filter(id => shown({ id }));
   const other = some[some.indexOf(p.id) + d];      // the neighbour among the shown ones
   if (other === undefined) return;
   const my = ++last, ids = order = all.map(id => id === p.id ? other : id === other ? p.id : id);
-  sending = sending.then(() => api('/api/tasks/projects/order', { method: 'POST', body: { ids } })).then(() => { moved = true; }, e => toast(e.message, true));
-  await sending;
-  if (my !== last) return;                         // pressed again meanwhile: that one goes on
-  order = null;
-  if (!moved) return;
-  moved = false;
-  await props.board.projectAnalysis(true).catch(() => {});
-  props.read();
+  sending = sending.then(async () => {             // one after the other, so that the last one is what is kept and shown
+    try {
+      await api('/api/tasks/projects/order', { method: 'POST', body: { ids } });
+      moved = true;
+    } catch (e) { toast(e.message, true); }
+    if (moved && my === last) await props.board.projectAnalysis(true).catch(() => {});
+    if (moved && my === last) await props.read();
+    if (my !== last) return;                       // pressed again meanwhile: that one goes on
+    order = null;
+    moved = false;
+  });
 }
 // A line that changes its place would lose the focus; and ▲ is off when it is the first one: ▼ then.
 const table = ref(null);
