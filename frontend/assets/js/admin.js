@@ -35,9 +35,17 @@
   ];
   // made with Vue (ui/src/admin), with what each takes from here; below are the same pages as they were before
   const VUE_PAGES = {
+    get content() { return { confirmDialog, site: SITE, drops: DROPS }; }, get quick() { return { confirmDialog, site: SITE, drops: DROPS }; }, get icons() { return { confirmDialog, site: SITE, drops: DROPS }; },
     status: { healthBanner }, auth: {}, org: { confirmDialog }, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, delivery: {},
     tls: { confirmDialog, get auth() { return !!state.me?.auth; } }, ai: { confirmDialog, get auth() { return !!state.me?.auth; } }, sysinfo: {}, versions: { confirmDialog },
   };
+  /** The folders, links, icons and settings: read here, because the pages below use them too. A page made with Vue sets `told` to hear of it when they are read again. */
+  const SITE = {
+    get tree() { return state.tree; }, get icons() { return state.icons; }, get settings() { return state.settings; }, get auth() { return !!state.me?.auth; }, get local() { return local; },
+    set dirty(v) { state.dirty = v; }, told: null, read: () => loadTree(), readIcons: () => loadIcons(), upload: files => uploadIcons(files), autoIcon: target => autoIcon(target),
+  };
+  /** What is dropped from outside the page. adds: it is something to add; own: a page's own item is being dragged; read: what it is, for a new item; link: only a link; take: the page has dealt with it. */
+  const DROPS = { adds: e => isAddDrag(e), own: id => { dragId = id; }, read: e => readDrop(e), link: e => takeDroppedLink(e), take: e => { e.preventDefault(); linkDropHandled = true; } };
   const GROUPS = { portal: _t('入口網站'), system: _t('系統設定') };
   // a setting still at the server's default (搜尋…, 快速篩選, 群組 …) is shown in the reader's language
   const dflt = (k, v) => (v && v === state.defaults[k] ? _t(v) : v);
@@ -160,21 +168,25 @@
     return link;
   }
 
-  /** Handle a drop (link or local file) → open the create dialog in `parentId` */
-  async function dropToCreate(e, parentId) {
+  /** What was dropped (link or local file), for createNode; null, after saying why, when it cannot be added */
+  async function readDrop(e) {
     if (TT.isFileDrag(e)) {
       e.preventDefault();
       linkDropHandled = true;
       document.body.classList.remove('link-dragging');
       clearDrop();
-      if (!local.allowed) { toast(local.enabled ? _t('拖曳程式只能在執行單機版的那台電腦上使用') : _t('拖曳程式需要 Windows 單機版'), true); return; }
+      if (!local.allowed) { toast(local.enabled ? _t('拖曳程式只能在執行單機版的那台電腦上使用') : _t('拖曳程式需要 Windows 單機版'), true); return null; }
       const file = e.dataTransfer.files[0];
-      if (!file) return;
-      try { createNode(parentId, await TT.inspectDroppedFile(file)); } catch (err) { toast(err.message, true); }
-      return;
+      if (!file) return null;
+      try { return await TT.inspectDroppedFile(file); } catch (err) { toast(err.message, true); return null; }
     }
     const link = takeDroppedLink(e);
-    if (link) createNode(parentId, { kind: 'url', name: link.title, url: link.url });
+    return link && { kind: 'url', name: link.title, url: link.url };
+  }
+  /** Handle a drop → open the create dialog in `parentId` */
+  async function dropToCreate(e, parentId) {
+    const what = await readDrop(e);
+    if (what) createNode(parentId, what);
   }
 
   /** Automatic icon: program's own icon, or the website's icon */
@@ -227,10 +239,12 @@
     });
     walk(tree, null);
     if (state.selected && !state.byId.has(state.selected)) state.selected = null;
+    SITE.told?.();
   }
 
   async function loadIcons() {
     state.icons = await api('/api/icons');
+    SITE.told?.();
   }
 
   const isFolder = n => n.node_type === 'folder';
@@ -1273,7 +1287,7 @@
     drop.addEventListener('click', () => input.click());
     ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
     ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
-    drop.addEventListener('drop', async e => { e.preventDefault(); await uploadIcons(e.dataTransfer.files); paint(); });
+    drop.addEventListener('drop', async e => { DROPS.take(e); await uploadIcons(e.dataTransfer.files); paint(); });
 
     const grid = el('div', { class: 'icon-gallery' });
     const count = el('span', { class: 'hint' });

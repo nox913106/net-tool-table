@@ -4,8 +4,11 @@ import Ai from './admin/Ai.vue';
 import Audit from './admin/Audit.vue';
 import Auth from './admin/Auth.vue';
 import Backup from './admin/Backup.vue';
+import Content from './admin/content/Content.vue';
 import Delivery from './admin/Delivery.vue';
+import Icons from './admin/Icons.vue';
 import Org from './admin/org/Org.vue';
+import Quick from './admin/Quick.vue';
 import Reports from './admin/Reports.vue';
 import Status from './admin/Status.vue';
 import SysInfo from './admin/SysInfo.vue';
@@ -15,6 +18,6 @@ import Users from './admin/Users.vue';
 import Versions from './admin/Versions.vue';
 
 provide({
-  ai: Ai, audit: Audit, auth: Auth, backup: Backup, delivery: Delivery, org: Org, reports: Reports, status: Status, sysinfo: SysInfo, tls: Tls,
-  tutorials: Tutorials, users: Users, versions: Versions,
+  ai: Ai, audit: Audit, auth: Auth, backup: Backup, content: Content, delivery: Delivery, icons: Icons, org: Org, quick: Quick, reports: Reports, status: Status,
+  sysinfo: SysInfo, tls: Tls, tutorials: Tutorials, users: Users, versions: Versions,
 });

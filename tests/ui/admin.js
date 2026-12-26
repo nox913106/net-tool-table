@@ -43,4 +43,19 @@ function later() {
 
 const toast = (page, text) => expect(page.locator('.toast', { hasText: text })).toBeVisible();
 
-module.exports = { openAdmin, go, later, toast };
+/** What came from the server is on the page. */
+const drawn = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+
+/** Something from outside the page is dropped there: { url, title } a link of the browser, { file: name }, or { text }. */
+const dropOn = (to, what) => to.evaluate((x, { url, title, file, text }) => {
+  const dt = new DataTransfer();
+  if (file) dt.items.add(new File(['x'], file));
+  if (url) { dt.setData('text/uri-list', url); dt.setData('text/html', `<a href="${url}">${title || ''}</a>`); }
+  if (text) dt.setData('text/plain', text);
+  for (const type of ['dragenter', 'dragover', 'drop']) x.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+}, what);
+
+/** Every icon of the library has a picture (the server of the tests has none). */
+const picture = page => page.route('**/resource/icon/**', r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="teal"/></svg>' }));
+
+module.exports = { openAdmin, go, later, toast, drawn, dropOn, picture };
