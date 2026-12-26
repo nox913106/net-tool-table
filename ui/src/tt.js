@@ -3,7 +3,7 @@
 import { h } from 'vue';
 
 export const { api, store, svg, esc, toast, nameOf, utcLocalFull } = TT;
-export const { isIconFile, iconUrl, initials, isProgram, programPath, looksLikePath, isLinkDrag, isFileDrag, guessIcon, fetchSiteIcon } = TT;
+export const { isIconFile, iconUrl, initials, isProgram, programPath, looksLikePath, isLinkDrag, isFileDrag, guessIcon, fetchSiteIcon, tagHue } = TT;
 export const _t = window._t;
 
 const attrs = e => Object.fromEntries([...e.attributes].map(a => [a.name, a.value]));

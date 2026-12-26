@@ -36,13 +36,16 @@
   // made with Vue (ui/src/admin), with what each takes from here; below are the same pages as they were before
   const VUE_PAGES = {
     get content() { return { confirmDialog, site: SITE, drops: DROPS }; }, get quick() { return { confirmDialog, site: SITE, drops: DROPS }; }, get icons() { return { confirmDialog, site: SITE, drops: DROPS }; },
+    get home() { return { site: SITE, kinds: SECTION_INFO }; }, get settings() { return { confirmDialog, site: SITE, groups: SETTINGS_GROUPS }; },
     status: { healthBanner }, auth: {}, org: { confirmDialog }, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, delivery: {},
     tls: { confirmDialog, get auth() { return !!state.me?.auth; } }, ai: { confirmDialog, get auth() { return !!state.me?.auth; } }, sysinfo: {}, versions: { confirmDialog },
   };
   /** The folders, links, icons and settings: read here, because the pages below use them too. A page made with Vue sets `told` to hear of it when they are read again. */
   const SITE = {
-    get tree() { return state.tree; }, get icons() { return state.icons; }, get settings() { return state.settings; }, get auth() { return !!state.me?.auth; }, get local() { return local; },
+    get tree() { return state.tree; }, get icons() { return state.icons; }, get settings() { return state.settings; }, get defaults() { return state.defaults; }, get auth() { return !!state.me?.auth; }, get local() { return local; },
     set dirty(v) { state.dirty = v; }, told: null, read: () => loadTree(), readIcons: () => loadIcons(), upload: files => uploadIcons(files), autoIcon: target => autoIcon(target),
+    save: values => saveSettings(values), preview: values => TT.applyAppearance({ ...state.settings, ...values }),
+    async reset() { state.settings = await api('/api/settings/reset', { method: 'POST' }); TT.applyAppearance(state.settings); paintBrand(); },
   };
   /** What is dropped from outside the page. adds: it is something to add; own: a page's own item is being dragged; read: what it is, for a new item; link: only a link; take: the page has dealt with it. */
   const DROPS = { adds: e => isAddDrag(e), own: id => { dragId = id; }, read: e => readDrop(e), link: e => takeDroppedLink(e), take: e => { e.preventDefault(); linkDropHandled = true; } };
@@ -291,7 +294,7 @@
     paintHealthBar();
     stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter');
 
-    if (window.TTVue && TTProfile.vuePages && panel.id in VUE_PAGES) { TTVue.show(body, panel.id, VUE_PAGES[panel.id]); return; }
+    if (window.TTVue && TTProfile.vuePages && panel.id in VUE_PAGES && TTVue.show(body, panel.id, VUE_PAGES[panel.id]) !== false) return;      // false: it cannot be drawn, so the one below
     ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
        org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
        reports: renderReports, tutorials: renderTutorials,
@@ -374,6 +377,8 @@
   }
 
   /** Card tag colours: every tag in use (plus ones already given a colour) with a colour picker each. */
+  /** A new shared window, today. Its id is made here: the work planned in it refers to that, so it must be the same in every save. */
+  const newWindow = () => { const d = new Date().toLocaleDateString('sv'); return { id: Math.random().toString(36).slice(2, 10), title: '', kind: 'outage', from: d, to: d, capacity: 1 }; };
   /** Shared windows: name, kind, from–to, how many projects may use it at once. */
   function windowsEditor(value, onChange) {
     let list = value.map(w => ({ ...w }));
@@ -399,7 +404,7 @@
             el('label', { class: 'win-cap' }, el('span', { text: _t('可容納') }), cap, el('span', { text: _t('個專案') }))));
       }), (() => {
         const add = el('button', { class: 'btn btn-sm', type: 'button', html: svg('plus') + _t('新增時段') });
-        add.addEventListener('click', () => { const d = new Date().toISOString().slice(0, 10); list.push({ title: '', kind: 'outage', from: d, to: d, capacity: 1 }); paint(); emit(); });
+        add.addEventListener('click', () => { list.push(newWindow()); paint(); emit(); });
         return add;
       })());
     }
@@ -1352,7 +1357,7 @@
       { key: 'background', label: _t('背景'), type: 'seg', options: [['aurora', _t('戰術方格')], ['gradient', _t('方格（中央淡出）')], ['plain', _t('純色')]] },
       { key: 'density', label: _t('卡片密度'), type: 'seg', options: [['comfortable', _t('舒適')], ['compact', _t('緊湊')]] },
       { key: 'default_view', label: _t('預設顯示方式'), type: 'seg', options: [['grid', _t('格狀'), 'grid'], ['list', _t('清單'), 'list']] },
-      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('部分頁面已改用 Vue 重做（使用說明、教學影片與後台的幾頁），外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
+      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('「使用說明」、「教學影片」與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
     ] },
     { title: _t('頁首'), icon: 'monitor', fields: [
       { key: 'show_clock', label: _t('顯示時鐘'), type: 'switch' },

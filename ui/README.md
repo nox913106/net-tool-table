@@ -7,13 +7,15 @@
 | 位置 | 頁面 | 編譯成 |
 |---|---|---|
 | `src/pages`（列在 `src/main.js`） | 入口網站：使用說明、教學影片 | `pages.js` |
-| `src/admin`（列在 `src/admin.js`） | 後台：內容、快速連結、圖示、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
+| `src/admin`（列在 `src/admin.js`） | 後台（全部）：內容、首頁版面、快速連結、圖示、外觀與設定、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
-兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。其他頁面仍是 `frontend/assets/js` 裡的程式。
+兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。入口網站的其他頁面仍是 `frontend/assets/js` 裡的程式。
 
-`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`HelpTip`（說明的驚嘆號）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）、`Tile`（圖示）、`IconField`（圖示欄位，會開 `IconPicker`）、`ColorPick`（顏色）。
+頁面第一次就畫不出來時，`TTVue.show()` 會回傳 `false`，由原本的程式改畫舊版；切回舊版的開關在「外觀與設定」，所以這一頁壞掉時也一定要打得開。
 
-入口的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。
+`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`ValueBox`（輸入的文字和存的值不同時用，例如數字）、`HelpTip`（說明的驚嘆號）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）、`Tile`（圖示）、`IconField`（圖示欄位，會開 `IconPicker`）、`ColorPick`（顏色）。
+
+入口的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。整頁一起儲存的頁面用 `src/admin/settings/form.js` 的 `useSettings()` 和 `SaveBar`；設定的項目和首頁的區塊種類仍列在 `admin.js`（`SETTINGS_GROUPS`、`SECTION_INFO`），新舊頁面共用。
 
 ## 改完要做的事
 

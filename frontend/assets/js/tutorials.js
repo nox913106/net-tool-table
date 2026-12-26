@@ -16,7 +16,7 @@
 
   async function render(view, want) {
     // the page made with Vue (ui/src/pages/Tutorials.vue), unless an administrator switched back; below: the page before it
-    if (window.TTVue && TTProfile.vuePages) { TTVue.show(view, 'tutorials', { want, fetchList }); return; }
+    if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'tutorials', { want, fetchList }) !== false) return;
     const stage = el('div', { class: 'tut-stage' });
     const list = el('ol', { class: 'tut-list' });
     const q = el('input', { class: 'input', type: 'search', placeholder: _t('搜尋影片…'), 'aria-label': _t('搜尋影片') });

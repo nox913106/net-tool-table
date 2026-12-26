@@ -133,6 +133,7 @@
  "{0}<span>把圖片拖到這裡上傳（PNG / JPG / SVG / WebP / GIF，5 MB 內）</span>": "{0}<span>Drag images here to upload (PNG / JPG / SVG / WebP / GIF, up to 5 MB)</span>",
  "拖曳排序；拖到資料夾中間＝放進資料夾。也可以把瀏覽器的網址或連結直接拖進來新增。": "Drag to reorder; drop onto the middle of a folder to put it inside. You can also drag a browser address or link here to add it.",
  "{0}<span>拖曳排序；拖到資料夾中間＝放進資料夾。也可以把瀏覽器的網址或連結直接拖進來新增。</span>": "{0}<span>Drag to reorder; drop onto the middle of a folder to put it inside. You can also drag a browser address or link here to add it.</span>",
+ "有尚未儲存的變更": "Unsaved changes",
  "{0}<span>有尚未儲存的變更</span>": "{0}<span>Unsaved changes</span>",
  "{0}<span>這裡只有你看得到：放自己常用的連結，{1}。也可以把網址直接拖進來。</span>": "{0}<span>Only you can see this: keep your own links here, {1}. You can also drag an address straight in.</span>",
  "{0}{1} 天": "{0}{1} {1|day|days}",
@@ -2907,5 +2908,5 @@
  "下載失敗": "Download failed",
  "下載沒有完成：{0}": "The download did not finish: {0}",
  "使用 Vue 新版頁面（試用）": "Use the new Vue pages (trial)",
- "部分頁面已改用 Vue 重做（使用說明、教學影片與後台的幾頁），外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效": "Some pages are made with Vue (Help, Tutorial videos and several administration pages); they look and work the same as before. If a new page has a problem, turn this off to go back to the previous one. Takes effect after reloading the page"
+ "「使用說明」、「教學影片」與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效": "Help, Tutorial videos and the whole administration are now made with Vue; they look and work the same as before. If a new page has a problem, turn this off to go back to the previous one. Takes effect after reloading the page"
 }
