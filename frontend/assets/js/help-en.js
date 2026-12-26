@@ -447,7 +447,7 @@ window.TT_HELP_EN = [
   {
     id: 'mine', icon: 'bell', title: 'My work, notifications and radar',
     items: [
-      { h: 'My work', b: '“My work” in the sidebar: everything assigned to you across projects and ops cards, grouped into overdue, today, within 3 days, this week and later, showing which project and level each comes from. Click one to open it.' },
+      { h: 'My work', b: '“My work” in the sidebar: everything assigned to you across projects and ops cards, grouped into overdue, today, this week (within 7 days), later and no date, showing which project and level each comes from. Click one to open it.' },
       { h: '🔔 Reminders', b: 'The 🔔 in the header: assignments, @mentions, new comments, project notifications, and due, overdue and time-to-start reminders. Click one to open its card or project; “Mark all read” clears them.' },
       { h: 'Desktop notifications', b: 'The first time you are asked whether to allow browser notifications; once allowed, due times and reminders show a system notification (administrators can turn this off).' },
       { h: 'Overdue reminder', b: 'Every morning (09:30 by default) a dialog lists all overdue cards so you can close or open them right away.' },

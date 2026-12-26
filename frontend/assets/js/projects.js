@@ -98,12 +98,14 @@
   }
 
   // ---------------------------------------------------------------- my work (every source)
-  async function myItems() {
-    const rows = await TTBoard.ganttRows().catch(() => []);
+  /** strict: throws when the subtasks cannot be read; otherwise the list is made without them. */
+  async function myItems(strict = false) {
+    const rows = await TTBoard.ganttRows().catch(e => { if (strict) throw e; return []; });
     const id = me();
     const cards = new Map(TTBoard.tasks.map(t => [t.id, t]));
     const hasKids = new Set(rows.map(r => r.card));
     const out = [];
+    const now = card => TTBoard.find(card.id) || card;  // it may have been saved since
     const pathOf = (r, byId) => { const p = []; for (let c = r, n = 0; c && n < 1000; c = c.parent ? byId.get(c.parent) : null, n++) p.unshift(c.id); return p; };
     const byId = new Map(rows.map(r => [r.id, r]));
     const codeIn = new Map();                           // card id → (subtask id → outline number)
@@ -117,17 +119,17 @@
       const card = cards.get(r.card);
       if (!card) return;
       const proj = isProject(card) ? card : card.project_id ? cards.get(card.project_id) : null;
-      out.push({ kind: proj ? 'proj' : 'ops', title: r.title, due: r.due_at, status: r.status,
+      out.push({ key: 's:' + r.id, kind: proj ? 'proj' : 'ops', title: r.title, due: r.due_at, status: r.status,
         src: proj ? `${proj.title}${card.id !== proj.id ? ` › ${card.title}` : ''} › ${codeOf(r)}` : _t("一般卡「{0}」› 子任務", card.title),
-        open: () => TTBoard.openNavigator(card, pathOf(r, byId)) });
+        open: () => TTBoard.openNavigator(now(card), pathOf(r, byId)) });
     });
     TTBoard.tasks.forEach(t => {
       if (CLOSED.has(t.status) || isProject(t) || hasKids.has(t.id)) return;
       const mine = id == null ? true : (t.assignees || []).some(p => p.id === id) || (!(t.assignees || []).length && t.owner?.id === id);
       if (!mine) return;
       const proj = t.project_id ? cards.get(t.project_id) : null;
-      out.push({ kind: proj ? 'proj' : 'ops', title: t.title, due: t.due_at, status: t.status,
-        src: proj ? _t("一般卡 · 歸屬「{0}」", proj.title) : _t('一般（維運）卡'), open: () => TTBoard.openEditor(t) });
+      out.push({ key: 't:' + t.id, kind: proj ? 'proj' : 'ops', title: t.title, due: t.due_at, status: t.status,
+        src: proj ? _t("一般卡 · 歸屬「{0}」", proj.title) : _t('一般（維運）卡'), open: () => TTBoard.openEditor(now(t)) });
     });
     return out.sort((a, b) => (day(a.due) ?? 1e9) - (day(b.due) ?? 1e9));
   }
@@ -138,6 +140,7 @@
   }
 
   async function renderMine(view) {
+    if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'mine', { board: TTBoard, kit }) !== false) return;
     const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' },
       el('span', { class: 'page-icon', html: svg('user') }),
       el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('我的工作') }), el('p', { class: 'page-desc', text: _t('指派給你的所有項目：不分一般卡或專案，也不分在第幾層，依到期日排序。') }))));
@@ -230,7 +233,7 @@
   }
 
   /** What the Vue page of the overview (ui/src/pages/Projects.vue) takes from here. */
-  const kit = { day, md, st, todayN, openBaseline };
+  const kit = { day, md, st, todayN, openBaseline, myItems };
 
   async function renderProjects(view) {
     if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'projects', { board: TTBoard, kit }) !== false) return;

@@ -489,6 +489,21 @@ for (const vue of [true, false]) {
         expect(await table.evaluate(t => t.scrollLeft)).toBe(200);
       });
 
+      test('two changes, one right after the other: the last one shows', async ({ page }) => {
+        const s = await open(page), what = 'GET /api/tasks/projects/analysis', wait = later();
+        await expect(titles(page)).toHaveCount(3);
+        await page.waitForTimeout(400);                                                     // the board reads it again a little after a change
+        const reads = s.asked.length;
+        s.on[what] = () => wait.promise.then(() => DATA);                                   // worked out before the second change
+        await changed(page, s);
+        await expect.poll(() => s.asked.length).toBeGreaterThan(reads);
+        s.on[what] = { ...DATA, projects: DATA.projects.slice(0, 2) };
+        await changed(page, s, 'c');
+        await page.waitForTimeout(400);
+        wait.now();
+        await expect(titles(page)).toHaveText(['機房搬遷', '網路更新'], { timeout: 2500 });
+      });
+
       test('a folder of the portal is edited: nothing is drawn again', async ({ page }) => {
         await open(page);
         await pick(page).click();

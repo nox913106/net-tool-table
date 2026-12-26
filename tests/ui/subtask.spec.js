@@ -1,6 +1,9 @@
 /* One subtask has the same fields and the same ⋯ actions in the card editor and in the task window. */
 const { test, expect, day, openEditor, openWindow } = require('./app');
 
+// One after the other: a person has one running timer, and starting it in one test would stop the one of another (they share the account).
+test.describe.configure({ mode: 'default' });
+
 /** both windows, showing subtask s of card c; at(key) is the control with that data-k, more() opens ⋯ */
 const PLACES = {
   'card editor': async (page, title, c, s) => {

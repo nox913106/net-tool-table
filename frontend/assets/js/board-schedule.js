@@ -13,9 +13,21 @@ const { api, el, svg, toast } = TT;
 // every subtask of the visible cards, for the predecessor picker and the Gantt view (short cache)
 export let ganttCache = { at: 0, rows: null, wait: null };
 export async function ganttRows(force = false) {
-  if (!force && ganttCache.rows && Date.now() - ganttCache.at < 15000) return ganttCache.rows;
-  if (!ganttCache.wait) ganttCache.wait = api('/api/tasks/gantt').then(r => { ganttCache = { at: Date.now(), rows: r, wait: null }; return r; })
-    .catch(e => { ganttCache.wait = null; throw e; });
+  if (force) ganttCache.wait = null;
+  else if (ganttCache.rows && Date.now() - ganttCache.at < 15000) return ganttCache.rows;
+  if (!ganttCache.wait) {
+    // no longer the one that is waited for: something has changed since it was asked for, so the next one has the answer
+    const late = () => ganttCache.wait !== wait;
+    const wait = ganttCache.wait = api('/api/tasks/gantt').then(r => {
+      if (late()) return ganttRows();
+      ganttCache = { at: Date.now(), rows: r, wait: null };
+      return r;
+    }, e => {
+      if (late()) return ganttRows();
+      ganttCache.wait = null;
+      throw e;
+    });
+  }
   return ganttCache.wait;
 }
 export const dayNum = v => { if (!v) return null; const [y, m, d] = v.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };

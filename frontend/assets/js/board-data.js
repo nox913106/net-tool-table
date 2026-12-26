@@ -23,22 +23,32 @@ export function load(force = false) {
 }
 let anaCache = { at: 0, data: null, wait: null };
 export async function projectAnalysis(force = false) {
-  if (!force && anaCache.data && Date.now() - anaCache.at < 15000) return anaCache.data;
-  if (!anaCache.wait) anaCache.wait = api('/api/tasks/projects/analysis').then(d => {
-    const first = !anaCache.data;
-    anaCache = { at: Date.now(), data: d, wait: null };
-    if (first) boards.forEach(f => f());                 // project cards show their health once it is known
-    document.dispatchEvent(new Event('tt:analysis'));
-    return d;
-  }).catch(e => { anaCache.wait = null; throw e; });
+  if (force) anaCache.wait = null;
+  else if (anaCache.data && Date.now() - anaCache.at < 15000) return anaCache.data;
+  if (!anaCache.wait) {
+    const late = () => anaCache.wait !== wait;             // as in ganttRows()
+    const wait = anaCache.wait = api('/api/tasks/projects/analysis').then(d => {
+      if (late()) return projectAnalysis();
+      const first = !anaCache.data;
+      anaCache = { at: Date.now(), data: d, wait: null };
+      if (first) boards.forEach(f => f());                 // project cards show their health once it is known
+      document.dispatchEvent(new Event('tt:analysis'));
+      return d;
+    }, e => {
+      if (late()) return projectAnalysis();
+      anaCache.wait = null;
+      throw e;
+    });
+  }
   return anaCache.wait;
 }
 export const projHealth = id => anaCache.data?.projects.find(p => p.id === id) || null;
 export const isProject = t => (t.kind || 'ops') === 'project';
 export function changed() {
-  anaCache.at = 0; ganttCache.at = 0;
+  anaCache.at = ganttCache.at = 0;
+  anaCache.wait = ganttCache.wait = null;                     // what is on its way may be from before the change
   putRangeMemo(null);                                         // 時段搜尋: a card saved in place keeps the same list
-  setTimeout(() => projectAnalysis(true).catch(() => {}), 300);
+  setTimeout(() => projectAnalysis().catch(() => {}), 300);
   boards.forEach(f => f());
   // 時段搜尋 looks at every subtask: fetch them again, then the boards follow
   if (range) ganttRows(true).then(() => boards.forEach(f => f())).catch(() => {});
