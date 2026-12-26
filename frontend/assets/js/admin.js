@@ -34,7 +34,10 @@
     { id: 'versions', icon: 'history', label: _t('版本紀錄'), desc: _t('目前版本、GitHub 上的新版與升級、全部版本的變更內容。') },
   ];
   // made with Vue (ui/src/admin), with what each takes from here; below are the same pages as they were before
-  const VUE_PAGES = { status: { healthBanner }, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, sysinfo: {}, versions: { confirmDialog } };
+  const VUE_PAGES = {
+    status: { healthBanner }, auth: {}, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, delivery: {},
+    tls: { confirmDialog, get auth() { return !!state.me?.auth; } }, ai: { confirmDialog, get auth() { return !!state.me?.auth; } }, sysinfo: {}, versions: { confirmDialog },
+  };
   const GROUPS = { portal: _t('入口網站'), system: _t('系統設定') };
   // a setting still at the server's default (搜尋…, 快速篩選, 群組 …) is shown in the reader's language
   const dflt = (k, v) => (v && v === state.defaults[k] ? _t(v) : v);

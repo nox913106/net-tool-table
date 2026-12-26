@@ -7,11 +7,11 @@
 | 位置 | 頁面 | 編譯成 |
 |---|---|---|
 | `src/pages`（列在 `src/main.js`） | 入口網站：使用說明、教學影片 | `pages.js` |
-| `src/admin`（列在 `src/admin.js`） | 後台：系統狀態、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、系統資訊、版本紀錄 | `admin.js` |
+| `src/admin`（列在 `src/admin.js`） | 後台：系統狀態、AD 驗證、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
 兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。其他頁面仍是 `frontend/assets/js` 裡的程式。
 
-`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`SaveBox`（離開就儲存的文字）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）。
+`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）。
 
 ## 改完要做的事
 
@@ -37,6 +37,7 @@ npm run build
 - **隱藏用 `:hidden`**，不用 `v-show`：現有的 CSS 認的是 `[hidden]`。
 - **輸入框用 `TextBox` 或 `SearchBox`**，不要在 `<input>` 上直接用 `v-model`：它會等輸入法選完字才更新。
 - **輸入框和會一直更新的東西不要放在同一個元件**（例如上傳進度）：每次重畫都會把輸入框寫回原值。一列一個元件，正在打的字放在自己的 `ref`（見 `SaveBox.vue`、`TutorialRow.vue`）。
+- **表單和伺服器的資料要分開**：表單是自己的 `reactive`，儲存後用 `draft.js` 的 `settle` 把沒再改過的欄位換成伺服器存的值；存檔期間又打的字會留著。密碼類欄位伺服器不會送回來，沒輸入就送 `null`（不變）。
 - **按了確認、等伺服器回答的動作**，回答到的時候頁面可能已經換了或重新讀過：接著要做的事先檢查（見 `Versions.vue` 的 `upgrade()`）。
 - **離開頁面時要停的事**（計時、輪詢）放在 `onBeforeUnmount`。`portal.js` 和 `admin.js` 的 `route()` 每次換頁都會呼叫 `TTVue.leave()`。等伺服器回答的程式也一樣：回答到的時候，頁面可能已經換了。
 - **重新讀取資料時只換資料**，不要重新掛載頁面，也不要重排畫面上的列：使用者可能正在打字。
