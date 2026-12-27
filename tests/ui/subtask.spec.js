@@ -1,16 +1,19 @@
 /* One subtask has the same fields and the same ⋯ actions in the card editor and in the task window. */
-const { test, expect, day, openEditor, openWindow } = require('./app');
+const { test, expect, day, openEditor, openWindow, startWith } = require('./app');
 
 // One after the other: a person has one running timer, and starting it in one test would stop the one of another (they share the account).
 test.describe.configure({ mode: 'default' });
 
 /** both windows, showing subtask s of card c; at(key) is the control with that data-k, more() opens ⋯ */
+const editor = vue => async (page, title, c, s) => {
+  await startWith(page, { vue_pages: vue });
+  const ed = await openEditor(page, title);
+  await ed.locator(`[data-k="title:${s}"]`).click();
+  return { box: ed, at: k => ed.locator(`[data-k="${k}:${s}"]`), more: () => ed.locator(`[data-k="more:${s}"]`).click(), timer: () => ed.locator(`[data-k="timer:${s}"]`) };
+};
 const PLACES = {
-  'card editor': async (page, title, c, s) => {
-    const ed = await openEditor(page, title);
-    await ed.locator(`[data-k="title:${s}"]`).click();
-    return { box: ed, at: k => ed.locator(`[data-k="${k}:${s}"]`), more: () => ed.locator(`[data-k="more:${s}"]`).click(), timer: () => ed.locator(`[data-k="timer:${s}"]`) };
-  },
+  'card editor made with Vue': editor(true),
+  'card editor before': editor(false),
   'task window': async (page, title, c, s) => {
     const win = await openWindow(page, c, s);
     return { box: win, at: k => win.locator(`[data-k="${k}:${s}"]`), more: () => win.locator('[data-k="more"]').last().click(), timer: () => win.locator(`[data-k="timer:${s}"]`) };
@@ -149,17 +152,54 @@ test('a predecessor is found by name and added', async ({ page, api, name }) => 
   await expect.poll(async () => ((await api.subs(c))[s].deps || []).map(d => d.key)).toEqual([`s:${a}`]);
 });
 
-test('card editor: a status chosen from the opened list shows at once, also where no pointer-up follows', async ({ page, api, name }) => {
-  const c = await api.card(name);
-  const s = await api.sub(c, '甲');
-  await openEditor(page, name);
-  await page.locator(`[data-k="title:${s}"]`).click();
-  const box = page.locator(`[data-k="status:${s}"]`), q = await box.boundingBox();
-  await page.mouse.move(q.x + 9, q.y + 9);
-  await page.mouse.down();                                              // as some systems leave it once the list is open
-  await box.evaluate(n => { window.oldBox = n; });
-  await box.selectOption('ongoing');
-  await page.waitForFunction(() => !window.oldBox.isConnected, null, { timeout: 1200 });
-  await expect(box).toHaveValue('ongoing');
-  await page.mouse.up();
-});
+for (const vue of [true, false]) {
+  test(`card editor ${vue ? 'made with Vue' : 'before'}: a status chosen from the opened list shows at once, also where no pointer-up follows`, async ({ page, api, name }) => {
+    await startWith(page, { vue_pages: vue });
+    const c = await api.card(name);
+    const s = await api.sub(c, '甲');
+    const ed = await openEditor(page, name);
+    await page.locator(`[data-k="title:${s}"]`).click();
+    const box = page.locator(`[data-k="status:${s}"]`), q = await box.boundingBox();
+    await page.mouse.move(q.x + 9, q.y + 9);
+    await page.mouse.down();                                            // as some systems leave it once the list is open
+    await box.selectOption('ongoing');
+    await expect(ed.locator(`.kb-ed-trow[data-id="${s}"] .kb-ed-tst`)).toHaveText('進行中', { timeout: 1200 });
+    await expect(box).toHaveValue('ongoing');
+    await page.mouse.up();
+  });
+
+  test(`card editor ${vue ? 'made with Vue' : 'before'}: after a stop the time is asked about, and what is filled in stays while other fields are saved`, async ({ page, api, name }) => {
+    await startWith(page, { vue_pages: vue });
+    const c = await api.card(name);
+    const s = await api.sub(c, '甲');
+    const ed = await openEditor(page, name);
+    const at = k => ed.locator(`[data-k="${k}:${s}"]`);
+    const log = async () => ((await api.subs(c))[s].entries || []).map(e => [e.minutes, e.note || '']);
+    await at('title').click();
+    await at('timer').click();
+    await expect(ed.locator('.kb-sf-clock')).toBeVisible();
+    await expect(at('timer')).toContainText('停止');
+    await at('timer').click();
+    const form = ed.locator('.kb-time-form');
+    await expect(form).toContainText('計時已停止');
+    await expect(form.getByLabel('做了什麼')).toBeFocused();
+    await expect(ed.locator('.kb-sf-clock')).toHaveCount(0);
+    await form.getByLabel('做了什麼').fill('接線');
+    await form.getByLabel('小時').fill('1');
+    await form.getByLabel('分鐘').fill('30');
+    if (vue) {                                                          // the one before keeps only the note when it is drawn again
+      await at('est').fill('4');
+      await at('est').press('Tab');
+      await expect.poll(async () => (await api.subs(c))[s].estimate_minutes).toBe(240);
+      await ed.locator('.kb-ed-label').click();
+      await page.waitForTimeout(500);
+      await expect(form.getByLabel('小時')).toHaveValue('1');
+      await expect(form.getByLabel('分鐘')).toHaveValue('30');
+    }
+    await expect(form.getByLabel('做了什麼')).toHaveValue('接線');
+    await form.getByRole('button', { name: '儲存' }).click();
+    await expect(form).toHaveCount(0);
+    await expect.poll(log).toEqual([[90, '接線']]);
+    await expect(ed.locator('.kb-ed-tile', { hasText: '工時' })).toContainText('1h 30m');
+  });
+}

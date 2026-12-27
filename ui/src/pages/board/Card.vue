@@ -1,7 +1,7 @@
 <script setup>
 /* One card. x: what it shows (model.js). act: what can be done with it (Kanban.vue). */
 import { _t, Avatar, Icon } from '../../tt.js';
-import Rich from './Rich.vue';
+import Rich from '../../parts/Rich.vue';
 import TagChip from './TagChip.vue';
 
 const props = defineProps({ x: Object, act: Object, selecting: Boolean, picked: Boolean, held: Boolean, flash: Boolean });
@@ -44,7 +44,7 @@ function key(e) {
     </div>
     <a v-if="x.belongs" class="kb-belongs" :href="x.belongs.href" :title="_t('歸屬的專案：點一下開啟專案頁')" @click.stop>{{ x.belongs.text }}</a>
     <div v-if="x.blocked" class="kb-blocked-bar" :title="x.blocked.title">{{ x.blocked.text }}</div>
-    <Rich v-if="x.text" :text="x.text" :names="x.names" />
+    <Rich v-if="x.text" class="kb-card-desc" :text="x.text" :names="x.names" inline />
     <div v-if="x.chips.length" class="kb-chips">
       <span v-for="c in x.chips" :key="c.key" class="kb-chip" :class="c.cls" :title="c.title" :style="c.style"><Icon :name="c.icon" /><span v-if="c.text">{{ c.text }}</span></span>
     </div>

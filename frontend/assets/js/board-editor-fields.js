@@ -2,14 +2,15 @@
 import { DOT, ime, knownTags, meInfo, now, pad, REMINDS, REPEATS, SEP, tagChip, tasks, UNIT, WEEK } from './board-core.js';
 import { fmt, fmtMoment, nextDue, remindMoment, repeatText, timing } from './board-dates.js';
 import { find, isProject } from './board-data.js';
-import { dayNum, scheduleBlock, TIPS } from './board-schedule.js';
+import { dayNum, depsOut, scheduleBlock, TIPS } from './board-schedule.js';
 import { askPermission } from './board-alerts.js';
+import { STYLE_NAMES } from './board-editor-text.js';
 
 const { el, svg, toast } = TT;
 
 /** The fields on the left: person, dates, kind, tags, reminder, and the 排程 block. */
 export function editorFields(dlg) {
-  const { opt, V, canEdit, canAssign, split, pick, same, STYLE_NAMES, ymd, md, saver, failOf, commit, applyFresh, part, repaint, paintNow, watchOutside,
+  const { opt, V, canEdit, canAssign, split, pick, same, ymd, md, saver, failOf, commit, applyFresh, part, repaint, paintNow, watchOutside,
     errSlot, endTitle, descSec, endDesc } = dlg;
 
   // 屬性 rows: text; a click opens the row's editor in place (each change saves; Esc puts back the last saved value)
@@ -61,7 +62,7 @@ export function editorFields(dlg) {
         row.replaceChildren(lab, val, err);
       }
     }
-    r.part = part(() => [fields.map(f => V(f) ?? null), can(), !!dlg.task, failing(), fields.includes('assignees') ? canAssign() : 0, label], paint, () => r.open);
+    r.part = part(() => [fields.map(f => V(f) ?? null), can(), !!dlg.task, failing(), fields.includes('assignees') ? canAssign() : 0, fields.includes('remind') ? V('due_at') ?? null : 0, fields.includes('start_at') ? [V('milestone') ?? null, V('status')] : 0, label], paint, () => r.open);
     rows.push(r);
     return r;
   }
@@ -345,7 +346,6 @@ export function editorFields(dlg) {
     bad.forEach(k => saver.drop(k)); paintNow(schedPart); repaint();
   });
   const SCHED = ['milestone', 'deps', 'win', 'started_at', 'base_start', 'base_due'];
-  const depsOut = list => (list || []).map(x => ({ key: x.key, lag: x.lag || 0 }));
   function schedSummary() {
     const st = V('started_at'), deps = V('deps') || [];
     return [st ? _t('實際開始 {0}', md(st)) : _t('還沒開始'), deps.length ? _t('{0} 個前置任務', deps.length) : _t('無前置任務'), V('milestone') ? _t('里程碑') : _t('非里程碑')].join(DOT);
@@ -402,5 +402,5 @@ export function editorFields(dlg) {
     el('section', { class: 'kb-ed-sec kb-ed-props' }, el('h2', { class: 'kb-ed-h', text: _t('屬性') }), ownerRow?.row, dateRow.row, kindRow.row, tagRow.row, remindRow.row),
     schedSec, meta);
   const right = el('div', { class: 'kb-ed-right' });
-  Object.assign(dlg, { rows, closeEditorsOf, dateRow, depsOut, schedPart, left, right });
+  Object.assign(dlg, { rows, closeEditorsOf, dateRow, schedPart, left, right });
 }

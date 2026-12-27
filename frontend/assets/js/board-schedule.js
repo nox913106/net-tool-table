@@ -32,6 +32,9 @@ export async function ganttRows(force = false) {
 }
 export const dayNum = v => { if (!v) return null; const [y, m, d] = v.slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
 /** "原定 12/1–12/31，延誤 3 天" from the planned (baseline) and the current dates. */
+/** the predecessors as the server takes them */
+export const depsOut = list => (list || []).map(x => ({ key: x.key, lag: x.lag || 0 }));
+
 export function baselineText(x) {
   if (!x.base_due && !x.base_start) return '';
   const md = v => v ? `${+v.slice(5, 7)}/${+v.slice(8, 10)}` : '—';

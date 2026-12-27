@@ -291,6 +291,26 @@ export function closeOpenWork(next) {
   return true;
 }
 
+/** An inline editor closes when it is left: a click or the focus outside node (not in its @ list, link box, menu or「!」
+ *  bubble) calls fn, while onTop() says that its dialog is not covered by another. Reacts on pointer-up, so the click
+ *  that moved away still lands where it was aimed; a press that began inside (a name picked from the @ list, text being
+ *  selected) is not leaving, wherever it ends. Returns the function that stops it. */
+export function leaving(node, onTop, fn) {
+  let down = false, began = true;
+  const away = x => !!x && x.isConnected !== false && !node.contains(x) && !x.closest?.('.mention-pop, .rt-linkpop, .kb-menu, .help-bubble') && onTop();
+  const pd = e => { down = true; began = away(e.target); };
+  const pu = e => { down = false; if (began && away(e.target)) fn(); };
+  const fi = e => { if (!down && away(e.target)) fn(); };
+  document.addEventListener('pointerdown', pd, true);
+  document.addEventListener('pointerup', pu, true);
+  document.addEventListener('focusin', fi, true);
+  return () => {
+    document.removeEventListener('pointerdown', pd, true);
+    document.removeEventListener('pointerup', pu, true);
+    document.removeEventListener('focusin', fi, true);
+  };
+}
+
 /** The card editor and the task window keep the keyboard: Tab from their last control goes to their first one (and
  *  Shift+Tab back), never to the page behind them. The key handler, added on open and removed on close. */
 export function tabInside(wrap, box) {

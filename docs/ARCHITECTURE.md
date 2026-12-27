@@ -100,7 +100,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 
 ### 3.2 前端（部署時不需要建置）
 
-**Vue 試用中：**「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」（不含編輯視窗與任務視窗）與整個後台改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
+**Vue 試用中：**「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」、卡片編輯視窗（不含任務視窗）與整個後台改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
 
 其餘前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
 
@@ -554,7 +554,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `common.js` | `TT` | api、el、esc、svg、toast、store、外觀／主題、PWA、me/userMenu/avatar/langButton、confirmDanger、topModal、richInput…；註冊 service worker | 可重用 |
 | `clock.js` | `TTClock` | 伺服器校時時鐘、ISO 週、netinfo | 選用 |
 | `help.js` + `help-zh.js` / `help-en.js` | `TTHelp` | 說明頁（6.8） | 架構可重用 |
-| `../vue/pages.js`、`admin.js`、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`。`route()` 每次換頁先呼叫 `leave()` | 可重用 |
+| `../vue/pages.js`、`admin.js`、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`；`route()` 每次換頁先呼叫 `leave()`。`open(名稱, props)` 開一個疊在頁面上、換頁也留著的視窗（卡片編輯視窗） | 可重用 |
 | `login.js`、`link.js`、`apidocs.js` | — | 登入、連結核准、API 文件 | 可重用 |
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |
@@ -565,8 +565,9 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 
 - `board.js` 是入口（`<script type="module">`，和其他 `defer` 腳本依同一順序執行），對外仍只有 `window.TTBoard`。
 - 「待辦看板」頁面有 Vue 版（`ui/src/pages/Board.vue`），用 `TTBoard.kit` 取得同一份資料與函式；`board.js` 的 `mount()` 是舊版，首頁的看板區塊仍使用它。
+- 編輯視窗也有 Vue 版（`ui/src/editor`）。入口都是 `board-editor.js` 的 `openEditor()`：先試 Vue 版（`TTVue.open('editor', …)`），關閉試用或畫不出來時才用 `board-editor*.js`。Vue 版要用的函式列在 `board-editor-kit.js`，兩版共用的名稱、欄位值與活動紀錄的句子在 `board-editor-text.js`。
 - `board-core.js` 放固定清單與共用狀態（`tasks`、`settings`、`meInfo`…），**不 import 任何看板檔**，所以其他檔案載入時就能用它。
-- `board-schedule.js`（排程區塊）、`board-subtask.js`（子任務欄位與計時）、`board-controls.js`（選單、移動、轉卡片、刪除）由編輯視窗和任務視窗共用：改一處，兩邊一起變。
+- `board-schedule.js`（排程區塊）、`board-subtask.js`（子任務欄位與計時）、`board-controls.js`（選單、移動、轉卡片、刪除）由編輯視窗和任務視窗共用：改一處，兩邊一起變。例外：子任務欄位在 Vue 版編輯視窗是另外畫的（`ui/src/editor/SubFields.vue`），只有儲存的程式（`subtaskSaver`）共用。
 - 編輯視窗（`board-editor*.js`）與任務視窗（`board-window*.js`）各由一個主檔加幾個部分組成。主檔建立一個共用物件（編輯視窗是 `dlg`、其中的留言與子任務是 `th`、任務視窗是 `nav`），依序呼叫各部分；每個部分在結尾用 `Object.assign` 交出別人要用的東西。
   - 會變動的狀態一律寫 `dlg.x`，**不要解構成區域變數**，否則拿到的是舊值。開頭 `const { … } = dlg` 只放不會變的函式與元素。
   - 較後面的部分才提供的函式，寫 `dlg.fn()`，等到執行時才讀。

@@ -4,12 +4,13 @@ import { blockedText } from './board-dates.js';
 import { find, historyText, load } from './board-data.js';
 import { aiSuggestBtn, menuButton } from './board-controls.js';
 import { openNavigator } from './board-window.js';
+import { stText } from './board-editor-text.js';
 
 const { api, el, svg, toast } = TT;
 
 /** The top of the editor: title, status, priority, ⋯, 卡住, the tabs and the description. */
 export function editorHead(dlg) {
-  const { V, isRO, isHist, canEdit, stText, saver, failOf, commit, applyFresh, part, paintNow, watchOutside, errSlot } = dlg;
+  const { V, isRO, isHist, canEdit, saver, failOf, commit, applyFresh, part, paintNow, watchOutside, errSlot } = dlg;
 
   // ================================================================ header
   const headLabel = el('p', { class: 'kb-ed-label' });

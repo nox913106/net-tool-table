@@ -13,6 +13,11 @@ const { api, el, svg, toast } = TT;
 export const SUB_STATUSES = STATUSES.filter(x => x.key !== 'recurring' && x.key !== 'overdue');
 export const SUB_NAMES = { title: _t('名稱'), status: _t('狀態'), assignee: _t('負責'), estimate_minutes: _t('預估'), start_at: _t('開始'), due_at: _t('到期'), priority: _t('優先'),
   remind: _t('提醒'), milestone: _t('里程碑'), deps: _t('前置任務'), win: _t('共用時段'), started_at: _t('實際開始'), base_start: _t('基準線'), base_due: _t('基準線') };
+/** the value v of field f of a subtask, as people read it */
+export const subValue = (f, v) => (f === 'assignee' ? (v ? TT.nameOf(v) : _t('（空白）')) : f === 'status' ? stName(STATUS[v] || STATUS.new)
+  : f === 'estimate_minutes' ? (v ? fmtMin(v) : _t('（空白）')) : /_at$/.test(f) ? (v ? fmt(v) : _t('（空白）'))
+  : f === 'priority' ? (PRIORITIES.find(p => p[0] === v) || [, v])[1] : f === 'remind' ? (REMINDS.find(r => r[0] === String(v ?? '')) || [, v])[1]
+  : f === 'milestone' ? (v ? _t('是') : _t('否')) : f === 'deps' ? _t('{0} 個前置任務', (v || []).length) : String(v ?? _t('（空白）')));
 
 /**
  * A card's subtasks saved one field at a time: one fieldSaver per subtask (PUT …/comments/{c}/task with only that
@@ -347,12 +352,7 @@ export function subFields(card, c, { compact = false, kit }) {
       const theirs = el('button', { class: 'btn btn-sm', type: 'button', text: _t('用對方的') });
       mine.addEventListener('click', () => sv.retry(c.id, key, true));
       theirs.addEventListener('click', () => { sv.drop(c.id, key); kit.reload(true); });
-      const v = cur[f];
-      const text = f === 'assignee' ? (v ? TT.nameOf(v) : _t('（空白）')) : f === 'status' ? stName(STATUS[v] || STATUS.new)
-        : f === 'estimate_minutes' ? (v ? fmtMin(v) : _t('（空白）')) : /_at$/.test(f) ? (v ? fmt(v) : _t('（空白）'))
-        : f === 'priority' ? (PRIORITIES.find(p => p[0] === v) || [, v])[1] : f === 'remind' ? (REMINDS.find(r => r[0] === String(v ?? '')) || [, v])[1]
-        : f === 'milestone' ? (v ? _t('是') : _t('否')) : f === 'deps' ? _t('{0} 個前置任務', (v || []).length) : String(v ?? _t('（空白）'));
-      return el('div', { class: 'kb-ed-conflict', role: 'alert' }, el('span', { text: _t('「{0}」剛被別人改成 {1}', SUB_NAMES[f] || f, text) }), el('span', { class: 'spacer' }), mine, theirs);
+      return el('div', { class: 'kb-ed-conflict', role: 'alert' }, el('span', { text: _t('「{0}」剛被別人改成 {1}', SUB_NAMES[f] || f, subValue(f, cur[f])) }), el('span', { class: 'spacer' }), mine, theirs);
     }
     if (kind === 'net') {
       const again = el('button', { class: 'kb-link-btn', type: 'button', html: svg('refresh') + `<span>${TT.esc(_t('重試'))}</span>` });

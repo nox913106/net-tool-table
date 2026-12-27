@@ -2,6 +2,28 @@
 const base = require('playwright/test');
 const { expect } = base;
 
+/** The API as one of the accounts, to prepare data and to look at what was stored. */
+async function client(playwright, baseURL, who) {
+  const http = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'X-Tool-Table': '1', Cookie: `tt_session=tok-${who}` } });
+  const call = async (method, url, data) => {
+    const r = await http.fetch(url, { method, data });
+    expect(r.ok(), `${method} ${url} → ${r.status()} ${await r.text()}`).toBeTruthy();
+    return r.json();
+  };
+  return [{
+    call,
+    card: (title, f = {}) => call('POST', '/api/tasks', { title, status: 'ongoing', ...f }).then(t => t.id),
+    sub: async (card, title, { parent, ...f } = {}) => {
+      const { id } = await call('POST', `/api/tasks/${card}/subtasks`, { title, ...(parent ? { parent } : {}) });
+      if (Object.keys(f).length) await call('PUT', `/api/tasks/${card}/comments/${id}/task`, f);
+      return id;
+    },
+    get: card => call('GET', '/api/tasks').then(l => l.find(t => t.id === card)),
+    subs: async card => Object.fromEntries((await call('GET', `/api/tasks/${card}/comments`)).filter(c => c.task).map(c => [c.id, c.task])),
+    comments: card => call('GET', `/api/tasks/${card}/comments`),
+  }, () => http.dispose()];
+}
+
 const test = base.test.extend({
   who: ['boss', { option: true }],             // an account of tests/serve.py; null = not signed in
 
@@ -19,27 +41,9 @@ const test = base.test.extend({
     expect(errors, 'script errors on the page').toEqual([]);
   },
 
-  api: async ({ playwright, baseURL, who }, use) => {
-    const http = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'X-Tool-Table': '1', Cookie: `tt_session=tok-${who || 'boss'}` } });
-    const call = async (method, url, data) => {
-      const r = await http.fetch(url, { method, data });
-      expect(r.ok(), `${method} ${url} → ${r.status()} ${await r.text()}`).toBeTruthy();
-      return r.json();
-    };
-    await use({
-      call,
-      card: (title, f = {}) => call('POST', '/api/tasks', { title, status: 'ongoing', ...f }).then(t => t.id),
-      sub: async (card, title, { parent, ...f } = {}) => {
-        const { id } = await call('POST', `/api/tasks/${card}/subtasks`, { title, ...(parent ? { parent } : {}) });
-        if (Object.keys(f).length) await call('PUT', `/api/tasks/${card}/comments/${id}/task`, f);
-        return id;
-      },
-      get: card => call('GET', '/api/tasks').then(l => l.find(t => t.id === card)),
-      subs: async card => Object.fromEntries((await call('GET', `/api/tasks/${card}/comments`)).filter(c => c.task).map(c => [c.id, c.task])),
-      comments: card => call('GET', `/api/tasks/${card}/comments`),
-    });
-    await http.dispose();
-  },
+  api: async ({ playwright, baseURL, who }, use) => { const [api, end] = await client(playwright, baseURL, who || 'boss'); await use(api); await end(); },
+  /** The same as somebody who may do everything, in a test whose page belongs to somebody else. */
+  boss: async ({ playwright, baseURL }, use) => { const [api, end] = await client(playwright, baseURL, 'boss'); await use(api); await end(); },
 
   /** A title no other test uses (they share one database). */
   name: async ({}, use, info) => { await use(`測試-${info.workerIndex}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`); },
@@ -60,8 +64,39 @@ async function openEditor(page, title) {
   await page.locator('.kb-card', { hasText: title }).locator('.kb-card-title').click();
   const ed = page.getByRole('dialog', { name: '編輯卡片' });
   await expect(ed).toBeVisible();
+  await rightVersion(page);
   return ed;
 }
+
+/** The card editor on screen is the one that the page was started with (vue_pages): made with Vue, or the one before it. */
+const rightVersion = async page => expect(page.locator('.vue-page > .kb-ed-modal'), 'made with Vue').toHaveCount(await page.evaluate(() => TTProfile.vuePages) ? 1 : 0);
+
+/** The same tests for the card editor made with Vue (ui/src/editor) and for the one before it (board-editor*.js). */
+function bothEditors(tests) {
+  for (const vue of [true, false]) {
+    test.describe(vue ? 'Vue' : 'before', () => {
+      test.beforeEach(({ page }) => startWith(page, { vue_pages: vue }));
+      tests(vue);
+    });
+  }
+}
+
+/** What the page asks the server to change on the cards, from now on: [['PUT /api/tasks/12', body], …] */
+function sentBy(page) {
+  const sent = [];
+  page.on('request', q => { const u = new URL(q.url()).pathname; if (q.method() !== 'GET' && u.startsWith('/api/tasks/') && u !== '/api/tasks/sweep') sent.push([`${q.method()} ${u}`, u.endsWith('/images') ? 'a file' : q.postDataJSON()]); });
+  return sent;
+}
+
+/** The next change of a card (PUT /api/tasks/…) is answered with this instead: { status, json }, or 'none' for no answer at all. */
+const nextSave = (page, answer, url = /\/api\/tasks\/\d+$/) => {
+  let done = false;
+  return page.route(url, r => {
+    if (done || r.request().method() === 'GET') return r.fallback();
+    done = true;
+    return answer === 'none' ? r.abort() : r.fulfill(answer);
+  });
+};
 
 /** The task window, at a subtask. */
 async function openWindow(page, card, sub) {
@@ -107,4 +142,4 @@ const withoutJarvis = page => page.route(/^[^#?]*:\d+\/$/, async route => {
     it is left out, unless IPMS_TEST_OLDER=1 asks for the proof that the test finds the fault there. */
 const onlyVue = (vue, why) => (process.env.IPMS_TEST_OLDER ? test.fail : test.skip)(!vue, why);
 
-module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue };
+module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothEditors, rightVersion, sentBy, nextSave };

@@ -1,15 +1,18 @@
 /* IPMS — task board: the card editor (編輯卡片 / 新增卡片). Every field saves by itself; its parts are in board-editor-*.js. */
-import { ime, meInfo, PRIORITIES, REMINDS, SEP, STATUS, tasks } from './board-core.js';
-import { fmt, hm, repeatText } from './board-dates.js';
+import { ime, meInfo, tasks } from './board-core.js';
+import { hm } from './board-dates.js';
 import { deleteCard, find, isProject, load, remember, save } from './board-data.js';
 import { attachFiles, uploadFile } from './board-files.js';
-import { askBox, closeOpenWork, fieldSaver, focusBack, tabInside } from './board-controls.js';
+import { askBox, closeOpenWork, fieldSaver, focusBack, leaving, tabInside } from './board-controls.js';
 import { askPermission } from './board-alerts.js';
 import { exportReport } from './board-export.js';
+import { editorKit } from './board-editor-kit.js';
+import { FIELD_NAMES, showVal } from './board-editor-text.js';
 import { editorHead } from './board-editor-head.js';
 import { editorFields } from './board-editor-fields.js';
 import { editorFiles, editorLog } from './board-editor-files.js';
 import { cardThreads } from './board-editor-threads.js';
+import { depsOut } from './board-schedule.js';
 
 const { api, el, svg, toast } = TT;
 
@@ -25,6 +28,8 @@ export function openEditor(task, defaults = {}) {
   if (dlg.task && open?.cardId?.() === dlg.task.id) return;              // that card's editor is already open
   if (closeOpenWork(() => openEditor(dlg.task, defaults))) return;
   const giveBack = focusBack();
+  // made with Vue (ui/src/editor), unless that is switched off or could not be drawn: then the one below, as before
+  if (window.TTProfile?.vuePages && window.TTVue?.open?.('editor', { kit: editorKit(), card: task || null, defaults, giveBack })) return;
   dlg.t = dlg.task ? { ...dlg.task } : { title: defaults.title || '', description: '', status: defaults.status || 'new', priority: 'normal',
     start_at: null, due_at: null, remind: 1440, repeat: defaults.repeat || null, repeat_every: 1,
     assignees: (defaults.assignees || []).map(p => ({ ...p })), kind: defaults.kind || 'ops', project_id: defaults.project_id || null,
@@ -39,13 +44,8 @@ export function openEditor(task, defaults = {}) {
   const split = v => { const [d, tm] = (v || '').split('T'); return [d || '', tm || '']; };
   const pick = (o, keys) => Object.fromEntries(keys.map(k => [k, o[k] ?? null]));
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const NAMES = { title: _t('標題'), description: _t('說明'), status: _t('狀態'), priority: _t('優先'), assignees: _t('負責人'), start_at: _t('開始'),
-    due_at: _t('到期'), tags: _t('標籤'), remind: _t('提醒'), repeat: _t('重複'), repeat_every: _t('重複'), kind: _t('類型'), project_id: _t('歸屬專案'),
-    outline_style: _t('階層前綴'), milestone: _t('里程碑'), deps: _t('前置任務'), win: _t('共用時段'), started_at: _t('實際開始') };
-  const STYLE_NAMES = { alpha: _t('英數階層'), num: _t('數字大綱'), zh: _t('中文公文'), pts: _t('階段／工作'), none: _t('不加前綴') };
   const ymd = v => (v ? v.slice(0, 10).replace(/-/g, '/') + (v.length > 10 ? ' ' + v.slice(11, 16) : '') : '');
   const md = v => (v ? `${+v.slice(5, 7)}/${+v.slice(8, 10)}` : '');
-  const stText = s => (TT_LANG === 'en' ? s.label : `${s.label} ${s.zh}`);
 
   // ---- saving
   const saver = fieldSaver((body, match) => save(dlg.task.id, match ? { ...body, if_match: match } : body), () => paintStatus());
@@ -87,45 +87,12 @@ export function openEditor(task, defaults = {}) {
   /** Repaint one part now (it was opened / closed for editing). */
   const paintNow = p => { p.last = JSON.stringify(p.sig()); p.paint(); paintErrors(); };
 
-  /** Clicks and focus outside node (not in its @ list, link box, menu or「!」bubble) call fn: an inline editor closes.
-   *  Reacts on pointer-up, so the click that moved away still lands where it was aimed. */
-  function watchOutside(node, fn) {
-    let down = false;
-    const away = x => !!x && x.isConnected !== false && !node.contains(x) && !x.closest?.('.mention-pop, .rt-linkpop, .kb-menu, .help-bubble') && TT.topModal() === wrap;
-    const pd = () => { down = true; };
-    const pu = e => { down = false; if (away(e.target)) fn(); };
-    const fi = e => { if (!down && away(e.target)) fn(); };
-    document.addEventListener('pointerdown', pd, true);
-    document.addEventListener('pointerup', pu, true);
-    document.addEventListener('focusin', fi, true);
-    return () => {
-      document.removeEventListener('pointerdown', pd, true);
-      document.removeEventListener('pointerup', pu, true);
-      document.removeEventListener('focusin', fi, true);
-    };
-  }
+  const watchOutside = (node, fn) => leaving(node, () => TT.topModal() === wrap, fn);
 
   // ---- errors: under the field, with the server's message; 409 asks whose value to keep
   const errSlots = [];                 // { el, keys, owner }
   /** target: the box outlined red while the field is refused (default: the .kb-ed-errable around the message) */
   const errSlot = (keys, owner, target = null) => { const s = { el: el('div', { class: 'kb-ed-err-slot' }), keys, owner, target }; errSlots.push(s); return s.el; };
-  const showVal = (k, v) => {
-    if (v == null || v === '' || (Array.isArray(v) && !v.length)) return _t('（空白）');
-    if (k === 'start_at' || k === 'due_at' || k === 'started_at') return fmt(v);
-    if (k === 'status') return stText(STATUS[v] || STATUS.new);
-    if (k === 'priority') return (PRIORITIES.find(p => p[0] === v) || [, v])[1];
-    if (k === 'assignees') return v.map(p => (typeof p === 'string' ? p : TT.nameOf(p))).join(SEP);
-    if (k === 'tags') return v.map(x => '#' + x).join(' ');
-    if (k === 'remind') return (REMINDS.find(r => r[0] === String(v)) || [, v])[1];
-    if (k === 'repeat') return repeatText(v, dlg.t.repeat_every, dlg.t.due_at);
-    if (k === 'kind') return v === 'project' ? _t('專案') : _t('一般（維運）');
-    if (k === 'project_id') return tasks.find(x => x.id === v)?.title || `#${v}`;
-    if (k === 'outline_style') return STYLE_NAMES[v] || v;
-    if (k === 'milestone') return v ? _t('是') : _t('否');
-    if (k === 'deps') return _t('{0} 個前置任務', v.length);
-    if (k === 'description' || k === 'title') return String(v).replace(/\s+/g, ' ').slice(0, 40);
-    return String(v).slice(0, 60);
-  };
   /** 用對方的: the card as the server has it, and the field goes back to showing it. */
   async function takeTheirs(key) {
     saver.drop(key);
@@ -157,7 +124,7 @@ export function openEditor(task, defaults = {}) {
         mine.addEventListener('click', () => saver.retry(key, true));
         theirs.addEventListener('click', () => takeTheirs(key));
         s.el.replaceChildren(el('div', { class: 'kb-ed-conflict', role: 'alert' },
-          el('span', { text: _t('「{0}」剛被別人改成 {1}', NAMES[k] || k || '', showVal(k, cur[k])) }), el('span', { class: 'spacer' }), mine, theirs));
+          el('span', { text: _t('「{0}」剛被別人改成 {1}', FIELD_NAMES[k] || k || '', showVal(k, cur[k], dlg.t)) }), el('span', { class: 'spacer' }), mine, theirs));
       } else if (kind === 'net') {
         const again = el('button', { class: 'kb-link-btn', type: 'button', html: svg('refresh') + `<span>${TT.esc(_t('重試'))}</span>` });
         again.addEventListener('click', () => saver.retry(key));
@@ -165,12 +132,12 @@ export function openEditor(task, defaults = {}) {
       } else s.el.replaceChildren(el('div', { class: 'kb-ed-err', role: 'alert' }, el('span', { text: err.message }), drop));
     }
   }
-  Object.assign(dlg, { opt, V, isRO, isHist, canEdit, canAssign, split, pick, same, NAMES, STYLE_NAMES, ymd, md, stText, saver, failOf, commit, applyFresh,
+  Object.assign(dlg, { opt, V, isRO, isHist, canEdit, canAssign, split, pick, same, ymd, md, saver, failOf, commit, applyFresh,
     part, repaint, paintNow, watchOutside, errSlot });
   editorHead(dlg);
   const { titleBox, head, flashTitle, commitTitle, blockBox, roBox, tabBtns, panes, tabStrip, setTab, paintTabs, commitDesc } = dlg;
   editorFields(dlg);
-  const { rows, closeEditorsOf, dateRow, depsOut, schedPart, left, right } = dlg;
+  const { rows, closeEditorsOf, dateRow, schedPart, left, right } = dlg;
   editorFiles(dlg);
   const { filesPane, addCardImages } = dlg;
   editorLog(dlg);
@@ -354,7 +321,9 @@ export function openEditor(task, defaults = {}) {
   document.addEventListener('tt:tasks', onTasks);
 
   // ================================================================ new card: 建立
+  let making = false;                                       // Enter in the title once more while it is on its way: not a second card
   async function create() {
+    if (making) return;
     const title = (dlg.titleIn?.value ?? dlg.t.title).trim();
     if (!title) { flashTitle(_t('請輸入標題')); dlg.titleIn?.focus(); return; }
     rows.filter(r => r.open).forEach(r => r.close());
@@ -379,8 +348,9 @@ export function openEditor(task, defaults = {}) {
     const btn = foot.querySelector('.kb-ed-create');
     if (btn) btn.disabled = true;
     let saved;
+    making = true;
     try { saved = await save(null, body); }
-    catch (err) { toast(err.message, true); if (btn) btn.disabled = false; return; }
+    catch (err) { toast(err.message, true); making = false; if (btn) btn.disabled = false; return; }
     const queued = dlg.cardImages.filter(x => x.file);
     let failedUp = 0;
     for (const im of queued) { try { await uploadFile(saved.id, im.file, 'card'); } catch (e) { failedUp++; toast(e.message, true); } }

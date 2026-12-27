@@ -1,7 +1,6 @@
 /* The board page: the period tool and its report, repeating cards, files, the bell, selection, people lanes, search. */
-const { test, expect, day, openBoard, openEditor } = require('./app');
+const { test, expect, day, openBoard } = require('./app');
 
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAAhKDveksOjmAAAAAElFTkSuQmCC', 'base64');
 const card = (page, title) => page.locator('.kb-card', { hasText: title });
 
 test('period: only what falls in it, one item left out of the report, then cleared', async ({ page, api, name }) => {
@@ -40,22 +39,6 @@ test.describe('reminders', () => {
     const mine = async () => (await api.call('GET', '/api/tasks')).filter(t => t.title === name).map(t => [t.status, t.due_at.slice(0, 10)]).sort();
     await expect.poll(mine).toEqual([['complete', day(-1)], ['recurring', day(6)]]);
   });
-});
-
-test('files: a picture opens in the viewer, a document is listed', async ({ page, api, name }) => {
-  const c = await api.card(name);
-  const ed = await openEditor(page, name);
-  await ed.getByRole('tab', { name: /附件/ }).click();
-  const chooser = page.waitForEvent('filechooser');
-  await ed.getByRole('button', { name: '選擇檔案' }).click();
-  await (await chooser).setFiles([{ name: 'shot.png', mimeType: 'image/png', buffer: PNG }, { name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('plan') }]);
-  await expect.poll(async () => { const t = await api.get(c); return [t.images.length, t.files.length]; }).toEqual([1, 1]);
-  await expect(ed.getByText('plan.txt')).toBeVisible();
-  await ed.getByRole('button', { name: 'shot.png' }).click();
-  await expect(page.locator('.kb-viewer-img')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.kb-viewer')).toHaveCount(0);
-  await expect(ed).toBeVisible();
 });
 
 test('the bell lists a card due today and opens it', async ({ page, api, name }) => {
