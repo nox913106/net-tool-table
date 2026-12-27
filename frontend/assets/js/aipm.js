@@ -14,6 +14,7 @@
   let panel = null;
 
   function close() {
+    document.querySelector('.vue-page > .aipm-wrap')?.shut?.();
     if (!panel) return;
     panel.wrap.remove();
     document.removeEventListener('keydown', panel.onKey, true);
@@ -27,17 +28,20 @@
   /** Open the panel for a card (its project when it belongs to one). target: { card, sub } to point the note at. */
   async function open(cardId, { target = null, onClose = null } = {}) {
     close();
+    const reload = () => window.TTBoard?.load(true).catch(() => {});      // the board, Gantt and project page show 賈維斯's changes
+    if (TTProfile.vuePages && window.TTVue?.has?.('jarvis') && TTVue.open('jarvis', { cardId, target, closed: changed => { if (changed) reload(); onClose?.(changed); } }) !== false) return;
     const wrap = el('div', { class: 'modal aipm-wrap' });
     const box = el('div', { class: 'aipm', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('賈維斯') },
       el('div', { class: 'aipm-wait', html: svg('sparkles') + esc(_t('賈維斯正在讀取專案…')) }));
     wrap.append(box);
-    const onKey = e => { if (e.key === 'Escape' && TT.topModal() === wrap && !TT.popupOpen(e.key)) { e.stopImmediatePropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && TT.topModal() === wrap && !TT.popupOpen(e.key)) { e.stopImmediatePropagation(); close(); } };
     document.addEventListener('keydown', onKey, true);
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
     document.body.append(wrap);
-    panel = { wrap, box, onKey, cardId, target, pics: [], tab: 'chat', onClose, changed: false };
+    const mine = panel = { wrap, box, onKey, cardId, target, pics: [], record: true, tab: 'chat', onClose, changed: false };
     try {
-      paint(await api(`/api/aipm/${cardId}`));
+      const st = await api(`/api/aipm/${cardId}`);
+      if (panel === mine) paint(st);                               // not closed, and no other card's opened meanwhile
     } catch (e) {
       box.replaceChildren(head(null), el('p', { class: 'ai-err aipm-pad', text: e.message }));
     }
@@ -62,20 +66,21 @@
   }
 
   async function run(btn, call, waitText) {
-    const st = panel?.st;
+    const st = panel?.st, mine = panel;
     if (!st) return;
     panel.box.querySelectorAll('button').forEach(b => { if (!b.classList.contains('icon-btn')) b.disabled = true; });
     const w = panel.box.querySelector('.aipm-thinking');
     if (w) { w.hidden = false; w.querySelector('span').textContent = waitText || _t('賈維斯正在思考…'); }
     try {
       const r = await call();
+      if (panel !== mine) { window.TTBoard?.load(true).catch(() => {}); return true; }       // closed meanwhile: the pages still have to show what was changed
       panel.changed = true;
       paint(r);
       if (r.warning) toast(r.warning, true);
       return true;
     } catch (e) {
       toast(e.message, true);
-      paint(st);
+      if (panel === mine) { if (e.detail?.recorded) panel.record = false; paint(st); }       // it is a comment already: not twice when it is sent again
       return false;
     } finally { void btn; }
   }
@@ -143,7 +148,8 @@
     const text = el('textarea', { class: 'textarea', rows: '3', placeholder: _t('發生了什麼？例如：廠商報價已收到，比預算高 8%；測試環境部署失敗（可以直接貼上截圖）') });
     text.value = panel.draft || '';
     text.addEventListener('input', () => { panel.draft = text.value; });
-    const record = el('input', { type: 'checkbox', checked: true });
+    const record = el('input', { type: 'checkbox', checked: panel.record });
+    record.addEventListener('change', () => { panel.record = record.checked; });
     const thumbs = el('div', { class: 'aipm-thumbs' });
     const paintPics = () => thumbs.replaceChildren(...panel.pics.map(p => {
       const x = el('button', { type: 'button', class: 'kb-thumb-x', 'aria-label': _t('移除'), html: svg('x') });
@@ -180,16 +186,20 @@
       const card = Number(c), sub = s ? Number(s) : null;
       const code = (st.targets.find(t => t.card === card && (t.sub || null) === sub) || {}).code || null;
       const ok = await run(send, async () => {
-        const ids = [];
-        for (const p of panel.pics) {
-          const form = new FormData();
-          form.append('file', p.file, p.file.name || 'screenshot.png');
-          form.append('target', 'comment');
-          ids.push((await api(`/api/tasks/${card}/images`, { method: 'POST', form })).id);
+        const ids = [], mine = panel, sent = text.value, pics = [...panel.pics];
+        for (const p of pics) {
+          if (p.up?.card !== card) {                               // sent before, and 賈維斯 did not answer: not a second time
+            const form = new FormData();
+            form.append('file', p.file, p.file.name || 'screenshot.png');
+            form.append('target', 'comment');
+            p.up = { card, id: (await api(`/api/tasks/${card}/images`, { method: 'POST', form })).id };
+          }
+          ids.push(p.up.id);
         }
-        const r = await api(`/api/aipm/${st.root.id}/chat`, { method: 'POST', body: { text: text.value.trim(), images: ids, card, sub, code, record: record.checked } });
-        panel.pics.forEach(p => URL.revokeObjectURL(p.preview));
-        panel.pics = []; panel.draft = '';
+        const r = await api(`/api/aipm/${st.root.id}/chat`, { method: 'POST', body: { text: sent.trim(), images: ids, card, sub, code, record: record.checked } });
+        pics.forEach(p => URL.revokeObjectURL(p.preview));
+        mine.pics = mine.pics.filter(p => !pics.includes(p)); mine.record = true;
+        if (mine.draft === sent) mine.draft = '';                  // what was written meanwhile is the next note
         return r;
       }, panel.pics.length ? _t('賈維斯正在看截圖、讀專案…') : _t('賈維斯正在讀專案…'));
       void ok;

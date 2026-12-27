@@ -83,6 +83,11 @@
 
   // ---------------------------------------------------------------- a conversation, not a one-shot answer
   const AIPM_INTRO = '以下是 AI 助理的建議與後續討論。請依此檢視，提出需要核准的具體變更與要追蹤的事項；不清楚或需要人決定的地方，請向相關的人追問。\n\n';
+  /** What 賈維斯 is told of a conversation [{ q, a }]; '' when nothing was answered. */
+  function forJarvis(turns) {
+    const text = turns.filter(t => t.a).map(t => (t.q ? `【追問】${t.q}\n` : '') + t.a).join('\n\n');
+    return text && AIPM_INTRO + text.slice(-3800);
+  }
   /**
    * An AI answer you keep working with: ask a follow-up or add what the AI didn't know (the server rebuilds the
    * same request from what you may see now, plus the conversation), and hand the result to 賈維斯, which turns it
@@ -118,10 +123,10 @@
     send.addEventListener('click', ask);
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); } });
     toPm?.addEventListener('click', async () => {
-      const text = history.filter(h => h.a).map(h => (h.q ? `【追問】${h.q}\n` : '') + h.a).join('\n\n');
+      const text = forJarvis(history);
       if (!text) return;
       toPm.disabled = true;
-      try { await aipm(AIPM_INTRO + text.slice(-3800)); } catch (e) { toast(e.message, true); }
+      try { await aipm(text); } catch (e) { toast(e.message, true); }
       toPm.disabled = false;
     });
     return el('div', { class: 'ai-convo' }, thread,
@@ -130,14 +135,16 @@
 
   // ---------------------------------------------------------------- 「AI 建議」 for one card / subtask
   async function suggest({ card_id, comment_id = null, title = '' }, onUse) {
+    if (vue('suggest') && TTVue.open('suggest', { card: card_id, sub: comment_id, title, onUse }) !== false) return;
+    let gone = false;
     const body = el('div', {}, el('p', { class: 'hint', text: _t('AI 正在整理建議內容、任務執行流程與紀錄所需截圖…') }));
     const wrap = el('div', { class: 'modal' });
     const closeBtn = el('button', { class: 'icon-btn', type: 'button', 'aria-label': _t('關閉視窗'), html: svg('x') });
     const card = el('div', { class: 'modal-card modal-wide ai-modal', role: 'dialog', 'aria-modal': 'true' },
       el('div', { class: 'modal-head' }, el('h3', { html: svg('sparkles') + esc(_t('AI 建議：{0}', title)) }), closeBtn), el('div', { class: 'modal-body' }, body));
     wrap.append(card);
-    const done = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
-    const onKey = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); done(); } };
+    const done = () => { gone = true; wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = e => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && TT.topModal() === wrap) { e.stopImmediatePropagation(); done(); } };      // not the Esc of an input method
     closeBtn.addEventListener('click', done);
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) done(); });
     document.addEventListener('keydown', onKey, true);
@@ -146,6 +153,7 @@
       const r = await api('/api/ai/task-suggest', { method: 'POST', body: { card_id, comment_id } });
       const aipm = async text => {
         await api(`/api/aipm/${card_id}/chat`, { method: 'POST', body: { text, card: card_id, sub: comment_id, record: false } });
+        if (gone) return;
         done();
         TTAIPM.open(card_id, { target: { card: card_id, sub: comment_id } });
       };
@@ -158,16 +166,22 @@
   // ---------------------------------------------------------------- the page
   const KINDS = [['summary', 'grid', _t('進度摘要')], ['blocked', 'zap', _t('卡住或逾期項目的處理建議')], ['week', 'calendar', _t('週進度（完成／未完成）')], ['next_week', 'flag', _t('下週排程工作建議')]];
 
+  const vue = name => !!window.TTProfile?.vuePages && !!window.TTVue?.has?.(name);      // made with Vue: ui/src/pages/Assistant.vue, ui/src/ai
+
   async function render(view, args = {}) {
-    await load();
+    if (vue('assistant') && TTVue.show(view, 'assistant', args) !== false) return;
     const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' }, el('span', { class: 'page-icon', html: svg('sparkles') }),
       el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('AI 助理') }), el('p', { class: 'page-desc', text: _t('用後台設定的 AI 接入點整理進度、給處理建議、排下週工作，或生成整個專案。只會送出你看得到的工作。') }))));
+    view.replaceChildren(head);
+    await load();
+    if (!head.isConnected) return;                       // another page meanwhile
     if (!status.enabled) {
       view.replaceChildren(head, el('div', { class: 'empty' }, el('div', { class: 'empty-icon', html: svg('sparkles') }), el('h3', { text: _t('AI 助理尚未啟用') }),
         el('p', { text: _t('請系統管理員到後台「系統設定 → AI 接入點」新增至少一個可用的服務並啟用。') })));
       return;
     }
     const cards = (window.TTBoard ? await TTBoard.load().catch(() => []) : []) || [];
+    if (!head.isConnected) return;
     const projects = (TTBoard.tasks || cards || []).filter(t => t.kind === 'project');
     let scope = args.project ? 'project' : 'mine';
     const projSel = el('select', { class: 'select' }, ...projects.map(p => el('option', { value: p.id, text: p.title, selected: p.id === args.project })));
@@ -214,13 +228,14 @@
   }
 
   function reportView(r, req) {
+    const box = el('div', {});
     // the project's 賈維斯 for a project report; "我的賈維斯" (which works out which project each point belongs to) otherwise
     const aipm = req && req.scope === 'project'
-      ? async text => { await api(`/api/aipm/${req.project_id}/chat`, { method: 'POST', body: { text, record: false } }); TTAIPM.open(req.project_id); }
+      ? async text => { await api(`/api/aipm/${req.project_id}/chat`, { method: 'POST', body: { text, record: false } }); if (box.isConnected) TTAIPM.open(req.project_id); }
       : async text => {
         const fd = new FormData(); fd.append('text', text);
         await api('/api/aipm-my/chat', { method: 'POST', form: fd });
-        location.hash = '#/aipm';
+        if (box.isConnected) location.hash = '#/aipm';
       };
     const L = r.lists, c = L.counts;
     const chips = el('div', { class: 'ai-chips' }, ...[[_t('項目'), c.items], [_t('完成'), _t('{0}（{1}）', c.done, c.pct + '%')], [_t('逾期'), c.overdue], [_t('卡住'), c.blocked],
@@ -229,14 +244,15 @@
       itemList(_t('本週已完成（{0}～{1}）', L.week[0].slice(5), L.week[1].slice(5)), L.done_week),
       itemList(_t('本週未完成'), L.undone_week), itemList(_t('逾期'), L.overdue), itemList(_t('卡住'), L.blocked),
       itemList(_t('下週候選工作（{0}～{1}）', L.next_week[0].slice(5), L.next_week[1].slice(5)), L.candidates_next));
-    return el('div', {}, el('h3', { class: 'ai-title', text: r.title }), chips,
+    box.append(el('h3', { class: 'ai-title', text: r.title }), chips,
       r.empty ? el('p', { class: 'hint', text: _t('這個範圍沒有任何工作。') }) : conversation(r.result, { kind: 'report', report: req }, { aipm }),
       el('p', { class: 'hint', text: _t('下面的清單由系統直接計算（不是 AI 產生），可以用來核對 AI 的內容。') }), lists);
+    return box;
   }
 
   // ---------------------------------------------------------------- 生成專案
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   function projectCard() {
-    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const name = el('input', { class: 'input', maxlength: '200', placeholder: _t('例如：核心交換器汰換、主機房 UPS 更換') });
     const brief = el('textarea', { class: 'textarea', rows: '5', placeholder: _t('目標、範圍、限制與已知條件：設備型號、數量、停機窗口、驗收方式、參與部門…（越具體，規劃越準）') });
     const start = el('input', { class: 'input', type: 'date', value: iso(new Date()) });
@@ -285,7 +301,7 @@
 
   function planView(d, startDate) {
     const plan = JSON.parse(JSON.stringify(d.plan));
-    const s0 = new Date((startDate || new Date().toISOString().slice(0, 10)) + 'T00:00');
+    const s0 = new Date((startDate || iso(new Date())) + 'T00:00');
     const day = n => { const x = new Date(s0); x.setDate(x.getDate() + n); return `${x.getMonth() + 1}/${x.getDate()}`; };
     const title = el('input', { class: 'input ai-plan-title', value: plan.title, maxlength: '200' });
     const node = (t, code, depth) => {
@@ -316,7 +332,7 @@
         const r = await api('/api/ai/project/create', { method: 'POST', body });
         toast(_t('已建立專案「{0}」：{1} 個項目', body.plan.title, r.items));
         if (window.TTBoard) await TTBoard.load(true).catch(() => {});
-        location.hash = `#/project/${r.id}`;
+        if (tree.isConnected) location.hash = `#/project/${r.id}`;
       } catch (e) { toast(e.message, true); create.disabled = create2.disabled = false; }
     });
     return el('div', { class: 'ai-plan' },
@@ -327,5 +343,5 @@
       tree, el('div', { class: 'ai-row' }, create));
   }
 
-  window.TTAI = { load, get on() { return !!status?.enabled; }, render, suggest, resultView, md };
+  window.TTAI = { load, get on() { return !!status?.enabled; }, render, suggest, resultView, md, forJarvis };
 })();

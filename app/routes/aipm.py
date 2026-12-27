@@ -208,6 +208,8 @@ async def chat(card_id: int, body: ChatIn, request: Request):
     try:
         res = await aipm.review(root["id"], request, "chat", msg, pics)
     except (ValueError, RuntimeError) as e:
+        if body.record:                                       # the note is a comment already: sent again, it must not become another one
+            raise HTTPException(status_code=400, detail={"msg": aipm._err(e), "recorded": True})
         _fail(e)
     out = await state(root, request)
     out["result"] = res

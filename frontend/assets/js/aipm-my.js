@@ -9,6 +9,7 @@
   const ST = { recurring: _t('週期工作'), overdue: _t('過期未結案'), new: _t('新建'), ongoing: _t('進行中'), pending: _t('待確認'), onhold: _t('暫緩'), complete: _t('完成'), canceled: _t('取消') };
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   let S = null, pics = [], draft = '';
+  const summaries = new Map();                          // 結案對齊: what is written for an item, still there when the page is drawn anew
 
   /** Sidebar badge: closures waiting for me. */
   async function badge() {
@@ -18,11 +19,13 @@
   }
 
   async function render(view, { tab = 'chat', id = null } = {}) {
+    if (window.TTProfile?.vuePages && window.TTVue?.has?.('myJarvis') && TTVue.show(view, 'myJarvis', { tab, id: id || undefined, badge }) !== false) return;      // ui/src/pages/MyJarvis.vue
     const head = el('div', { class: 'page-head' }, el('div', { class: 'page-title-row' }, el('span', { class: 'page-icon', html: svg('message') }),
       el('div', { class: 'page-title-text' }, el('h1', { class: 'page-title', text: _t('我的賈維斯') }),
         el('p', { class: 'page-desc', text: _t('你的工作秘書兼專案經理：跟它說發生了什麼、貼截圖、貼會議筆記，它幫你記到對的項目、追蹤、提醒，也記得之前說過與決定過的事。') }))));
     view.replaceChildren(head, el('p', { class: 'hint', text: _t('載入中…') }));
-    try { S = await api('/api/aipm-my'); } catch (e) { view.replaceChildren(head, el('p', { class: 'ai-err', text: e.message })); return; }
+    try { S = await api('/api/aipm-my'); } catch (e) { if (head.isConnected) view.replaceChildren(head, el('p', { class: 'ai-err', text: e.message })); return; }
+    if (!head.isConnected) return;                       // another page meanwhile
     if (!S.enabled) {
       view.replaceChildren(head, el('div', { class: 'empty' }, el('div', { class: 'empty-icon', html: svg('sparkles') }), el('h3', { text: _t('賈維斯尚未啟用') }),
         el('p', { text: _t('請系統管理員到後台「AI 接入點」啟用 AI 與賈維斯。') })));
@@ -168,16 +171,20 @@
     attach.addEventListener('click', () => { const i = el('input', { type: 'file', accept: 'image/*', multiple: '' }); i.addEventListener('change', () => add([...i.files])); i.click(); });
     const send = el('button', { class: 'btn btn-primary btn-sm', type: 'button', html: svg('send') + _t('送出') });
     const go = async () => {
+      if (send.disabled) return;
       if (!text.value.trim() && !pics.length) { text.focus(); return; }
       const form = new FormData();
       form.append('text', text.value.trim());
-      pics.forEach(p => form.append('files', p.file, p.file.name || 'screenshot.png'));
+      const said = text.value, shown = pics;
+      shown.forEach(p => form.append('files', p.file, p.file.name || 'screenshot.png'));
       send.disabled = true;
       const w = msgs.querySelector('.aipm-thinking');
       w.hidden = false; msgs.scrollTop = msgs.scrollHeight;
       try {
         await api('/api/aipm-my/chat', { method: 'POST', form });
-        pics.forEach(p => URL.revokeObjectURL(p.preview)); pics = []; draft = '';
+        shown.forEach(p => URL.revokeObjectURL(p.preview));
+        pics = pics.filter(p => !shown.includes(p));             // what was added meanwhile is for the next one
+        if (draft === said) draft = '';
         await refresh();
       } catch (e) { toast(e.message, true); send.disabled = false; w.hidden = true; }
     };
@@ -192,8 +199,9 @@
   function meetingForm() {
     const title = el('input', { class: 'input', maxlength: '200', placeholder: _t('例如：UPS 更換協調會') });
     const day = el('input', { class: 'input', type: 'date', value: iso(new Date()) });
-    const projects = (window.TTBoard?.all?.() || []).filter(t => t.kind === 'project' && !t.history);
-    const proj = el('select', { class: 'select' }, el('option', { value: '', text: _t('（由賈維斯判斷）') }), ...projects.map(p => el('option', { value: p.id, text: p.title })));
+    const projects = () => (window.TTBoard?.all?.() || []).filter(t => t.kind === 'project' && !t.history).map(p => el('option', { value: p.id, text: p.title }));
+    const proj = el('select', { class: 'select' }, el('option', { value: '', text: _t('（由賈維斯判斷）') }), ...projects());
+    if (proj.length === 1) window.TTBoard?.load().then(() => proj.append(...projects())).catch(() => {});      // the first page after starting: the cards are still on their way
     const text = el('textarea', { class: 'textarea', rows: '10', placeholder: _t('貼上會議筆記、逐字稿或重點（誰說了什麼、決定了什麼、誰要做什麼、什麼時候）') });
     const go = el('button', { class: 'btn btn-primary', type: 'button', html: svg('sparkles') + _t('整理會議紀錄') });
     const out = el('div', {});
@@ -203,7 +211,7 @@
       out.replaceChildren(el('div', { class: 'ai-wait', html: svg('sparkles') + esc(_t('賈維斯正在整理會議紀錄…')) }));
       try {
         const r = await api('/api/aipm-my/meetings', { method: 'POST', body: { title: title.value.trim(), held_on: day.value || null, text: text.value, project_id: proj.value ? Number(proj.value) : null } });
-        location.hash = `#/aipm/meetings/${r.id}`;
+        if (go.isConnected) location.hash = `#/aipm/meetings/${r.id}`;
       } catch (e) { out.replaceChildren(el('p', { class: 'ai-err', text: e.message })); go.disabled = false; }
     });
     return el('section', { class: 'ai-card' }, el('h2', { html: svg('users') + esc(_t('整理一場會議')) }),
@@ -264,23 +272,30 @@
 
   function closure(c) {
     const ta = el('textarea', { class: 'textarea', rows: '4', placeholder: _t('做了什麼、結果、是否達到完成條件、留下哪些紀錄、遺留事項') });
+    ta.value = summaries.get(c.id) || '';
+    ta.addEventListener('input', () => summaries.set(c.id, ta.value));
     const draftBtn = el('button', { class: 'btn btn-sm', type: 'button', html: svg('sparkles') + _t('賈維斯幫我寫') });
     draftBtn.addEventListener('click', async () => {
       draftBtn.disabled = true;
-      try { const r = await api(`/api/aipm-my/closures/${c.id}/draft`, { method: 'POST' }); ta.value = r.text; } catch (e) { toast(e.message, true); }
+      const was = ta.value;
+      try {
+        const r = await api(`/api/aipm-my/closures/${c.id}/draft`, { method: 'POST' });
+        ta.value = ta.value === was ? r.text : ta.value.trimEnd() + '\n\n' + r.text;       // written meanwhile: kept, the draft below it
+        summaries.set(c.id, ta.value);
+      } catch (e) { toast(e.message, true); }
       draftBtn.disabled = false;
     });
     const ok = el('button', { class: 'btn btn-sm btn-primary', type: 'button', html: svg('check') + _t('完成對齊') });
     ok.addEventListener('click', async () => {
       if (ta.value.trim().length < 4) { toast(_t('請寫一段結案摘要'), true); ta.focus(); return; }
       ok.disabled = true;
-      try { await api(`/api/aipm-my/closures/${c.id}/align`, { method: 'POST', body: { summary: ta.value.trim() } }); toast(_t('已完成結案對齊')); await refresh(); } catch (e) { toast(e.message, true); ok.disabled = false; }
+      try { await api(`/api/aipm-my/closures/${c.id}/align`, { method: 'POST', body: { summary: ta.value.trim() } }); summaries.delete(c.id); toast(_t('已完成結案對齊')); await refresh(); } catch (e) { toast(e.message, true); ok.disabled = false; }
     });
     const skip = el('button', { class: 'btn btn-sm', type: 'button', text: _t('略過'), title: _t('這一項不需要結案摘要') });
     skip.addEventListener('click', async () => {
       if (ta.value.trim() && !confirm(_t('略過後，已經寫的摘要不會保留。確定嗎？'))) return;
       skip.disabled = true;
-      try { await api(`/api/aipm-my/closures/${c.id}/skip`, { method: 'POST' }); toast(_t('已略過 {0} 項', 1)); await refresh(); } catch (e) { toast(e.message, true); skip.disabled = false; }
+      try { await api(`/api/aipm-my/closures/${c.id}/skip`, { method: 'POST' }); summaries.delete(c.id); toast(_t('已略過 {0} 項', 1)); await refresh(); } catch (e) { toast(e.message, true); skip.disabled = false; }
     });
     return el('div', { class: 'my-close' },
       el('div', { class: 'aipm-it-head' }, el('b', { text: c.title }), el('small', { class: 'hint', text: `${c.card_title !== c.title ? c.card_title + ' · ' : ''}${_t('完成於 {0}', TT.utcLocalDay(c.closed_at))}` })),

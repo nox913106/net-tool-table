@@ -33,7 +33,7 @@ function beside(e) {
       <div class="modal-card" :class="[card, { 'modal-wide': wide }]" role="dialog" aria-modal="true" :aria-label="title">
         <div class="modal-head"><h3><Icon v-if="icon" :name="icon" /><span v-if="icon">{{ title }}</span><template v-else>{{ title }}</template></h3><IconBtn v-if="cross" icon="x" :aria-label="_t('關閉視窗')" @click="emit('close')" /></div>
         <div class="modal-body"><slot /></div>
-        <div class="modal-foot"><slot name="foot" /></div>
+        <div v-if="$slots.foot" class="modal-foot"><slot name="foot" /></div>
       </div>
     </div>
   </Teleport>

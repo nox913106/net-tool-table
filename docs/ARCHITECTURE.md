@@ -100,7 +100,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 
 ### 3.2 前端（部署時不需要建置）
 
-**Vue 試用中：**「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」、卡片編輯視窗、任務視窗與整個後台改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
+**Vue 試用中：**「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」、卡片編輯視窗、任務視窗、賈維斯、「AI 助理」與整個後台改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
 
 其餘前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
 
@@ -554,7 +554,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `common.js` | `TT` | api、el、esc、svg、toast、store、外觀／主題、PWA、me/userMenu/avatar/langButton、confirmDanger、topModal、richInput…；註冊 service worker | 可重用 |
 | `clock.js` | `TTClock` | 伺服器校時時鐘、ISO 週、netinfo | 選用 |
 | `help.js` + `help-zh.js` / `help-en.js` | `TTHelp` | 說明頁（6.8） | 架構可重用 |
-| `../vue/pages.js`、`admin.js`、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`；`route()` 每次換頁先呼叫 `leave()`。`open(名稱, props)` 開一個疊在頁面上、換頁也留著的視窗（卡片編輯視窗、任務視窗） | 可重用 |
+| `../vue/pages.js`、`admin.js`、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`；`route()` 每次換頁先呼叫 `leave()`。`open(名稱, props)` 開一個疊在頁面上、換頁也留著的視窗（卡片編輯視窗、任務視窗、賈維斯、「AI 建議」） | 可重用 |
 | `login.js`、`link.js`、`apidocs.js` | — | 登入、連結核准、API 文件 | 可重用 |
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |
@@ -704,7 +704,7 @@ TT.api(path, { method, body, form })
 | 長輪詢 `/api/sync/wait` | 有 | 有 |
 | 公用節點 | 管理員維護、`visible_to` 生效 | 連結後唯讀 |
 | 本機程式（`app/localapps.py`） | 無 | 有，四道檢查：LOCAL_APPS、loopback 來源、loopback Host（防 DNS rebinding）、X-Tool-Table |
-| 賈維斯（`aipm*.py`、`aipm*.js`，v26.17.0 起） | 有 | 無：router 不註冊、背景檢視（含開始日自動開工）不跑、首頁不載入 `aipm*.js`（`window.TTAIPM` 不存在 = 所有入口與說明都不出現）、`aipm*` 通知不同步也不列出 |
+| 賈維斯（`aipm*.py`、`aipm*.js`，v26.17.0 起） | 有 | 無：router 不註冊、背景檢視（含開始日自動開工）不跑、首頁不載入 `aipm*.js`（Vue 版也由它們開啟；`window.TTAIPM` 不存在 = 所有入口與說明都不出現）、`aipm*` 通知不同步也不列出 |
 | 網頁升級 | 有 | 無（改由自我更新） |
 | 後台 `[auth]` 面板 | 顯示 | 隱藏 |
 
@@ -943,7 +943,7 @@ repo 內可重跑的檢查：
 
 ### 10.6 已知缺口（新系統建議補上）
 
-- 回歸測試還沒涵蓋：單機版同步（只有 `test_sync.py` 的離線週期卡）、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗會擋下 GitHub 上的 Windows 版發佈（`windows-portable.yml` 的 `publish` 要等 `tests` 與 `build` 都通過）；標籤 `latest` 也只在這時移動，伺服器安裝與升級都跟著它而不是 main，已安裝的單機版又跟著伺服器更新，所以都不會拿到沒通過測試的版本（例外：`upgrade --untested`、`TOOL_TABLE_BRANCH`）。
+- 回歸測試還沒涵蓋：單機版同步（只有 `test_sync.py` 的離線週期卡）、AD／Entra 登入、真的 AI 服務（畫面測試用固定的回答）、真的 Windows 與 iPhone。測試失敗會擋下 GitHub 上的 Windows 版發佈（`windows-portable.yml` 的 `publish` 要等 `tests` 與 `build` 都通過）；標籤 `latest` 也只在這時移動，伺服器安裝與升級都跟著它而不是 main，已安裝的單機版又跟著伺服器更新，所以都不會拿到沒通過測試的版本（例外：`upgrade --untested`、`TOOL_TABLE_BRANCH`）。
 - 沒有 lint／formatter 設定。
 - SQLite 沒開 WAL（一般連線等鎖最多 20 秒）。
 - 限速、Entra PENDING、連結代碼在記憶體內（單 worker 前提）。
