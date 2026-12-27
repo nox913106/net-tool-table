@@ -1357,7 +1357,7 @@
       { key: 'background', label: _t('背景'), type: 'seg', options: [['aurora', _t('戰術方格')], ['gradient', _t('方格（中央淡出）')], ['plain', _t('純色')]] },
       { key: 'density', label: _t('卡片密度'), type: 'seg', options: [['comfortable', _t('舒適')], ['compact', _t('緊湊')]] },
       { key: 'default_view', label: _t('預設顯示方式'), type: 'seg', options: [['grid', _t('格狀'), 'grid'], ['list', _t('清單'), 'list']] },
-      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
+      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
     ] },
     { title: _t('頁首'), icon: 'monitor', fields: [
       { key: 'show_clock', label: _t('顯示時鐘'), type: 'switch' },

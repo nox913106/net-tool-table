@@ -17,7 +17,7 @@
 
 入口的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。整頁一起儲存的頁面用 `src/admin/settings/form.js` 的 `useSettings()` 和 `SaveBar`；設定的項目和首頁的區塊種類仍列在 `admin.js`（`SETTINGS_GROUPS`、`SECTION_INFO`），新舊頁面共用。
 
-「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。「專案總覽」的基準線視窗與日期計算在 `projects.js`（`kit`），單一專案頁也用同一份；「我的工作」的清單（`kit.myItems`）也在那裡，側欄的數字和單一專案頁共用。單一專案頁的甘特圖仍由 `gantt.js` 畫：`project/Gantt.vue` 只給它一個空的框，別在那個框加任何會變動的屬性。歷史區還沒有改用 Vue。
+「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。「專案總覽」的基準線視窗與日期計算在 `projects.js`（`kit`），單一專案頁也用同一份；「我的工作」的清單（`kit.myItems`）也在那裡，側欄的數字和單一專案頁共用。單一專案頁的甘特圖仍由 `gantt.js` 畫：`project/Gantt.vue` 只給它一個空的框，別在那個框加任何會變動的屬性。歷史區的案件只讀一次（不會再變動）；看板有變動時，只重新取得專案名稱（見 `History.vue` 的 `projectOf`）。
 
 ## 改完要做的事
 

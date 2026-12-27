@@ -24,6 +24,7 @@
 
   // ---------------------------------------------------------------- 歷史區 (history)
   async function renderHistory(view) {
+    if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'history', { board: TTBoard, kit }) !== false) return;
     let tab = TT.store.get('history-tab', 'ops');
     const q = el('input', { class: 'input', type: 'search', placeholder: _t('搜尋標題、標籤、人員…'), 'aria-label': _t('搜尋歷史案件') });
     const stSel = el('select', { class: 'select', 'aria-label': _t('狀態') },
@@ -95,6 +96,7 @@
     xls.addEventListener('click', () => { const ids = shown().map(t => t.id); if (ids.length) TTBoard.exportReport(ids); else toast(_t('沒有可匯出的案件'), true); });
     [q, stSel, yearSel].forEach(x => x.addEventListener(x === q ? 'input' : 'change', paint));
     paintTabs(); paint();
+    TTBoard.load().then(paint, () => {});                  // the names of the projects come with the board, which may be there later
   }
 
   // ---------------------------------------------------------------- my work (every source)
@@ -232,8 +234,8 @@
     inS.focus({ preventScroll: true });
   }
 
-  /** What the pages made with Vue (ui/src/pages/Projects.vue, Mine.vue, Project.vue) take from here. */
-  const kit = { day, md, st, todayN, openBaseline, myItems, me, historyStats, closed: s => CLOSED.has(s),
+  /** What the pages made with Vue (ui/src/pages/Projects.vue, Mine.vue, Project.vue, History.vue) take from here. */
+  const kit = { day, md, ymd, st, isProject, todayN, openBaseline, myItems, me, historyStats, closed: s => CLOSED.has(s),
     /** the everyday cards of a project */
     attached: id => TTBoard.all().filter(t => t.project_id === id && !isProject(t)),
     /** the project board has fewer columns than the main board: the column an item is in, so that none is left out */

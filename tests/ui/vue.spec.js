@@ -7,10 +7,10 @@ test('leaving a page ends it, and the next one is drawn', async ({ page, api, na
   const id = await api.card(name, { kind: 'project' });
   await page.goto('/#/help');
   await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
-  for (const [hash, title] of [['#/favorites', '我的最愛'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/projects', '專案總覽'], ['#/mine', '我的工作'], [`#/project/${id}`, name], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/favorites', '我的最愛']]) {
+  for (const [hash, title] of [['#/favorites', '我的最愛'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/projects', '專案總覽'], ['#/mine', '我的工作'], ['#/history', '歷史區'], [`#/project/${id}`, name], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/favorites', '我的最愛']]) {
     await page.evaluate(h => { location.hash = h; }, hash);
     await expect(page.locator('#view h1')).toHaveText(title);
-    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|project|mine|weekly/.test(hash) ? 1 : 0);
+    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|project|mine|weekly|history/.test(hash) ? 1 : 0);
   }
   expect(await page.evaluate(() => { const box = document.querySelector('#view').firstElementChild; TTVue.leave(); return box.isConnected; })).toBe(true);   // nothing left to end
 });
@@ -44,7 +44,7 @@ test('the pages keep to the content rules of nginx', async ({ page, api, name })
   await startWith(page, { vue_pages: true });
   await page.goto('/#/help');
   await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
-  for (const hash of ['#/tutorials', '#/', '#/board', '#/projects', '#/weekly', '#/mine']) {
+  for (const hash of ['#/tutorials', '#/', '#/board', '#/projects', '#/weekly', '#/mine', '#/history']) {
     await page.evaluate(h => { location.hash = h; }, hash);
     await expect(page.locator('#view')).not.toContainText('載入中…');
     await expect(page.locator('#view > *').first()).toBeVisible();
