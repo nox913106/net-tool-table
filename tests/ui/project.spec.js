@@ -482,6 +482,17 @@ for (const vue of [true, false]) {
         await expect(names(page, 'onhold')).toHaveText(['新的階段']);
       });
 
+      test('something changes just before it is dropped: the drop counts', async ({ page }) => {
+        const s = await open(page, { tab: '專案看板', on: { 'PUT /api/tasks/10/comments/5/task': { ok: true } } });
+        await take(page, item(page, '標示'));
+        await over(page, 'pending');
+        await added(page, s);
+        await page.mouse.up();
+        await expect.poll(() => s.sent).toEqual([['PUT /api/tasks/10/comments/5/task', { status: 'pending' }]]);
+        await expect(page.locator('body')).not.toHaveClass(/kb-is-dragging/);
+        await expect(names(page, 'onhold')).toHaveText(['新的階段']);
+      });
+
       test('… and let go beside the columns: the page is not left dimmed, and the change shows', async ({ page }) => {
         const s = await open(page, { tab: '專案看板' });
         await take(page, item(page, '標示'));

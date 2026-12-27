@@ -472,7 +472,7 @@
     const tabs = el('div', { class: 'pj-tabs', role: 'tablist' });
     const pane = el('div', { class: 'pj-pane' });
     view.replaceChildren(head, strip, tabs, pane);
-    let gantt = null, takenFrom = null;                                                 // takenFrom: the column a card is dragged from
+    let gantt = null, takenFrom = null, dragging = false, stale = false;               // takenFrom: the column a card is dragged from; stale: something has changed since then
     const attached = () => TTBoard.all().filter(t => t.project_id === id && !isProject(t));
     async function paintHead() {
       if (!head.isConnected) return;
@@ -560,6 +560,7 @@
       gantt = null;
       const rows = (archived ? await api(`/api/tasks/gantt?project=${id}`).catch(() => []) : await TTBoard.ganttRows().catch(() => []))
         .filter(r => r.card === id || attached().some(t => t.id === r.card));
+      if (dragging) { stale = true; return; }                  // drawn when it is over: a drop on a column that was replaced a moment ago is lost
       const byId = new Map(rows.map(r => [r.id, r]));
       const pathOf = r => { const p = []; for (let c = r, n = 0; c && n < 1000; c = c.parent ? byId.get(c.parent) : null, n++) p.unshift(c.id); return p; };
       const phaseOf = r => { let c = r; while (c?.parent && byId.get(c.parent)) c = byId.get(c.parent); return c?.card === id ? c.title : (TTBoard.find(c?.card)?.title || ''); };
@@ -580,8 +581,8 @@
         const ops = attached().filter(t => !items.some(x => x.r.card === t.id));           // (one with items below is shown by them)
         const cols = ['new', 'ongoing', 'pending', 'onhold', 'complete'];
         const ph = el('div', { class: 'kb-placeholder' }, el('span', { text: _t('放在這裡') }));
-        const dragOn = (e, title, status) => { takenFrom = kit.column(status); TT.dragGhost(e, title, _t('目前：{0}　放到要改的狀態', st(status).zh), st(status).color); requestAnimationFrame(() => document.body.classList.add('kb-is-dragging')); };
-        const dragOff = () => { takenFrom = null; document.body.classList.remove('kb-is-dragging'); ph.remove(); board.querySelectorAll('.drop-over').forEach(x => x.classList.remove('drop-over')); };
+        const dragOn = (e, title, status) => { dragging = true; takenFrom = kit.column(status); TT.dragGhost(e, title, _t('目前：{0}　放到要改的狀態', st(status).zh), st(status).color); requestAnimationFrame(() => document.body.classList.add('kb-is-dragging')); };
+        const dragOff = () => { dragging = false; if (stale) { stale = false; setTimeout(paintPane, 0); } takenFrom = null; document.body.classList.remove('kb-is-dragging'); ph.remove(); board.querySelectorAll('.drop-over').forEach(x => x.classList.remove('drop-over')); };
         const board = el('div', { class: 'kb pj-kb' }, ...cols.map(s => {
           const list = items.filter(x => kit.column(x.r.status) === s);
           const opsHere = ops.filter(t => kit.column(t.status) === s);

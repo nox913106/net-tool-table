@@ -32,11 +32,12 @@ bothVersions(vue => {
     await page.goto('/#/');
     await page.reload();
     await expect(menu.locator('[data-board-badge]')).toBeVisible();
-    const n = await menu.locator('[data-board-badge]').textContent();
+    // other tests add cards at the same time: compared with the bell, not with the number a moment ago
+    const number = () => page.evaluate(() => { const b = document.querySelector('#nav-main [data-board-badge]'); return [b.hidden, b.textContent > 0, b.textContent === document.querySelector('#bell-btn .bell-badge').textContent]; });
     await page.evaluate(id => { location.hash = '#/f/' + id; }, f.box.id);
     await page.locator('#view .fav-btn').click();
     await expect(menu.locator('[data-route="#/favorites"] .badge')).toHaveText('1');
-    expect(await menu.locator('[data-board-badge]').evaluate(b => [b.hidden, b.textContent])).toEqual([false, n]);
+    expect(await number()).toEqual([false, true, true]);
     await page.evaluate(() => { location.hash = '#/favorites'; });
     await expect(menu.locator('.active')).toHaveAttribute('data-route', '#/favorites');
     await page.locator('#view .fav-btn').click();
