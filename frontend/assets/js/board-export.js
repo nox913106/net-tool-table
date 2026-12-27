@@ -9,7 +9,9 @@ const { el, svg, toast } = TT;
 // -------------------------------------------------- multi-select + Excel export
 export const selection = new Set();            // card ids
 export let selecting = false;
-let selBar = null;
+let selBar = null, endBar = null;             // the bar, or what takes away the one made with Vue
+/** Draws the dialog (or the bar) made with Vue instead: false when it cannot. */
+const vue = (name, props) => !!window.TTProfile?.vuePages && !!window.TTVue?.has?.(name) && TTVue.open(name, props) !== false;
 let tabbing = false;   // focus is moving because of a Tab press (set for that one key, see below)
 export function setSelecting(on) {
   selecting = on;
@@ -36,9 +38,29 @@ export function paintColCheck(col) {
   box.checked = !!ids.length && n === ids.length;
   box.indeterminate = n > 0 && n < ids.length;
 }
+const selectShown = () => shownIds().forEach(i => toggleSelect(i, true));
+const selectNone = () => [...selection].forEach(i => toggleSelect(i, false));
+function dailyOfSelected() {
+  if (!selection.size) { toast(_t('先勾選卡片'), true); return; }
+  const ok = [...selection].filter(id => TTDaily.applies(find(id)));
+  if (!ok.length) { toast(_t('日報範本只用於標籤 {0} 的卡片或專案；選取的卡片都沒有這個標籤', TTDaily.tagText()), true); return; }
+  if (ok.length < selection.size) toast(_t('只有 {0} 張有標籤 {1}，其他略過', ok.length, TTDaily.tagText()));
+  TTDaily.open({ scope: 'cards', ids: ok });
+}
+/** What the bar made with Vue works with. */
+const barKit = { get daily() { return !!window.TTDaily; }, selection, setSelecting, selectShown, selectNone, deleteSelected, dailyOfSelected, exportByPeople: () => exportByPeople(), importXlsx: () => importXlsx(),
+  report: () => exportReport([...selection], { sel: true }), periodHere: () => periodHere(), get mode() { return rangeSelMode; }, set mode(v) { putRangeSelMode(v); noteSelection(); } };
+const periodHere = () => !!range && !!document.querySelector('.kb-rg-tool');          // only where the 時段 tool is (the board page)
+/** A card that was selected is gone (deleted by somebody else): it does not count any more. */
+document.addEventListener('tt:tasks', () => {
+  if (!selection.size) return;
+  const there = new Set(tasks.map(t => t.id)), gone = [...selection].filter(id => !there.has(id));
+  if (gone.length) { gone.forEach(id => selection.delete(id)); paintSelBar(); }
+});
 export function paintSelBar() {
   noteSelection();
-  if (!selecting) { selBar?.remove(); selBar = null; return; }
+  if (!selecting) { selBar?.remove(); selBar = null; endBar?.(); endBar = null; return; }
+  if (endBar || (!selBar && vue('selBar', { bar: barKit, hold(end) { endBar = end; } }))) return;       // follows tt:selection and tt:range itself
   if (!selBar) {
     const count = el('strong', { class: 'kb-selbar-count' });
     const all = el('button', { class: 'btn btn-sm btn-ghost', type: 'button', html: svg('check') + _t('全選目前顯示的') });
@@ -48,21 +70,13 @@ export function paintSelBar() {
     const byPeople = el('button', { class: 'btn btn-sm', type: 'button', title: _t('選人員或部門，匯出他們參與的所有卡片'), html: svg('users') + _t('依人員匯出…') });
     byPeople.addEventListener('click', () => exportByPeople());
     const done = el('button', { class: 'icon-btn', type: 'button', title: _t('結束選取（Esc）'), 'aria-label': _t('結束選取'), html: svg('x') });
-    all.addEventListener('click', () => shownIds().forEach(i => toggleSelect(i, true)));
-    none.addEventListener('click', () => [...selection].forEach(i => toggleSelect(i, false)));
-    xls.addEventListener('click', async () => {
-      exportReport([...selection], { sel: true });
-    });
+    all.addEventListener('click', selectShown);
+    none.addEventListener('click', selectNone);
+    xls.addEventListener('click', () => exportReport([...selection], { sel: true }));
     imp.addEventListener('click', () => importXlsx());
     const delSel = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: _t('刪除選取的卡片（有刪除權限的）'), html: svg('trash') + _t('刪除') });
     const dailySel = window.TTDaily ? el('button', { class: 'btn btn-sm', type: 'button', title: _t('用公司日報範本，把選取的卡片產出一份日報（Excel）'), html: svg('file') + _t('日報') }) : null;
-    dailySel?.addEventListener('click', () => {
-      if (!selection.size) { toast(_t('先勾選卡片'), true); return; }
-      const ok = [...selection].filter(id => TTDaily.applies(find(id)));
-      if (!ok.length) { toast(_t('日報範本只用於標籤 {0} 的卡片或專案；選取的卡片都沒有這個標籤', TTDaily.tagText()), true); return; }
-      if (ok.length < selection.size) toast(_t('只有 {0} 張有標籤 {1}，其他略過', ok.length, TTDaily.tagText()));
-      TTDaily.open({ scope: 'cards', ids: ok });
-    });
+    dailySel?.addEventListener('click', dailyOfSelected);
     delSel.addEventListener('click', () => deleteSelected());
     done.addEventListener('click', () => setSelecting(false));
     // a 時段 is on: what the ticked cards mean for the 時段工作報告 (only them, or every card shown but them)
@@ -83,7 +97,7 @@ export function paintSelBar() {
     document.body.append(selBar);
   }
   selBar.count.textContent = _t("已選 {0} 張", selection.size);
-  selBar.rg.hidden = !(range && document.querySelector('.kb-rg-tool'));     // only where the 時段 tool is (the board page)
+  selBar.rg.hidden = !periodHere();
   selBar.rg.mode.value = rangeSelMode;
 }
 document.addEventListener('tt:range', () => { if (selBar) paintSelBar(); });
@@ -94,7 +108,7 @@ document.addEventListener('keydown', e => { if (selecting && e.key === 'Escape' 
 // the focus move is the Tab's default action, run before this timer
 document.addEventListener('keydown', e => { if (e.key === 'Tab' && selecting) { tabbing = true; setTimeout(() => { tabbing = false; }); } }, true);
 
-/** Download the cards as a one-sheet progress report (.xlsx): 主任務 > 子任務／協作. */
+/** Download the cards as a one-sheet progress report (.xlsx): 主任務 > 子任務／協作. → whether it came */
 export async function exportXlsx(ids, extra = null) {
   try {
     const res = await fetch('/api/tasks/export', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...TT.zoneBody(), ...(extra || {}) }) });
@@ -112,19 +126,20 @@ export async function exportXlsx(ids, extra = null) {
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     toast(extra ? _t("已匯出：{0}", name) : _t("已匯出 {0} 張卡片：{1}", ids.length, name));
-  } catch (e) { toast(_t('匯出失敗：') + e.message, true); }
+    return true;
+  } catch (e) { toast(_t('匯出失敗：') + e.message, true); return false; }
 }
 
+const FORMATS = [['xlsx', _t('工作進度報告（Excel）'), _t('樹狀表，可在 Excel 修改後匯回')],
+  ['gantt', _t('報告＋甘特圖（Excel）'), _t('多一個「甘特圖」分頁：狀態色長條、里程碑、今天、基準線，A3 橫向列印')],
+  ['mspdi', _t('MS Project（XML）'), _t('Microsoft Project、ProjectLibre 可直接開啟：階層、前置任務、里程碑、基準線、負責人')]];
+const SCALES = [['auto', _t('自動（依期間長短）')], ['day', _t('每欄一天')], ['week', _t('每欄一週')], ['month', _t('每欄一個月')]];
 /** Export format: the report (Excel), the report + a 甘特圖 sheet (Excel), or Microsoft Project XML. Remembers the last choice. */
 function formatField() {
-  const FORMATS = [['xlsx', _t('工作進度報告（Excel）'), _t('樹狀表，可在 Excel 修改後匯回')],
-    ['gantt', _t('報告＋甘特圖（Excel）'), _t('多一個「甘特圖」分頁：狀態色長條、里程碑、今天、基準線，A3 橫向列印')],
-    ['mspdi', _t('MS Project（XML）'), _t('Microsoft Project、ProjectLibre 可直接開啟：階層、前置任務、里程碑、基準線、負責人')]];
   let fmt = TT.store.get('export-format', 'xlsx');
   if (!FORMATS.some(f => f[0] === fmt)) fmt = 'xlsx';
   const scale = el('select', { class: 'select input-sm', 'aria-label': _t('甘特圖刻度') },
-    ...[['auto', _t('自動（依期間長短）')], ['day', _t('每欄一天')], ['week', _t('每欄一週')], ['month', _t('每欄一個月')]]
-      .map(([v, l]) => el('option', { value: v, text: l, selected: v === TT.store.get('export-scale', 'auto') })));
+    ...SCALES.map(([v, l]) => el('option', { value: v, text: l, selected: v === TT.store.get('export-scale', 'auto') })));
   scale.addEventListener('change', () => TT.store.set('export-scale', scale.value));
   const box = el('div', { class: 'kb-fmt', role: 'radiogroup', 'aria-label': _t('匯出格式') });
   let noMs = false;                                   // 時段工作報告: no MS Project format
@@ -144,32 +159,44 @@ function formatField() {
  *  follows the bar's 「時段報表」 choice and the list's left-out rows; other callers export exactly these ids). */
 export function exportReport(ids, opts = {}) {
   if (!ids.length) { toast(_t('先勾選要匯出的卡片'), true); return; }
+  // a 時段 is on: the period report of these cards (時段摘要 first, then the report of the matching items only).
+  // Only where the range is shown (the board page and what opens from it): a project page's export is the full report
+  const on = !!range && !!document.querySelector('.kb-rg-tool.is-on');
+  // the board's 時段 tool: its list's left-out rows, and 排除勾選的 of the multi-select bar (this path only)
+  const plan = on && opts.sel && selecting && rangeLive?.alive() ? rangeLive.plan() : null;
+  const n = plan ? plan.n : on ? rangeItems(ids) : 0;
+  const left = plan && (plan.exSel ? plan.other : plan.outN);
+  /** What the dialog says about the period; none without one. exSel: the selected cards are the ones left out. */
+  const period = on ? { n, exSel: !!plan?.exSel, title: _t('只含時段 {0}（時段工作報告）', rangeText()),
+    mode: plan?.exSel ? _t('依多選列的「排除勾選的」：匯出看板目前顯示的卡片，不含已選的 {0} 張', ids.length) : null,
+    text: n ? _t('第一頁「時段摘要」：數量、人員、本期完成、逾期、進行中、下期預定；「工作報告」只列這段時間符合的 {0} 項和它們的上層', n)
+      : plan?.outN ? _t('符合的工作都已排除：勾回要匯出的項目，或按「全部包含」')
+      : plan?.exSel ? _t('這段時間沒有符合的工作，沒有可以匯出的內容') : _t('已選的卡片在這段時間沒有符合的工作'),
+    left: n && left ? _t('「時段內的工作」取消勾選的 {0} 項不匯出', left) : null,
+    // the old report (box unticked) is always the ticked cards: 排除勾選的 is for the 時段工作報告 only
+    without: plan?.exSel ? _t('沒勾「只含時段」時是一般報告：匯出已選的 {0} 張卡片（「排除勾選的」只用於時段工作報告）', ids.length) : null } : null;
+  const heading = only => (only && period?.exSel ? _t('匯出看板顯示的卡片（不含已選的 {0} 張）', ids.length) : _t("匯出 {0} 張卡片", ids.length));
+  const send = (only, format) => (only && range && plan ? exportXlsx(plan.ids, { ...periodBody(plan.text, format), ...(plan.exclude ? { exclude: plan.exclude } : {}) })
+    : exportXlsx(ids, only && range ? periodBody(_t('已選 {0} 張卡片', ids.length), format) : format));
+  if (vue('exportReport', { period, heading, send, FORMATS, SCALES })) return;
+
   const f = formatField();
   const go = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + _t('匯出') });
   const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
-  // a 時段 is on: the period report of these cards (時段摘要 first, then the report of the matching items only).
-  // Only where the range is shown (the board page and what opens from it): a project page's export is the full report
-  let only = null, onlyRow = null, plan = null, modeNote = null;
-  const head = el('h3', { html: svg('download') + _t("匯出 {0} 張卡片", ids.length) });
-  if (range && document.querySelector('.kb-rg-tool.is-on')) {
-    // the board's 時段 tool: its list's left-out rows, and 排除勾選的 of the multi-select bar (this path only)
-    plan = opts.sel && selecting && rangeLive?.alive() ? rangeLive.plan() : null;
-    const n = plan ? plan.n : rangeItems(ids);
+  let only = null, onlyRow = null, modeNote = null;
+  const head = el('h3', { html: svg('download') + TT.esc(heading(false)) });
+  if (period) {
     only = el('input', { type: 'checkbox', checked: n > 0, disabled: !n });
-    const left = plan && (plan.exSel ? plan.other : plan.outN);
     onlyRow = el('label', { class: 'kb-exp-range' + (n ? '' : ' is-off') }, only,
-      el('span', {}, el('strong', { text: _t('只含時段 {0}（時段工作報告）', rangeText()) }),
-        plan?.exSel ? el('small', { class: 'kb-exp-mode', text: _t('依多選列的「排除勾選的」：匯出看板目前顯示的卡片，不含已選的 {0} 張', ids.length) }) : null,
-        el('small', { text: n ? _t('第一頁「時段摘要」：數量、人員、本期完成、逾期、進行中、下期預定；「工作報告」只列這段時間符合的 {0} 項和它們的上層', n)
-          : plan?.outN ? _t('符合的工作都已排除：勾回要匯出的項目，或按「全部包含」')
-          : plan?.exSel ? _t('這段時間沒有符合的工作，沒有可以匯出的內容') : _t('已選的卡片在這段時間沒有符合的工作') }),
-        n && left ? el('small', { text: _t('「時段內的工作」取消勾選的 {0} 項不匯出', left) }) : null));
-    // the old report (box unticked) is always the ticked cards: 排除勾選的 is for the 時段工作報告 only
-    modeNote = plan?.exSel ? el('p', { class: 'hint kb-exp-modenote', text: _t('沒勾「只含時段」時是一般報告：匯出已選的 {0} 張卡片（「排除勾選的」只用於時段工作報告）', ids.length) }) : null;
+      el('span', {}, el('strong', { text: period.title }),
+        period.mode ? el('small', { class: 'kb-exp-mode', text: period.mode }) : null,
+        el('small', { text: period.text }),
+        period.left ? el('small', { text: period.left }) : null));
+    modeNote = period.without ? el('p', { class: 'hint kb-exp-modenote', text: period.without }) : null;
     const sync = () => {
       f.period(only.checked);
       if (modeNote) modeNote.hidden = only.checked;
-      head.innerHTML = svg('download') + TT.esc(only.checked && plan?.exSel ? _t('匯出看板顯示的卡片（不含已選的 {0} 張）', ids.length) : _t("匯出 {0} 張卡片", ids.length));
+      head.innerHTML = svg('download') + TT.esc(heading(only.checked));
     };
     only.addEventListener('change', sync);
     sync();
@@ -179,20 +206,21 @@ export function exportReport(ids, opts = {}) {
       el('div', { class: 'modal-head' }, head),
       el('div', { class: 'modal-body' }, onlyRow, modeNote, f.el),
       el('div', { class: 'modal-foot' }, cancel, go)));
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', onKey, true);
+  const close = closable(wrap);
   cancel.addEventListener('click', close);
   go.addEventListener('click', async () => {
     go.disabled = true;
-    try {
-      if (only?.checked && range && plan) await exportXlsx(plan.ids, { ...periodBody(plan.text, f.value()), ...(plan.exclude ? { exclude: plan.exclude } : {}) });
-      else await exportXlsx(ids, only?.checked && range ? periodBody(_t('已選 {0} 張卡片', ids.length), f.value()) : f.value());
-      close();
-    } finally { go.disabled = false; }
+    try { if (await send(!!only?.checked, f.value())) close(); } finally { go.disabled = false; }      // it failed: what was chosen is still there
   });
   document.body.append(wrap);
   go.focus();
+}
+/** Esc closes the dialog: the one on top, and not the Esc of an input method. → close() */
+function closable(wrap) {
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = e => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && TT.topModal() === wrap) { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  return close;
 }
 
 /** 依人員匯出: pick people (or whole departments), statuses and the kind of work → one report of what they take part in. */
@@ -209,6 +237,8 @@ export function exportByPeople(preset = []) {
     .forEach(p => { const d = p.department || noDept; if (!byDept.has(d)) byDept.set(d, []); byDept.get(d).push(p); });
   const depts = [...byDept.keys()].sort((a, b) => (a === noDept) - (b === noDept) || a.localeCompare(b, 'zh-Hant'));
   const chosen = new Set(preset.filter(id => people.has(id)));
+  const send = body => exportXlsx([], body);
+  if (vue('exportByPeople', { groups: depts.map(d => [d, byDept.get(d)]), preset: [...chosen], send, STATUSES, FORMATS, SCALES })) return;
   const pickedStatus = new Set();
   let kind = 'all';
   const search = el('input', { class: 'input', type: 'search', placeholder: _t('搜尋姓名或帳號…') });
@@ -256,15 +286,12 @@ export function exportByPeople(preset = []) {
         only,
         el('div', { class: 'field' }, el('span', { class: 'field-label', text: _t('格式') }), fmtField.el)),
       el('div', { class: 'modal-foot' }, cancel, go)));
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', onKey, true);
+  const close = closable(wrap);
   cancel.addEventListener('click', close);
   go.addEventListener('click', async () => {
     go.disabled = true;
     try {
-      await exportXlsx([], { people: [...chosen], statuses: [...pickedStatus], kind, only_people: only.querySelector('input').checked, ...fmtField.value() });
-      close();
+      if (await send({ people: [...chosen], statuses: [...pickedStatus], kind, only_people: only.querySelector('input').checked, ...fmtField.value() })) close();
     } finally { paintGo(); }
   });
   paintList();
@@ -275,26 +302,8 @@ export function exportByPeople(preset = []) {
 /** Import a report (same layout as the export): pick a file → preview what changes → apply. */
 export function importXlsx() {
   if (selecting) setSelecting(false);          // the selection bar would sit on top of the dialog
-  const KIND = { card: _t('主任務'), sub: _t('子任務'), collab: _t('協作') };
-  const ACT = { create: [_t('新增'), 'create'], update: [_t('更新'), 'update'], unchanged: [_t('不變'), 'same'], error: [_t('錯誤'), 'error'], skip: [_t('略過'), 'skip'] };
-  const input = el('input', { type: 'file', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true });
-  const pickBtn = el('button', { class: 'btn', type: 'button', html: svg('upload') + _t('選擇 Excel 檔…') });
-  const fileName = el('span', { class: 'hint', text: _t('用「匯出報告」產生的檔案；可在 Excel 修改狀態、日期、負責人，或新增列（系統ID 留空＝新增）') });
-  const body = el('div', { class: 'kb-imp-body' });
-  const apply = el('button', { class: 'btn btn-primary', type: 'button', disabled: true, html: svg('check') + _t('套用') });
-  const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉視窗') });
-  let file = null;
-  const wrap = el('div', { class: 'modal' },
-    el('div', { class: 'modal-card kb-imp', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('匯入報告') },
-      el('div', { class: 'modal-head' }, el('h3', { html: svg('upload') + _t('匯入工作進度報告') })),
-      el('div', { class: 'modal-body' }, el('div', { class: 'kb-imp-pick' }, pickBtn, fileName, input), body),
-      el('div', { class: 'modal-foot' }, cancel, apply)));
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-  document.addEventListener('keydown', onKey, true);
-  cancel.addEventListener('click', close);
-  pickBtn.addEventListener('click', () => input.click());
-  async function send(doApply) {
+  /** The answer of the server: what each row of the file would do, or (apply) has done. */
+  async function send(file, doApply) {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('apply', doApply ? 'true' : 'false');
@@ -303,6 +312,25 @@ export function importXlsx() {
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
     return data;
   }
+  if (vue('importReport', { send, load: () => load(true), SEP })) return;
+  const KIND = { card: _t('主任務'), sub: _t('子任務'), collab: _t('協作') };
+  const ACT = { create: [_t('新增'), 'create'], update: [_t('更新'), 'update'], unchanged: [_t('不變'), 'same'], error: [_t('錯誤'), 'error'], skip: [_t('略過'), 'skip'] };
+  const input = el('input', { type: 'file', accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true });
+  const pickBtn = el('button', { class: 'btn', type: 'button', html: svg('upload') + _t('選擇 Excel 檔…') });
+  const fileName = el('span', { class: 'hint', text: _t('用「匯出報告」產生的檔案；可在 Excel 修改狀態、日期、負責人，或新增列（系統ID 留空＝新增）') });
+  const body = el('div', { class: 'kb-imp-body' });
+  const apply = el('button', { class: 'btn btn-primary', type: 'button', disabled: true, html: svg('check') + _t('套用') });
+  const cancel = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉視窗') });
+  let file = null;                             // the one that is shown
+  let asked = 0;                               // an answer about a file chosen before is not shown any more
+  const wrap = el('div', { class: 'modal' },
+    el('div', { class: 'modal-card kb-imp', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('匯入報告') },
+      el('div', { class: 'modal-head' }, el('h3', { html: svg('upload') + _t('匯入工作進度報告') })),
+      el('div', { class: 'modal-body' }, el('div', { class: 'kb-imp-pick' }, pickBtn, fileName, input), body),
+      el('div', { class: 'modal-foot' }, cancel, apply)));
+  const close = closable(wrap);
+  cancel.addEventListener('click', close);
+  pickBtn.addEventListener('click', () => input.click());
   function paint(r) {
     const c = r.counts || {};
     const ppl = r.people || { rows: [], create: 0, departments: [] };
@@ -336,24 +364,26 @@ export function importXlsx() {
     apply.innerHTML = svg('check') + (r.applied ? _t('已套用') : _t("套用 {0} 筆", todo));
   }
   input.addEventListener('change', async () => {
-    file = input.files[0];
+    const f = input.files[0], turn = ++asked;
     input.value = '';
-    if (!file) return;
+    if (!f) return;
+    file = f;
     fileName.textContent = file.name;
     body.replaceChildren(el('p', { class: 'hint', text: _t('讀取中…') }));
     apply.disabled = true;
-    try { paint(await send(false)); }
-    catch (e) { body.replaceChildren(el('p', { class: 'kb-imp-error', text: e.message })); }
+    try { const r = await send(f, false); if (turn === asked) paint(r); }
+    catch (e) { if (turn === asked) body.replaceChildren(el('p', { class: 'kb-imp-error', text: e.message })); }
   });
   apply.addEventListener('click', async () => {
-    apply.disabled = true;
+    apply.disabled = pickBtn.disabled = true;
     try {
-      const r = await send(true);
+      const r = await send(file, true);
       paint(r);
-      await load(true);
+      await load(true).catch(() => {});          // the rows are in, whatever the board says
       const n = r.rows.filter(o => o.done).length;
       toast(_t("已匯入 {0} 筆", n) + (r.counts.error ? _t("，{0} 筆有錯誤", r.counts.error) : ''), !!r.counts.error);
     } catch (e) { toast(_t('匯入失敗：') + e.message, true); apply.disabled = false; }
+    finally { pickBtn.disabled = false; }
   });
   document.body.append(wrap);
 }

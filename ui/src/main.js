@@ -19,6 +19,10 @@ import Project from './pages/Project.vue';
 import Projects from './pages/Projects.vue';
 import Tutorials from './pages/Tutorials.vue';
 import Weekly from './pages/Weekly.vue';
+import ByPeople from './report/ByPeople.vue';
+import Export from './report/Export.vue';
+import Import from './report/Import.vue';
+import SelBar from './report/SelBar.vue';
 import Window from './window/Window.vue';
 
-provide({ home: Home, folder: Folder, links: Links, found: Found, board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window, addDropped: AddDropped, editMine: EditMine, jarvis: Jarvis, myJarvis: MyJarvis, assistant: Assistant, suggest: Suggest });
+provide({ home: Home, folder: Folder, links: Links, found: Found, board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window, addDropped: AddDropped, editMine: EditMine, jarvis: Jarvis, myJarvis: MyJarvis, assistant: Assistant, suggest: Suggest, selBar: SelBar, exportReport: Export, exportByPeople: ByPeople, importReport: Import });

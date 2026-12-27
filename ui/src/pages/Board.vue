@@ -1,15 +1,16 @@
 <script setup>
-/* 待辦看板 (#/board): the board with its filters, by status or by person, alone or with the Gantt. The 時段 tool, the bar of selected cards, the Gantt,
-   the editor and the task window are the scripts of before (board-*.js, gantt.js). The home page still has the board of board.js. */
+/* 待辦看板 (#/board): the board with its filters, by status or by person, alone or with the Gantt (gantt.js draws that). */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { _t, nameOf, store } from '../tt.js';
 import Btn from '../parts/Btn.vue';
-import Made from '../parts/Made.vue';
 import PageHead from '../parts/PageHead.vue';
 import Segmented from '../parts/Segmented.vue';
 import Switch from '../parts/Switch.vue';
 import Kanban from './board/Kanban.vue';
+import Period from './board/Period.vue';
+import PeriodList from './board/PeriodList.vue';
 import Strip from './board/Strip.vue';
+import usePeriod from './board/period.js';
 
 // me: who is signed in; asked: what the address asks for, as the links from the war room (/dashboard) do: { user: id | dept: name, kind: ops | project, status: a column }
 const props = defineProps({ board: Object, kit: Object, me: Object, asked: Object, gantt: Function });
@@ -66,7 +67,7 @@ const from = computed(() => {
 
 // ------------------------------------------------------------------ the Gantt: made when it is first looked at, then kept
 const kanban = ref(null), ganttBox = ref(null), solo = ref(false);         // solo: it does not follow the board
-const range = board.rangeTools(() => kanban.value);                         // 時段: a button and the list of what falls in it
+const period = usePeriod(kit.period, () => kanban.value);                    // 時段: a button and the list of what falls in it
 let drawn = false;
 function openGantt() {
   if (drawn || !props.gantt || !['gantt', 'split'].includes(mode.value)) return;
@@ -84,7 +85,7 @@ const read = () => { failed.value = false; };      // the cards are there (board
 onMounted(async () => {
   kit.boards.add(changed);
   document.addEventListener('tt:tasks', read);
-  kanban.value.root.addEventListener('kb:view', range.follow);
+  kanban.value.root.addEventListener('kb:view', period.again);
   openGantt();
   if (board.tasks.length) changed();
   const there = await board.load().then(() => true, () => false);
@@ -103,7 +104,7 @@ onBeforeUnmount(() => { gone = true; kit.boards.delete(changed); document.remove
         <div class="board-tools">
           <select v-if="people" class="select board-who" :title="_t('顯示誰的卡片')" :value="f.who" @change="setWho($event.target.value)"><option v-for="[v, text] in whose" :key="v" :value="v">{{ text }}</option></select>
           <Segmented class="board-kind" :title="_t('卡片類型')" :options="KINDS" :model-value="f.kind" @update:model-value="setKind" />
-          <Made :el="range.button" />
+          <Period :period="period" />
           <Segmented class="board-layout" :title="_t('看板版面')" :options="LAYOUTS" :model-value="mode" @update:model-value="setMode" />
           <Switch :on="f.hideClosed" @set="setClosed"><span>{{ _t('隱藏完成／取消') }}</span></Switch>
           <Btn icon="check" :title="_t('多選卡片後匯出 Excel 工作進度報告，或匯入報告（也可以 Ctrl／⌘＋點卡片）')" :hidden="mode === 'gantt'" @click="board.setSelecting(!board.selecting)">{{ _t('選取／匯出') }}</Btn>
@@ -114,7 +115,7 @@ onBeforeUnmount(() => { gone = true; kit.boards.delete(changed); document.remove
     </PageHead>
     <div v-if="linked" class="board-from"><span class="board-strip-l">{{ _t('戰情室') }}</span><span>{{ from }}</span><a href="#/board">{{ _t('顯示全部卡片') }}</a></div>
     <Strip :board="board" />
-    <Made :el="range.panel" />
+    <PeriodList :period="period" :who="people" :kit="kit" />
     <Kanban ref="kanban" :f="f" :board="board" :kit="kit" :failed="failed" :hidden="mode === 'gantt' || failed" />
     <div ref="ganttBox" class="board-gantt" :hidden="mode !== 'gantt' && mode !== 'split'" />
   </div>

@@ -554,7 +554,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `common.js` | `TT` | api、el、esc、svg、toast、store、外觀／主題、PWA、me/userMenu/avatar/langButton、confirmDanger、topModal、richInput…；註冊 service worker | 可重用 |
 | `clock.js` | `TTClock` | 伺服器校時時鐘、ISO 週、netinfo | 選用 |
 | `help.js` + `help-zh.js` / `help-en.js` | `TTHelp` | 說明頁（6.8） | 架構可重用 |
-| `../vue/pages.js`、`admin.js`、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`；`route()` 每次換頁先呼叫 `leave()`。`open(名稱, props)` 開一個疊在頁面上、換頁也留著的視窗（卡片編輯視窗、任務視窗、賈維斯、「AI 建議」） | 可重用 |
+| `../vue/pages.js`、`admin.js`、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`；`route()` 每次換頁先呼叫 `leave()`。`open(名稱, props)` 開一個疊在頁面上、換頁也留著的視窗（卡片編輯視窗、任務視窗、賈維斯、「AI 建議」、選取卡片的那一列、匯出與匯入） | 可重用 |
 | `login.js`、`link.js`、`apidocs.js` | — | 登入、連結核准、API 文件 | 可重用 |
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |

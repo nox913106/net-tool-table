@@ -2908,5 +2908,5 @@
  "下載失敗": "Download failed",
  "下載沒有完成：{0}": "The download did not finish: {0}",
  "使用 Vue 新版頁面（試用）": "Use the new Vue pages (trial)",
- "首頁、資料夾、「我的最愛」、「最近使用」、搜尋結果、「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」、卡片編輯視窗、任務視窗、賈維斯、「AI 助理」與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效": "The home page, folders, Favorites, Recent, search results, Help, Tutorial videos, Weekly Review, Projects, My work, the page of one project, History, the task board, the card editor, the task window, Jarvis, AI assistant and the whole administration are now made with Vue; they look and work the same as before. If a new page has a problem, turn this off to go back to the previous one. Takes effect after reloading the page"
+ "首頁、資料夾、「我的最愛」、「最近使用」、搜尋結果、「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」、卡片編輯視窗、任務視窗、選取、匯出與匯入、賈維斯、「AI 助理」與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效": "The home page, folders, Favorites, Recent, search results, Help, Tutorial videos, Weekly Review, Projects, My work, the page of one project, History, the task board, the card editor, the task window, selecting, exporting and importing, Jarvis, AI assistant and the whole administration are now made with Vue; they look and work the same as before. If a new page has a problem, turn this off to go back to the previous one. Takes effect after reloading the page"
 }

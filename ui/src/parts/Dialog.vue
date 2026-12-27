@@ -1,11 +1,13 @@
 <script setup>
-/* A dialog over the page: Esc and a press beside it close it. The buttons go in the slot `foot`. */
+/* A dialog over the page: Esc and a press beside it close it (a press not when it should `stay`). The buttons go in the slot `foot`. */
 import { onBeforeUnmount, onMounted, onUnmounted, ref } from 'vue';
 import { _t, Icon, topModal } from '../tt.js';
 import IconBtn from './IconBtn.vue';
 
 const props = defineProps({
   title: String, wide: Boolean,
+  label: String,                                   // what it is called, when the title says more than that
+  stay: Boolean,
   cross: Boolean,                                  // also an ✕ at the top
   icon: String, box: String, card: String,         // an icon before the title; classes for the whole and for the card
   refocus: Boolean,                                // afterwards the focus is where it was before
@@ -22,6 +24,7 @@ onUnmounted(() => {
   if (props.refocus && before?.isConnected) before.focus({ preventScroll: true });
 });
 function beside(e) {
+  if (props.stay) return;
   if (props.refocus) e.preventDefault();           // the press would take the focus away again
   emit('close');
 }
@@ -30,7 +33,7 @@ function beside(e) {
 <template>
   <Teleport to="body">
     <div ref="all" class="modal" :class="box" @mousedown.self="beside">
-      <div class="modal-card" :class="[card, { 'modal-wide': wide }]" role="dialog" aria-modal="true" :aria-label="title">
+      <div class="modal-card" :class="[card, { 'modal-wide': wide }]" role="dialog" aria-modal="true" :aria-label="label || title">
         <div class="modal-head"><h3><Icon v-if="icon" :name="icon" /><span v-if="icon">{{ title }}</span><template v-else>{{ title }}</template></h3><IconBtn v-if="cross" icon="x" :aria-label="_t('關閉視窗')" @click="emit('close')" /></div>
         <div class="modal-body"><slot /></div>
         <div v-if="$slots.foot" class="modal-foot"><slot name="foot" /></div>
