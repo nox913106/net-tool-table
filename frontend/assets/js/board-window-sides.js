@@ -40,18 +40,27 @@ export function windowSides(nav) {
       return el('div', { class: 'kb-nav-btns is-split' }, tb, add);
     })() : null;
     const form = (() => {
-      const close_ = () => { ['th', 'tm', 'td', 'tn'].forEach(p => drafts.delete(`${p}:${c.id}`)); };
-      let f = null;
-      if (nav.prompt?.cid === c.id) f = timeForm(nav.card.id, c, { entry: nav.prompt.entry, prompt: true, done: () => { close_(); nav.prompt = null; flash(_t('已記錄工時：{0}', code)); return refreshNow(true); }, cancel: () => { close_(); nav.prompt = null; nav.focusNext = `timer:${c.id}`; paintAll(true); } });
-      else if (nav.editEntry?.cid === c.id) f = timeForm(nav.card.id, c, { entry: nav.editEntry.entry, done: () => { close_(); nav.editEntry = null; flash(_t('已儲存：{0}', `${code} ${_t('工時')}`)); return refreshNow(true); }, cancel: () => { close_(); nav.editEntry = null; paintAll(true); } });
-      else if (nav.timeOpen === c.id) f = timeForm(nav.card.id, c, { done: () => { close_(); nav.timeOpen = null; nav.focusNext = `addtime:${c.id}`; flash(_t('已記錄工時：{0}', code)); return refreshNow(true); }, cancel: () => { close_(); nav.timeOpen = null; nav.focusNext = `addtime:${c.id}`; paintAll(true); } });
-      if (!f) return null;
+      const { prompt, editEntry } = nav, adding = nav.timeOpen === c.id;
+      const which = prompt?.cid === c.id ? 'prompt' : editEntry?.cid === c.id ? 'edit' : adding ? 'new' : null;
+      if (!which) return null;
+      const entry = which === 'prompt' ? prompt.entry : which === 'edit' ? editEntry.entry : null;
+      const of = p => `${p}:${c.id}${entry ? `:${entry.id}` : ''}`;        // typed for this entry, not for another one of the same item
+      // answered after the person went on to another form: that one stays open
+      const close_ = () => {
+        ['th', 'tm', 'td', 'tn'].forEach(p => drafts.delete(of(p)));
+        if (which === 'prompt' && nav.prompt === prompt) nav.prompt = null;
+        if (which === 'edit' && nav.editEntry === editEntry) nav.editEntry = null;
+        if (which === 'new' && nav.timeOpen === c.id) { nav.timeOpen = null; nav.focusNext = `addtime:${c.id}`; }
+      };
+      const f = timeForm(nav.card.id, c, { entry, prompt: which === 'prompt',
+        done: () => { close_(); flash(which === 'edit' ? _t('已儲存：{0}', `${code} ${_t('工時')}`) : _t('已記錄工時：{0}', code)); return refreshNow(true); },
+        cancel: () => { close_(); if (which === 'prompt') nav.focusNext = `timer:${c.id}`; paintAll(true); } });
       f.classList.add('kb-nav-editing');
       const ins = f.querySelectorAll('input');           // hours, minutes, date, note: kept across repaints
       ['th', 'tm', 'td', 'tn'].forEach((p, i) => {
-        const inp = ins[i], k = `${p}:${c.id}`;
+        const inp = ins[i], k = of(p);
         if (!inp) return;
-        inp.dataset.k = k;
+        inp.dataset.k = `${p}:${c.id}`;
         if (drafts.has(k)) inp.value = drafts.get(k);
         inp.addEventListener('input', () => drafts.set(k, inp.value));
       });

@@ -94,3 +94,61 @@ def test_many_people_work_on_one_card_at_once(server, boss, name):
     assert len(kept) == 24 and {x["status"] for x in kept.values()} == {"complete"}
     assert [kept[s]["spent_minutes"] for s in subs] == [10] * 12
     assert boss.cards()[c]["status"] == "complete"
+
+
+def test_a_save_waits_for_another_one_and_leaves_no_lock_behind(server, boss, name):
+    """Changing a comment while somebody else is saving: it waits its turn. It used to fail at once, and the lock it left
+    behind kept everybody's saves waiting for up to 20 seconds."""
+    c = boss.card(name)
+    s = boss.sub(c, name)
+    db = sqlite3.connect(server.data / "tool-table.db", isolation_level=None, check_same_thread=False)
+    try:
+        for turn in range(5):
+            db.execute("BEGIN IMMEDIATE")                              # someone is saving …
+            db.execute("UPDATE tasks SET updated_at = updated_at WHERE id = ?", (c,))
+            done = threading.Timer(0.8, lambda: db.execute("COMMIT"))
+            done.start()                                               # … and finishes in a moment
+            time.sleep(0.05)
+            try:
+                boss.call("PUT", f"/api/tasks/{c}/comments/{s}", json={"body": f"說明 {turn}"})
+            finally:
+                done.join()
+        began = time.monotonic()
+        boss.set_sub(c, s, status="ongoing")
+        assert time.monotonic() - began < 3
+    finally:
+        db.close()
+
+
+def test_a_query_that_is_not_read_to_its_end_keeps_nothing_locked(tmp_path):
+    code = """
+import asyncio, sqlite3
+from app import database as d
+async def main():
+    await d.init_db()
+    db = await d.get_db()
+    try:
+        await look(db)
+    finally:
+        await db.close()
+async def look(db):
+    await db.executemany("INSERT INTO settings (key, value) VALUES (?, '1')", [(f'k{i}',) for i in range(200)])
+    await db.commit()
+    cur = await db.execute("SELECT key FROM settings WHERE key LIKE 'k%' ORDER BY rowid")
+    print('first:', (await cur.fetchone())['key'])
+    other = sqlite3.connect(d.DB_PATH, timeout=0)
+    other.execute("DELETE FROM settings WHERE key = 'k1'")
+    other.commit()
+    print('two more:', [r['key'] for r in await cur.fetchmany(2)], 'left:', len(await cur.fetchall()), 'then:', await cur.fetchone())
+    n = 0
+    async with db.execute("SELECT key FROM settings WHERE key LIKE 'k%'") as rows:
+        async for r in rows:
+            n += 1
+    print('one by one:', n)
+    cur = await db.execute("INSERT INTO settings (key, value) VALUES ('z', '1')")
+    print('written:', cur.rowcount, cur.lastrowid > 0)
+asyncio.run(main())
+"""
+    r = subprocess.run([sys.executable, "-c", code], cwd=serve.ROOT, env=serve.environment(tmp_path, True), capture_output=True, text=True, encoding="utf-8")
+    for line in ("first: k0", "two more: ['k1', 'k2'] left: 197 then: None", "one by one: 199", "written: 1 True"):
+        assert line in r.stdout, r.stdout + r.stderr

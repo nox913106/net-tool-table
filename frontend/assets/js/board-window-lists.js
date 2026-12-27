@@ -173,7 +173,8 @@ export function windowComments(nav) {
       ok.disabled = true;
       try {
         await api(`${base}/${r.id}`, { method: 'PUT', body: { body: ta.value, if_match: { body: r.body || '' } } });
-        drafts.delete(k); nav.editCmt = null; nav.focusNext = `ed:${r.id}`;
+        drafts.delete(k);
+        if (nav.editCmt === r.id) { nav.editCmt = null; nav.focusNext = `ed:${r.id}`; }     // not another one opened meanwhile
         flash(_t('已儲存：{0}', _t('留言')));
         await refreshNow(true);
       } catch (e) { toast(e.status === 409 ? _t('這則留言剛被別人修改，請重新開啟後再改') : e.message, true); ok.disabled = false; }

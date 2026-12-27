@@ -234,7 +234,8 @@ export function windowDetail(nav) {
 
   // ---- 說明: text; a click opens the editor (toolbar while editing, 完成, AI 建議); 完成 / Ctrl+Enter / leaving saves
   const storedDesc = c => (c.body && c.body.trim() !== (c.task.title || '').trim() ? c.body : '');
-  const descOf = c => bodySv.get(`desc:${c.id}`)?.job?.view?.body ?? descSent.get(c.id) ?? storedDesc(c);
+  /** as typed (refused), on its way, saved but the items not read again yet, else as last read */
+  const descOf = c => bodySv.get(`desc:${c.id}`)?.job?.view?.body ?? descSent.get(c.id) ?? descBase.get(c.id)?.v ?? storedDesc(c);
   nav.unwatchDesc = null;
   function openDesc(c, append) {
     if (!c.can_edit_body || hist()) return;
@@ -278,7 +279,7 @@ export function windowDetail(nav) {
       onOk: () => { descSent.delete(c.id); descBase.set(c.id, { v, at: Date.now() }); flash(_t('已儲存：{0}', `${nameOf(c)} ${_t('說明')}`)); soon(); },
       onFail: () => { descSent.delete(c.id); paintAll(); },
       onDrop: () => { descSent.delete(c.id); paintAll(); } });
-    paintAll();
+    // drawn by commitDesc, a moment later: now would take away the row that is being clicked, and the click with it
   }
   function descSection(c) {
     const can = !!c.can_edit_body && !hist(), k = `desc:${c.id}`, text = descOf(c), f = bodySv.get(k);

@@ -5,6 +5,7 @@ Handles database connection and table creation
 import logging
 import aiosqlite
 import functools
+import itertools
 import os
 import re
 import sqlite3
@@ -372,9 +373,38 @@ def activity_since_once(con):
     con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('_migr_activity_since', '1')")
 
 
+class _Rows:
+    """What a finished query found, used like the sqlite3 cursor it was read from (see _Db)."""
+    arraysize = 1
+
+    def __init__(self, cur):
+        self.description, self.rowcount, self.lastrowid = cur.description, cur.rowcount, cur.lastrowid
+        self.connection, self.row_factory = cur.connection, cur.row_factory
+        try:
+            self._left = iter(cur.fetchall())
+        finally:
+            cur.close()
+
+    def fetchone(self):
+        return next(self._left, None)
+
+    def fetchmany(self, size=None):
+        return list(itertools.islice(self._left, self.arraysize if size is None else size))
+
+    def fetchall(self):
+        return list(self._left)
+
+    def close(self):
+        self._left = iter(())
+
+
 class _Db(aiosqlite.Connection):
     """A connection from get_db. The 活動紀錄 triggers go in just before its first write: a connection that only
-    reads (most of them) never pays for them. Installed before any write, so never inside a transaction."""
+    reads (most of them) never pays for them. Installed before any write, so never inside a transaction.
+
+    A query is read to its end at once. While one is only partly read, SQLite keeps the file locked for reading: the
+    request's own save then failed at once ("database is locked") when somebody else was saving, and because the error
+    held on to the query, the lock stayed after the request and every save waited up to 20 seconds."""
     _tt_todo = None                            # (actor, fresh cards, system) until the triggers are in
 
     async def _execute(self, fn, *args, **kwargs):
@@ -385,7 +415,14 @@ class _Db(aiosqlite.Connection):
                 await super()._execute(self._tt_install, *todo)
             except Exception as e:             # never let the log get in the way of the work itself, but do say so
                 _warn_once("活動紀錄 is not being written", e)
+        if getattr(fn, "__name__", "") == "execute":
+            return await super()._execute(self._tt_read, fn, *args, **kwargs)
         return await super()._execute(fn, *args, **kwargs)
+
+    @staticmethod
+    def _tt_read(fn, *args, **kwargs):         # (on the connection's thread: one hop)
+        cur = fn(*args, **kwargs)
+        return cur if cur.description is None else _Rows(cur)
 
     def _tt_install(self, actor, fresh, system=False):   # (on the connection's thread: one hop)
         con = self._conn
