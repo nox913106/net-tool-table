@@ -247,7 +247,7 @@
     },
     /** to another project, on the same tab */
     switchTo(id, tab) { switchTab = tab; location.hash = `#/project/${id}`; },
-    gantt: (box, id) => { TTGantt.mount(box, { project: id }); },
+    gantt: (box, id) => { TTGantt.mount(box, { project: id }); }, get chart() { return window.TTGantt?.chart; },
     /** what is set up here and can be used for that project, and when that is known */
     tools: c => ({ ai: !!window.TTAI?.on, jarvis: !!(window.TTAI?.on && window.TTAIPM), daily: !!window.TTDaily?.applies(c) }),
     toolsKnown: () => Promise.all([window.TTAI?.load(), window.TTDaily?.ready]),

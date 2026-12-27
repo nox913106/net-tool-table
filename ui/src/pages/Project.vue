@@ -101,7 +101,7 @@ const openCard = t => props.board.openEditor(now(t));
       <button v-for="[k, text] in TABS" :key="k" class="pj-tab" type="button" role="tab" :aria-selected="tab === k" @click="choose(k)">{{ text }}</button>
     </div>
     <div class="pj-pane">
-      <Gantt v-if="tab === 'gantt'" :id="id" :kit="kit" />
+      <Gantt v-if="tab === 'gantt'" :id="id" :kit="kit" :find="board.find" />
       <template v-else>
         <p v-if="failed" class="hint">{{ _t('無法讀取資料') }}</p>
         <p v-else-if="!data" class="hint">{{ _t('載入中…') }}</p>

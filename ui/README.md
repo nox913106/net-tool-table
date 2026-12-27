@@ -12,10 +12,11 @@
 | `src/pages/links`（也列在 `src/main.js`） | 新增、修改個人連結與資料夾；拖曳網址或程式後的新增視窗 | `pages.js` |
 | `src/report`（也列在 `src/main.js`） | 選取卡片時下方那一列、「匯出」、「依人員匯出」、「匯入報告」與「日報」視窗；時段搜尋在 `src/pages/board` | `pages.js` |
 | `src/remind`、`src/radar`（也列在 `src/main.js`） | 通知鈴、「週期工作到期」與「過期未結案提醒」視窗；任務雷達（每一頁都在，不會自己關閉） | `pages.js` |
+| `src/gantt` | 甘特圖的外框：工具列、「欄位」選單、圖例與詳情面板；看板（`Board.vue`）與單一專案頁（`project/Gantt.vue`）共用 | `pages.js` |
 | `src/ai`（也列在 `src/main.js`） | 專案的賈維斯視窗、「AI 建議」視窗，以及「我的賈維斯」與「AI 助理」各區塊（`src/ai/my` 是「我的賈維斯」的） | `pages.js` |
 | `src/admin`（列在 `src/admin.js`） | 後台（全部）：內容、首頁版面、快速連結、圖示、外觀與設定、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
-兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。側欄、頁首、搜尋面板與甘特圖仍是 `frontend/assets/js` 裡的程式。
+兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。側欄、頁首、搜尋面板與甘特圖的長條仍是 `frontend/assets/js` 裡的程式。
 
 頁面第一次就畫不出來時，`TTVue.show()` 會回傳 `false`，由原本的程式改畫舊版；切回舊版的開關在「外觀與設定」，所以這一頁壞掉時也一定要打得開。
 
@@ -30,9 +31,9 @@
 
 後台的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。整頁一起儲存的頁面用 `src/admin/settings/form.js` 的 `useSettings()` 和 `SaveBar`；設定的項目和首頁的區塊種類仍列在 `admin.js`（`SETTINGS_GROUPS`、`SECTION_INFO`），新舊頁面共用。
 
-「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。「專案總覽」的基準線視窗與日期計算在 `projects.js`（`kit`），單一專案頁也用同一份；「我的工作」的清單（`kit.myItems`）也在那裡，側欄的數字和單一專案頁共用。單一專案頁的甘特圖仍由 `gantt.js` 畫：`project/Gantt.vue` 只給它一個空的框，別在那個框加任何會變動的屬性。歷史區的案件只讀一次（不會再變動）；看板有變動時，只重新取得專案名稱（見 `History.vue` 的 `projectOf`）。
+「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。「專案總覽」的基準線視窗與日期計算在 `projects.js`（`kit`），單一專案頁也用同一份；「我的工作」的清單（`kit.myItems`）也在那裡，側欄的數字和單一專案頁共用。甘特圖見下面「甘特圖」。歷史區的案件只讀一次（不會再變動）；看板有變動時，只重新取得專案名稱（見 `History.vue` 的 `projectOf`）。
 
-「待辦看板」（`Board.vue` 與 `pages/board/`）的卡片仍由 `board-*.js` 讀取、儲存與通知，時段搜尋、選取列與甘特圖也還是原本的程式。寫這一頁時要注意：
+「待辦看板」（`Board.vue` 與 `pages/board/`）的卡片仍由 `board-*.js` 讀取、儲存與通知，寫這一頁時要注意：
 
 - **不要 import `board-*.js`**：那會多載入一份，兩份的卡片各走各的。要用的函式都在 `TTBoard.kit`；會變動的值（`tagFilter`、`selecting`、`range`…）每次用到再讀，不要先存起來。
 - **卡片是直接修改的**（`moveTo`），Vue 看不出來。`kit.boards` 通知有變動時加一次 `turn`，`model.js` 再把每張卡片整理成新的純資料。
@@ -55,6 +56,12 @@
 - **等到回應才做的事要先確認對象還在**：使用者可能已經換到別的項目，或在別的輸入框打字。移動焦點用 `focusOn(k, { late: true })`，關閉表單用 `endTime(form, saved)`。
 - **焦點靠 `data-k` 找**：同一個 `data-k` 在視窗裡只出現一次。
 - **排程區塊是 `board-schedule.js` 畫的**（`Made.vue`）；資料變了就重做，使用者正在裡面操作時等他離開。
+
+甘特圖（`src/gantt`）只有外框是 Vue。表格的列、長條與箭頭由 `gantt.js` 的 `TTGantt.chart({ well, tip, … })` 畫進兩個空的框，拖曳也在那裡：
+
+- **別在 `well`、`tip` 兩個框加任何會變動的屬性或內容**：裡面的東西 Vue 不知道。
+- **狀態、儲存與讀取都在 `chart()` 傳回的物件**（`state`、`set()`、`change()`、`textOf()`…），舊版外框（`gantt.js` 的 `mount()`）也用同一份，規則只寫一次。它畫完或換了項目時呼叫 `painted`、`chosen`，`Gantt.vue` 就加一次 `turn` 重新取值。
+- **詳情面板每個項目重新建立一次**（`:key`）；還沒儲存的說明放在 `drafts`，換過去再換回來還在。儲存被拒絕時，欄位要自己改回伺服器上的值（`Day.vue` 的 `reset`）。
 
 ## 改完要做的事
 

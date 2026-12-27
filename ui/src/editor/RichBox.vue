@@ -5,14 +5,14 @@ import { onMounted, ref } from 'vue';
 import { useEditor } from './card.js';
 import { richInput } from '../tt.js';
 
-const props = defineProps({ text: String });
+const props = defineProps({ text: String, people: { type: Boolean, default: undefined } });      // people: names can be looked up; not said: as in the editor it is in
 const emit = defineEmits(['type']);
-const { kit } = useEditor();
+const people = props.people ?? useEditor().kit.meInfo.people;
 const box = ref(null);
 
 onMounted(() => {
   box.value.value = props.text || '';
-  richInput(box.value, { people: kit.meInfo.people });
+  richInput(box.value, { people });
 });
 function set(v) { if (box.value) box.value.value = v; }
 defineExpose({

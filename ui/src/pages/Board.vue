@@ -6,6 +6,7 @@ import Btn from '../parts/Btn.vue';
 import PageHead from '../parts/PageHead.vue';
 import Segmented from '../parts/Segmented.vue';
 import Switch from '../parts/Switch.vue';
+import Gantt from '../gantt/Gantt.vue';
 import Kanban from './board/Kanban.vue';
 import Period from './board/Period.vue';
 import PeriodList from './board/PeriodList.vue';
@@ -13,7 +14,7 @@ import Strip from './board/Strip.vue';
 import usePeriod from './board/period.js';
 
 // me: who is signed in; asked: what the address asks for, as the links from the war room (/dashboard) do: { user: id | dept: name, kind: ops | project, status: a column }
-const props = defineProps({ board: Object, kit: Object, me: Object, asked: Object, gantt: Function });
+const props = defineProps({ board: Object, kit: Object, me: Object, asked: Object, gantt: Function, chart: Function });      // chart: the drawing alone (gantt.js); gantt: with the frame of the version before
 const { board, kit } = props;
 const people = !!props.me?.people, linked = Object.keys(props.asked).length > 0;      // people: several work on it (else there is nobody to choose, and there are no rows)
 
@@ -68,10 +69,11 @@ const from = computed(() => {
 // ------------------------------------------------------------------ the Gantt: made when it is first looked at, then kept
 const kanban = ref(null), ganttBox = ref(null), solo = ref(false);         // solo: it does not follow the board
 const period = usePeriod(kit.period, () => kanban.value);                    // 時段: a button and the list of what falls in it
-let drawn = false;
+const drawn = ref(false);
 function openGantt() {
-  if (drawn || !props.gantt || !['gantt', 'split'].includes(mode.value)) return;
-  drawn = true;
+  if (drawn.value || !['gantt', 'split'].includes(mode.value)) return;
+  drawn.value = true;
+  if (props.chart || !props.gantt) return;
   props.gantt(ganttBox.value, { board: kanban.value, onLinked: on => { solo.value = !on; } });
 }
 
@@ -117,6 +119,7 @@ onBeforeUnmount(() => { gone = true; kit.boards.delete(changed); document.remove
     <Strip :board="board" />
     <PeriodList :period="period" :who="people" :kit="kit" />
     <Kanban ref="kanban" :f="f" :board="board" :kit="kit" :failed="failed" :hidden="mode === 'gantt' || failed" />
-    <div ref="ganttBox" class="board-gantt" :hidden="mode !== 'gantt' && mode !== 'split'" />
+    <Gantt v-if="chart && drawn" class="board-gantt" :chart="chart" :board="kanban" :find="board.find" :hidden="mode !== 'gantt' && mode !== 'split'" @linked="solo = !$event" />
+    <div v-if="!chart" ref="ganttBox" class="board-gantt" :hidden="mode !== 'gantt' && mode !== 'split'" />
   </div>
 </template>
