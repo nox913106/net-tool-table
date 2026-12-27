@@ -397,6 +397,7 @@ export function threadTree(dlg, th) {
   /** Paint the column again. While a box in it is being typed in, wait until it is left (force: now, e.g. after
    *  sending from it); the focus goes back to the element with the same data-k. A button held down in it is let go
    *  first, forced or not: its click would be lost. */
+  let next = null;                     // data-k of the text box that gets the focus in a moment: painted again before that, it still does
   let held = null;                     // waiting for that: { force }; painted at once when it is over and somebody asks
   function paintSubs(force = false) {
     if (!th.loaded) return;
@@ -411,8 +412,8 @@ export function threadTree(dlg, th) {
     th.pendingPaint = false;
     if (th.expanded == null) th.expanded = new Set(kidsOf(null).filter(c => kidsOf(c.id).length).map(c => c.id));
     const a = document.activeElement;
-    const key = th.focusNext || (subsBox.contains(a) ? a.closest('[data-k]')?.dataset.k : null);
-    th.focusNext = null;
+    const key = th.focusNext || (subsBox.contains(a) ? a.closest('[data-k]')?.dataset.k : a === document.body ? next : null);
+    th.focusNext = next = null;
     paths = TT.wbs.paths(subs().sort(byOrder), x => x.task_parent_id);
     const any = subs().length > 0;
     subsBox.replaceChildren(...[head(), newTopBox(),
@@ -423,7 +424,7 @@ export function threadTree(dlg, th) {
       const n = subsBox.querySelector(`[data-k="${CSS.escape(key)}"]`);
       const f = n && (n.matches('button, input, select, textarea') ? n : n.querySelector('textarea, input, select, button'));
       if (f) {
-        if (f.tagName === 'TEXTAREA') setTimeout(() => f.isConnected && f.focus(), 0);    // a text box: its editor is put in place first
+        if (f.tagName === 'TEXTAREA') { next = key; setTimeout(() => { if (f.isConnected) { next = null; f.focus(); } }, 0); }    // a text box: its editor is put in place first
         else f.focus({ preventScroll: true });
       }
     }

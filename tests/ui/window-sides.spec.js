@@ -1,5 +1,5 @@
 /* The task window: comments, the time spent, 排程, reminder and files; and what happens when an answer comes after the person went on to another item. */
-const { test, expect, day, openWindow, bothVersions, sentBy, nextSave } = require('./app');
+const { test, expect, day, openWindow, bothVersions, sentBy, nextSave, undisturbed } = require('./app');
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const at = (win, k) => win.locator(`[data-k="${k}"]`);
@@ -21,6 +21,7 @@ const give = (box, kind, files) => box.evaluate((n, [k, list, png]) => {
 }, [kind, files, PNG]);
 /** The answers to these changes are kept back until go(): { reached (it was asked for), go } */
 async function hold(page, url, method = 'POST') {
+  await undisturbed(page);                                                   // else the change is seen before its answer, read again for somebody else's
   let go, asked;
   const until = new Promise(r => { go = r; }), reached = new Promise(r => { asked = r; });
   await page.route(url, async r => {
