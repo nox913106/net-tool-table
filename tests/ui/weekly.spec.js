@@ -80,7 +80,7 @@ for (const vue of [true, false]) {
         TTBoard.openTaskWindow = (c, sub) => window.did.opened.push([c, sub]);
       }, prefs);
       await show(page, '#/weekly');
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                   // really that version
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);                   // really that version
       if (!late) await expect(page.locator('.wk-body')).not.toHaveText(/^(載入中…|Loading…)$/);   // the week is there: some tests read the page without waiting
       return s;
     };
@@ -832,7 +832,7 @@ for (const vue of [true, false]) {
       await openBoard(page);
       await page.getByRole('link', { name: '每週回顧' }).first().click();
       await expect(main(page)).toBeVisible();
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);
     });
   });
 }

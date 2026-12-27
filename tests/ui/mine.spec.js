@@ -46,7 +46,7 @@ for (const vue of [true, false]) {
         TTBoard.openNavigator = (c, path) => did.push(['window', c.id, path]);
       });
       await expect(page.locator('h1')).toHaveText(/我的工作|My work/);
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                                      // really that version
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);                                      // really that version
       return s;
     };
     const did = page => page.evaluate(() => window.did);

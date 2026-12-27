@@ -40,7 +40,7 @@ for (const vue of [true, false]) {
         TTBoard.exportReport = ids => did.push(['export', ids]);
       });
       await expect(page.locator('h1')).toHaveText(/歷史區|History/);
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                                      // really that version
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);                                      // really that version
       return s;
     };
     const did = page => page.evaluate(() => window.did);

@@ -1,5 +1,5 @@
 /* AI 助理 (#/ai) and the window 「AI 建議」, with answers made up here: made with Vue (ui/src/pages/Assistant.vue, ui/src/ai/Suggest.vue) and the ones before (frontend/assets/js/aiassist.js). */
-const { test, expect, fits, startWith, onlyVue, day } = require('./app');
+const { test, expect, fits, startWith, onlyVue, day, VUE_DIALOG } = require('./app');
 
 const said = (name, text, f = {}) => ({ ok: true, name, text, model: 'model-' + name, location: 'onprem', latency_ms: 1240, input_tokens: 10, output_tokens: 20, ...f });
 const failed = (name, error) => ({ ok: false, name, error, model: 'model-' + name, location: 'cloud', latency_ms: 300 });
@@ -41,7 +41,7 @@ for (const vue of [true, false]) {
       const s = await start(page, o);
       await page.goto('/#/ai' + at);
       await expect(page.locator('.page-title')).toHaveText(o.lang === 'en' ? 'AI assistant' : 'AI 助理');
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);
       return s;
     };
     const view = page => page.locator('#view');
@@ -376,7 +376,7 @@ for (const vue of [true, false]) {
         await page.goto('/#/favorites');
         await page.waitForFunction(() => window.TTAIPM && window.TTAI?.on);
         await page.evaluate(u => { window.did = []; TTAIPM.open = (...a) => did.push(['jarvis', ...a]); TTAI.suggest({ card_id: 10, comment_id: 71, title: '下單' }, u ? t => did.push(['use', t]) : undefined); }, use);
-        await expect(page.locator('body > .vue-page')).toHaveCount(vue ? 1 : 0);
+        await expect(page.locator(VUE_DIALOG)).toHaveCount(vue ? 1 : 0);
         return s;
       };
       const did = page => page.evaluate(() => did);

@@ -1,6 +1,6 @@
 /* IPMS — task board: selecting cards, exporting them (Excel, Gantt, MS Project) and importing a report. */
 
-import { STATUSES, SEP, tasks, boards, meInfo } from './board-core.js';
+import { STATUSES, SEP, tasks, boards, meInfo, vue } from './board-core.js';
 import { load, deleteSelected, find } from './board-data.js';
 import { range, putRangeSelMode, rangeSelMode, rangeLive, rangeText, periodBody, rangeItems } from './board-period.js';
 
@@ -10,8 +10,6 @@ const { el, svg, toast } = TT;
 export const selection = new Set();            // card ids
 export let selecting = false;
 let selBar = null, endBar = null;             // the bar, or what takes away the one made with Vue
-/** Draws the dialog (or the bar) made with Vue instead: false when it cannot. */
-const vue = (name, props) => !!window.TTProfile?.vuePages && !!window.TTVue?.has?.(name) && TTVue.open(name, props) !== false;
 let tabbing = false;   // focus is moving because of a Tab press (set for that one key, see below)
 export function setSelecting(on) {
   selecting = on;

@@ -47,7 +47,7 @@ for (const vue of [true, false]) {
         return got.json ? r.fulfill(got) : r.fulfill({ json: got });
       });
       await page.goto('/#/aipm' + at);
-      if (!load) { await expect(page.locator('.page-title')).toHaveText(lang === 'en' ? 'My Jarvis' : '我的賈維斯'); await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0); }
+      if (!load) { await expect(page.locator('.page-title')).toHaveText(lang === 'en' ? 'My Jarvis' : '我的賈維斯'); await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0); }
       return s;
     };
     const view = page => page.locator('#view');

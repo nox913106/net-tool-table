@@ -1422,9 +1422,10 @@
     modal.addEventListener('mousedown', e => { if (e.target === modal) closePalette(); });
     input.addEventListener('input', () => renderPalette(input.value));
     input.addEventListener('keydown', e => {
+      if (ime(e)) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); }
-      else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); }        // not also the dialog below it
       else if (e.key === 'Enter') {
         e.preventDefault();
         if (e.shiftKey || !paletteItems.length) {
@@ -1434,7 +1435,9 @@
     });
   }
 
+  let paletteFrom = null;                                // what had the focus before: it gets it back, so the next key is not the hidden box's
   function openPalette() {
+    if ($('palette').hidden) paletteFrom = document.activeElement;
     $('palette').hidden = false;
     document.body.classList.add('modal-open');
     const input = $('palette-input');
@@ -1443,8 +1446,9 @@
     requestAnimationFrame(() => input.focus());
   }
   function closePalette() {
+    if ($('palette').contains(document.activeElement)) { document.activeElement.blur(); if (paletteFrom?.isConnected) paletteFrom.focus({ preventScroll: true }); }
     $('palette').hidden = true;
-    document.body.classList.remove('modal-open');
+    if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open');
   }
 
   let paletteSeq = 0;

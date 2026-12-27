@@ -77,7 +77,7 @@ for (const vue of [true, false]) {
       await page.evaluate(i => { location.hash = `#/project/${i}`; }, id);
       if (title !== null) {
         await expect(page.locator('.pj-title h1')).toHaveText(title || [...cards, ...PAST].find(c => c.id === id).title);
-        await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                 // really that version
+        await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);                 // really that version
       }
       if (tab) await show(page, tab);
       return s;
@@ -726,7 +726,7 @@ for (const vue of [true, false]) {
     await startWith(page, { vue_pages: vue, prefs: { 'radar-open': false } });
     await page.goto(`/#/project/${id}`);
     await expect(page.locator('.pj-title h1')).toHaveText(name);
-    await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);
+    await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);
     await expect(page.locator('.gantt-host').getByText(`${name}-A`).first()).toBeVisible();
     const bell = page.locator('.pj-watch');
     await expect(bell).toHaveAttribute('title', /預設值/);                                  // it has been read

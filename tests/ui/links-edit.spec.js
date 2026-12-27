@@ -22,7 +22,7 @@ bothVersions(vue => {
     test('a link: added, changed, moved, deleted', async ({ page, api, name }) => {
       const { box, make } = await folder(page, api, name), other = await make({ name: name + '-別處', node_type: 'folder', parent_id: null });
       await page.reload();
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);
       await view(page).getByRole('button', { name: '新增連結' }).click();
       const d = dialog(page);
       await expect(d).toHaveAccessibleName('新增個人連結');

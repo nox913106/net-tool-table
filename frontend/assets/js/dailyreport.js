@@ -17,6 +17,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
   function open({ scope = 'card', ids = [], scopes = null } = {}) {
+    if (window.TTProfile?.vuePages && window.TTVue?.has?.('daily') && TTVue.open('daily', { scope, ids, scopes }) !== false) return;        // made with Vue: ui/src/report/Daily.vue
     let S = null;                                   // what the server filled in; edited in place
     let range = { start: today(), end: today(), all: false };
     const body = el('div', { class: 'dr-body' }, el('p', { class: 'hint', text: _t('讀取中…') }));
@@ -47,7 +48,10 @@
     const rangeBar = el('div', { class: 'dr-range' }, el('span', { class: 'field-label', text: _t('範圍') }), scopeSel,
       el('span', { class: 'field-label', text: _t('期間') }), startIn, el('span', { text: '~' }), endIn, allDays, reload,
       el('span', { class: 'hint', text: _t('期間內的子任務、照片與工時會帶進日報；帶入後每一格都可以修改。') }));
+    let last = 0;                                   // the reading that counts: an earlier one can be answered later
     const load = async () => {
+      const mine = ++last;
+      S = null;
       range = { start: startIn.value, end: endIn.value, all: allDays.querySelector('input').checked };
       const scopeNow = scopeSel.value;
       const idsNow = scopeNow === 'project' && scopes ? (scopes.find(s => s[0] === 'project')?.[2] || ids) : ids;
@@ -55,11 +59,13 @@
       go.disabled = true;
       try {
         const q = new URLSearchParams({ scope: scopeNow, ids: idsNow.join(','), start: range.all ? '' : range.start, end: range.all ? '' : range.end, ...TT.zoneBody() });
-        S = await api('/api/reports/daily/prefill?' + q);
+        const got = await api('/api/reports/daily/prefill?' + q);
+        if (mine !== last) return;
+        S = got;
         fname.value = `${S.header.date || today()}_${S.header.author || ''}_${S.header.project_name || ''}`.replace(/[\\/:*?"<>|]+/g, '_');
         paint();
         go.disabled = false;
-      } catch (e) { body.replaceChildren(rangeBar, el('p', { class: 'kb-readonly', text: e.message })); }
+      } catch (e) { if (mine === last) body.replaceChildren(rangeBar, el('p', { class: 'kb-readonly', text: e.message })); }
     };
     reload.addEventListener('click', load);
     allDays.querySelector('input').addEventListener('change', e => { startIn.disabled = endIn.disabled = e.target.checked; });
@@ -182,7 +188,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 30000);
         toast(_t('已產出日報：{0}', name));
       } catch (e) { toast(_t('產出失敗：') + e.message, true); }
-      go.disabled = false; go.innerHTML = was;
+      go.disabled = !S; go.innerHTML = was;
     });
     load();
   }

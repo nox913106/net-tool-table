@@ -65,7 +65,7 @@ for (const vue of [true, false]) {
       }, prefs);
       await page.evaluate(() => { location.hash = '#/projects'; });
       await expect(page.locator('h1')).toHaveText(/專案總覽|Project/);
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                   // really that version
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);                   // really that version
       return s;
     };
     const did = page => page.evaluate(() => window.did);
@@ -570,7 +570,7 @@ for (const vue of [true, false]) {
       await expect(page.locator('#view h1')).toBeVisible();                                // the portal has begun: before that, another address would be drawn twice
       await page.getByRole('link', { name: '專案總覽' }).first().click();
       await expect(row(page, name)).toBeVisible();
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);
       await row(page, name).getByText(name).click();                                       // not the middle: there is the button of the baseline
       await expect(page.locator('.pj-head')).toContainText(name);
     });

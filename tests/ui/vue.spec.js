@@ -10,7 +10,7 @@ test('leaving a page ends it, and the next one is drawn', async ({ page, api, na
   for (const [hash, title] of [['#/favorites', '我的最愛'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/projects', '專案總覽'], ['#/mine', '我的工作'], ['#/history', '歷史區'], [`#/project/${id}`, name], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/favorites', '我的最愛']]) {
     await page.evaluate(h => { location.hash = h; }, hash);
     await expect(page.locator('#view h1')).toHaveText(title);
-    await expect(page.locator('.vue-page')).toHaveCount(1);
+    await expect(page.locator('#view > .vue-page')).toHaveCount(1);
   }
   expect(await page.evaluate(() => { const box = document.querySelector('#view').firstElementChild; TTVue.leave(); return box.isConnected; })).toBe(true);   // nothing left to end
 });
@@ -32,11 +32,11 @@ test('a page the file does not have yet: the script is told, and draws its own',
   await page.goto('/#/help');
   await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
   expect(await page.evaluate(() => TTVue.open('not-yet', {}))).toBe(false);
-  await expect(page.locator('.vue-page')).toHaveCount(1);
+  await expect(page.locator('#view > .vue-page')).toHaveCount(1);
   expect(await page.evaluate(() => TTVue.show(document.getElementById('view'), 'not-yet', {}))).toBe(false);
   await page.evaluate(() => { for (const f of ['show', 'open']) { const was = TTVue[f]; TTVue[f] = (...a) => was(...a.map(x => (x === 'links' ? 'not-yet' : x))); } location.hash = '#/favorites'; });
   await expect(page.locator('#view h1')).toHaveText('我的最愛');
-  await expect(page.locator('.vue-page')).toHaveCount(0);
+  await expect(page.locator('#view > .vue-page')).toHaveCount(0);
 });
 
 test('the file of the version before, which cannot be asked: the pages and dialogs of links are the ones before', async ({ page }) => {
@@ -48,7 +48,7 @@ test('the file of the version before, which cannot be asked: the pages and dialo
   await expect(page.locator('#view .hero')).toBeVisible();
   await page.locator('.sidebar').getByRole('button', { name: '新增個人連結或資料夾' }).click();
   await expect(page.getByRole('dialog', { name: '新增個人連結' })).toBeVisible();
-  await expect(page.locator('.vue-page')).toHaveCount(0);
+  await expect(page.locator('#view > .vue-page')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

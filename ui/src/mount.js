@@ -33,6 +33,7 @@ export default function provide(pages) {
     if (!Object.hasOwn(pages, name)) return false;
     const box = document.createElement('div');
     box.className = 'vue-page';
+    box.dataset.page = name;
     document.body.append(box);
     const dialog = createApp(pages[name], { ...props, end });
     let failed = false;

@@ -8,7 +8,7 @@ for (const vue of [true, false]) {
       await startWith(page, { vue_pages: vue, ...o });
       await page.goto('/' + hash);
       await expect(page.locator('.help-sec').first()).toBeVisible();
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                  // really that version
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);                  // really that version
     };
 
     test('every section is listed and open', async ({ page }) => {

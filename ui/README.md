@@ -10,7 +10,8 @@
 | `src/editor`（也列在 `src/main.js`） | 卡片編輯視窗（編輯卡片、新增卡片） | `pages.js` |
 | `src/window`（也列在 `src/main.js`） | 任務視窗 | `pages.js` |
 | `src/pages/links`（也列在 `src/main.js`） | 新增、修改個人連結與資料夾；拖曳網址或程式後的新增視窗 | `pages.js` |
-| `src/report`（也列在 `src/main.js`） | 選取卡片時下方那一列、「匯出」、「依人員匯出」與「匯入報告」視窗；時段搜尋在 `src/pages/board` | `pages.js` |
+| `src/report`（也列在 `src/main.js`） | 選取卡片時下方那一列、「匯出」、「依人員匯出」、「匯入報告」與「日報」視窗；時段搜尋在 `src/pages/board` | `pages.js` |
+| `src/remind`、`src/radar`（也列在 `src/main.js`） | 通知鈴、「週期工作到期」與「過期未結案提醒」視窗；任務雷達（每一頁都在，不會自己關閉） | `pages.js` |
 | `src/ai`（也列在 `src/main.js`） | 專案的賈維斯視窗、「AI 建議」視窗，以及「我的賈維斯」與「AI 助理」各區塊（`src/ai/my` 是「我的賈維斯」的） | `pages.js` |
 | `src/admin`（列在 `src/admin.js`） | 後台（全部）：內容、首頁版面、快速連結、圖示、外觀與設定、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 

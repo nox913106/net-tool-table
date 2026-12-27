@@ -165,4 +165,7 @@ const withoutJarvis = page => page.route(/^[^#?]*:\d+\/$/, async route => {
     it is left out, unless IPMS_TEST_OLDER=1 asks for the proof that the test finds the fault there. */
 const onlyVue = (vue, why) => (process.env.IPMS_TEST_OLDER ? test.fail : test.skip)(!vue, why);
 
-module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, nextSave, chineseInput };
+/** The box of a dialog made with Vue; the radar has one all the time */
+const VUE_DIALOG = 'body > .vue-page:not([data-page="radar"])';
+
+module.exports = { VUE_DIALOG, test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, nextSave, chineseInput };

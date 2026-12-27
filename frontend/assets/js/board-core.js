@@ -93,6 +93,8 @@ export const knownTags = () => {
   return [...n.values()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(v => v[0]);
 };
 
+/** Opens the dialog (or the part of the page) made with Vue instead of the one here: false when it cannot. */
+export const vue = (name, props) => !!window.TTProfile?.vuePages && !!window.TTVue?.has?.(name) && TTVue.open(name, props) !== false;
 export const pad = n => String(n).padStart(2, '0');
 export const now = () => (window.TTClock && TTClock.now ? TTClock.now() : new Date());
 
@@ -171,3 +173,5 @@ export const putLoading = v => { loading = v; };
 export const putStarted = v => { started = v; };
 export const putMeInfo = v => { meInfo = v; };
 export const putNotes = v => { notes = v; };
+/** The notes read here: a list that was asked for before does not know yet. */
+export const readHere = new Set();

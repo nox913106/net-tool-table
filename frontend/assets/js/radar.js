@@ -94,7 +94,10 @@
     const body = el('div', { class: 'radar-body' }, scope, legend);
     host.replaceChildren(head, crumb, body, list);
 
+    /** The words of an item that is no longer drawn go too. */
+    const place = nodes => { blips.replaceChildren(...nodes); if (!nodes.some(g => g.label === tip.textContent)) tip.hidden = true; };
     const hover = (g, label) => {
+      g.label = label;
       g.addEventListener('mouseenter', () => { tip.textContent = label; tip.hidden = false; });
       g.addEventListener('mouseleave', () => { tip.hidden = true; });
       g.addEventListener('focus', () => { tip.textContent = label; tip.hidden = false; });
@@ -200,7 +203,7 @@
           onGo: () => { state.project = p.id; paint(); } }));
       });
       if (normal || state.all) nodes.push(normalBubble(normal));
-      blips.replaceChildren(...nodes);
+      place(nodes);
     }
 
     async function paintProject(pid) {
@@ -208,6 +211,7 @@
       const card = TTBoard.tasks.find(t => t.id === pid);
       if (!p || !card) { state.project = null; return paint(); }
       rows = await TTBoard.ganttRows().catch(() => []);
+      if (state.project !== pid) return;                    // left meanwhile
       const attached = new Set(p.attached || []);
       const mine = rows.filter(r => r.card === pid || attached.has(r.card));
       const by = new Map(mine.map(r => [r.id, r]));
@@ -246,13 +250,25 @@
           label: `${r.milestone ? '◆' : '●'} ${r.title}${_t('　')}${whenText(ring, r.due_at)}${types.length ? _t('　') + types.map(k => ZH[k]).join(_t('、')) : ''}`,
           onGo: () => c && TTBoard.openNavigator(c, pathOf(r)) }));
       });
+      // a card that belongs to the project, itself (its subtasks are among the rows)
+      const own = sectors.findIndex(sc => sc.id === 'att');
+      if (own >= 0) TTBoard.tasks.filter(t => attached.has(t.id) && !CLOSED.has(t.status)).forEach(t => {
+        const ring = ringOf(t), types = probs.get(`t:${t.id}`) || [], bad = ring === 0 || types.length;
+        open.set(own, (open.get(own) || 0) + 1);
+        if (bad) counts.set(own, (counts.get(own) || 0) + 1);
+        else if (!state.all) { normal++; return; }
+        const a = own * W + W * (.12 + .76 * hash('c' + t.id));
+        const [x, y] = polar(a, ringR(ring, 'c' + t.id));
+        nodes.push(blip({ x, y, shape: 'dia', cls: types.includes('blocked') && ring > 0 ? 'warn' : RINGS[ring][2], a, pulse: ring === 0,
+          label: `◆ ${t.title}${_t('　')}${whenText(ring, t.due_at)}${types.length ? _t('　') + types.map(k => ZH[k]).join(_t('、')) : ''}`, onGo: () => TTBoard.openTask(t.id) }));
+      });
       // overdue/problem count per phase, on the rim
       counts.forEach((n, si) => {
         const [x, y] = polar(si * W + W / 2, R * .93);
         const t = s('text', { x: x.toFixed(1), y: (y + 2).toFixed(1), class: 'radar-phase-n', 'text-anchor': 'middle' }); t.textContent = n; grid.append(t);
       });
       if (normal || state.all) nodes.push(normalBubble(normal));
-      blips.replaceChildren(...nodes);
+      place(nodes);
       legend.replaceChildren(...sectors.map((sc, i) => el('span', { class: `radar-key radar-phase is-${counts.get(i) ? 'crit' : 'ok'}`, title: _t("{0}：未完成 {1} 項，有問題 {2} 項", sc.title, open.get(i) || 0, counts.get(i) || 0) },
         el('span', { class: 'radar-phase-i', text: sc.id === 'att' ? '＋' : String(i + 1) }), el('span', { class: 'radar-phase-t', text: sc.title }), el('b', { text: counts.get(i) || '' }))),
         el('span', { class: 'radar-key-help', text: _t('數字＝有問題的項目　◆ 里程碑') }));
@@ -286,7 +302,7 @@
           const c = TTBoard.tasks.find(t => t.id === p.card); if (!c) return;
           if (p.key.startsWith('t:')) return TTBoard.openTask(c.id);
           const rs = await TTBoard.ganttRows().catch(() => []); const by = new Map(rs.map(r => [r.id, r]));
-          const path = []; for (let x = by.get(+p.key.slice(2)), k = 0; x && k < 6; x = x.parent ? by.get(x.parent) : null, k++) path.unshift(x.id);
+          const path = []; for (let x = by.get(+p.key.slice(2)), k = 0; x && k < 1000; x = x.parent ? by.get(x.parent) : null, k++) path.unshift(x.id);
           TTBoard.openNavigator(c, path);
         });
         return b;
@@ -343,6 +359,7 @@
   /** Floating radar in the bottom-right corner of every portal page; collapses to a small square. */
   function float() {
     if (document.querySelector('.radar-float')) return;
+    if (window.TTProfile?.vuePages && window.TTVue?.has?.('radar') && TTVue.open('radar', { board: TTBoard }) !== false) return;        // made with Vue: ui/src/radar
     const box = el('div', { class: 'radar-float', role: 'complementary', 'aria-label': _t('任務雷達') });
     const panel = el('div', { class: 'radar-panel' });
     const min = el('button', { class: 'radar-min', type: 'button', title: _t('縮小'), 'aria-label': _t('縮小任務雷達'), text: '—' });

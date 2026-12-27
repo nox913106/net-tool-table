@@ -36,6 +36,7 @@ async function fakeCards(page, s, { me = who, settings = {} } = {}) {
   if (Object.keys(settings).length) await page.route('**/api/settings', async r => { const a = await r.fetch(); return r.fulfill({ response: a, json: { ...await a.json(), ...settings } }); });
   await page.route('**/api/auth/me', r => r.fulfill({ json: me }));
   await page.route('**/api/notifications', r => r.fulfill({ json: s.notes || [] }));
+  await page.route('**/api/notifications/read', r => { s.sent.push(['POST /api/notifications/read', r.request().postDataJSON()]); return r.fulfill({ json: { ok: true } }); });
   await page.route(u => /^\/api\/tasks(\/|$)/.test(u.pathname), async r => {
     const q = r.request(), what = `${q.method()} ${new URL(q.url()).pathname}`;
     const body = q.method() === 'GET' ? null : /json/.test(q.headers()['content-type'] || '') ? q.postDataJSON() : q.postData();      // else a file with the fields of a form

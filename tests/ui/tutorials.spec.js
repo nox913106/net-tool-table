@@ -19,7 +19,7 @@ for (const vue of [true, false]) {
       });
       await page.goto('/' + hash);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(lang === 'en' ? 'Tutorial videos' : '教學影片');
-      await expect(page.locator('.vue-page')).toHaveCount(vue ? 1 : 0);                   // really that version
+      await expect(page.locator('#view > .vue-page')).toHaveCount(vue ? 1 : 0);                   // really that version
       return asked;
     };
     const now = page => page.locator('.tut-item[aria-current=true]');

@@ -1,6 +1,6 @@
 /* The bar of selected cards, and the dialogs for reports: the format, by person, and a report that comes back.
    Made with Vue (ui/src/report/) and before it (board-export.js). With real data: board.spec.js; the period: period.spec.js. */
-const { test, expect, day, fits, bothVersions, chineseInput } = require('./app');
+const { test, expect, day, fits, bothVersions, chineseInput, VUE_DIALOG } = require('./app');
 const { CARDS, card, openCards } = require('./cards');
 
 const XLSX = { raw: { status: 200, headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': "attachment; filename*=UTF-8''report.xlsx" }, body: 'PK' } };
@@ -20,7 +20,7 @@ bothVersions(vue => {
   const people = page => page.getByRole('dialog', { name: '依人員匯出' });
   const back = page => page.getByRole('dialog', { name: '匯入報告' });
   /** drawn by the version that is tested */
-  const mine = (page, n = 1) => expect(page.locator('body > .vue-page')).toHaveCount(vue ? n : 0);
+  const mine = (page, n = 1) => expect(page.locator(VUE_DIALOG)).toHaveCount(vue ? n : 0);
 
   // ------------------------------------------------------------------ the bar
   test('the bar: how many, all that is shown, none, and its end', async ({ page }) => {

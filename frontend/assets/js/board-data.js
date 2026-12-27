@@ -1,7 +1,7 @@
 /* IPMS — task board: loading, saving, moving, closing and deleting cards; project analysis; finding a card. */
 
 import { CLOSED, putTasks, tasks, settings, loading, putLoading, boards, now, openSubs, confirmClosing, meInfo,
-  putNotes } from './board-core.js';
+  putNotes, readHere } from './board-core.js';
 import { localNow, fmt, isoDate } from './board-dates.js';
 import { ganttCache, ganttRows } from './board-schedule.js';
 import { refreshAlerts, canNotify } from './board-alerts.js';
@@ -196,6 +196,7 @@ export async function loadNotes() {
   if (!meInfo.people) return;
   try {
     const list = await api('/api/notifications');
+    list.forEach(n => { if (readHere.has(n.id)) n.read = 1; });
     const seen = store.get('board-notes-seen', 0);
     const fresh = list.filter(n => !n.read && n.id > seen);
     putNotes(list);
