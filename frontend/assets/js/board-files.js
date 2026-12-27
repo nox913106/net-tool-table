@@ -30,10 +30,12 @@ export function pickFiles(onFiles) {
   input.click();
 }
 
-export async function uploadFile(taskId, file, target = 'card') {
+/** commentId: with target 'comment', added to that comment or subtask at once */
+export async function uploadFile(taskId, file, target = 'card', commentId = null) {
   const form = new FormData();
   form.append('file', file, file.name || 'image.png');
   form.append('target', target);
+  if (commentId) form.append('comment_id', String(commentId));
   return api(`/api/tasks/${taskId}/images`, { method: 'POST', form });
 }
 

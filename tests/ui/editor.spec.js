@@ -1,6 +1,6 @@
 /* The card editor as a whole: a new card, title, status, 卡住, tabs, what happens when a save is refused, closing.
    Every field saves by itself. Its fields: editor-fields.spec.js; its subtasks: editor-subtasks.spec.js; its other tabs: comments.spec.js, editor-files.spec.js. */
-const { test, expect, day, openBoard, openEditor, fits, startWith, bothEditors, rightVersion, sentBy, nextSave } = require('./app');
+const { test, expect, day, openBoard, openEditor, fits, startWith, bothVersions, rightVersion, sentBy, nextSave, chineseInput } = require('./app');
 
 const titleIn = ed => ed.getByRole('textbox', { name: '標題' });
 const status = ed => ed.locator('.kb-ed-status');
@@ -16,7 +16,7 @@ const newCard = async page => {
   return ed;
 };
 
-bothEditors(vue => {
+bothVersions(vue => {
   test('a new card is made on the board and is still there after a reload', async ({ page, name }) => {
     const ed = await newCard(page);
     await expect(titleIn(ed)).toBeFocused();
@@ -226,25 +226,7 @@ bothEditors(vue => {
     test.setTimeout(60000);
     const c = await api.card(name, { description: '原文' }), a = await api.sub(c, '甲');
     await api.call('POST', `/api/tasks/${c}/comments`, { body: '一則留言' });
-    const ime = await page.context().newCDPSession(page);
-    const composing = async (what, box, { esc = true } = {}) => {
-      await expect(box, what).toBeFocused();
-      const mark = sent.length;
-      await ime.send('Input.imeSetComposition', { text: 'ㄓㄨ', selectionStart: 2, selectionEnd: 2 });
-      await box.evaluate((x, keys) => {
-        for (const key of keys) {                                             // Chrome says isComposing, Safari only 229
-          x.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: 229, isComposing: true, bubbles: true, cancelable: true }));
-          x.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: 229, bubbles: true, cancelable: true }));
-        }
-      }, ['Enter', 'Escape']);
-      await page.waitForTimeout(120);
-      await expect(box, what).toBeFocused();
-      await ime.send('Input.insertText', { text: '注' });
-      expect(await box.evaluate(x => x.value ?? x.textContent), what).toContain('注');
-      expect(sent.slice(mark), what).toEqual([]);
-      if (esc) await page.keyboard.press('Escape');
-    };
-    const sent = sentBy(page);
+    const sent = sentBy(page), composing = await chineseInput(page, sent);
     const ed = await openEditor(page, name), k = x => ed.locator(`[data-k="${x}"]`);
     const row = async (label, box) => {
       await ed.locator('.kb-ed-prop').filter({ has: page.locator('.kb-ed-pl > span').filter({ hasText: new RegExp(`^${label}$`) }) }).locator('.kb-ed-pv').click();
@@ -521,7 +503,7 @@ bothEditors(vue => {
 /* Somebody who has only a subtask on it reads the card, writes comments and works on that subtask. */
 test.describe('of somebody else', () => {
   test.use({ who: 'amy' });
-  bothEditors(() => {
+  bothVersions(() => {
     test('the card is read, a comment can be written', async ({ page, boss, name }) => {
       const c = await boss.card(name, { due_at: day(4), description: '只能看' });
       const mine = await boss.sub(c, '我的部分', { assignee: 'amy' });

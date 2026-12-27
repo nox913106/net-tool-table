@@ -7,6 +7,7 @@ import { askBox, closeOpenWork, fieldSaver, focusBack, tabInside } from './board
 import { SUB_NAMES, subtaskSaver } from './board-subtask.js';
 import { askPermission } from './board-alerts.js';
 import { openEditor } from './board-editor.js';
+import { editorKit } from './board-editor-kit.js';
 import { windowComments, windowLists } from './board-window-lists.js';
 import { windowDetail } from './board-window-detail.js';
 import { windowSides } from './board-window-sides.js';
@@ -30,13 +31,15 @@ export async function openTaskWindow(cardId, subId = null) {
 }
 
 export function openNavigator(card, startPath = []) {
+  if (closeOpenWork(() => openNavigator(card, startPath))) return;
+  const giveBack = focusBack(), start = Number(startPath[startPath.length - 1]) || null;
+  // made with Vue (ui/src/window), unless that is switched off or could not be drawn: then the one below, as before
+  if (window.TTProfile?.vuePages && window.TTVue?.open?.('window', { kit: editorKit(), card, start, giveBack })) return;
   const nav = { card };   // what the parts of this window share (nav.x is always the present value)
-  if (closeOpenWork(() => openNavigator(nav.card, startPath))) return;
-  const giveBack = focusBack();
   const people = !!meInfo.people;
   const base = `/api/tasks/${nav.card.id}/comments`;
   nav.threads = []; let loaded = false; nav.fetchedAt = Date.now();
-  nav.cur = startPath.length ? Number(startPath[startPath.length - 1]) || null : null;   // the item in the detail pane (null: the card)
+  nav.cur = start;                     // the item in the detail pane (null: the card)
   const asked = nav.cur;
   let q = '', hit = 0;                 // search text, the result Enter picks
   nav.titleEditing = null;             // the item whose title is a box

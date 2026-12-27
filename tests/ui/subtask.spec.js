@@ -11,13 +11,16 @@ const editor = vue => async (page, title, c, s) => {
   await ed.locator(`[data-k="title:${s}"]`).click();
   return { box: ed, at: k => ed.locator(`[data-k="${k}:${s}"]`), more: () => ed.locator(`[data-k="more:${s}"]`).click(), timer: () => ed.locator(`[data-k="timer:${s}"]`) };
 };
+const taskWindow = vue => async (page, title, c, s) => {
+  await startWith(page, { vue_pages: vue });
+  const win = await openWindow(page, c, s);
+  return { box: win, at: k => win.locator(`[data-k="${k}:${s}"]`), more: () => win.locator('[data-k="more"]').last().click(), timer: () => win.locator(`[data-k="timer:${s}"]`) };
+};
 const PLACES = {
   'card editor made with Vue': editor(true),
   'card editor before': editor(false),
-  'task window': async (page, title, c, s) => {
-    const win = await openWindow(page, c, s);
-    return { box: win, at: k => win.locator(`[data-k="${k}:${s}"]`), more: () => win.locator('[data-k="more"]').last().click(), timer: () => win.locator(`[data-k="timer:${s}"]`) };
-  },
+  'task window made with Vue': taskWindow(true),
+  'task window before': taskWindow(false),
 };
 const item = (page, text) => page.locator('.kb-menu').getByRole('menuitem', { name: text }).or(page.locator('.kb-menu').getByRole('menuitemradio', { name: text }));
 
@@ -141,18 +144,19 @@ for (const [place, open] of Object.entries(PLACES)) {
   });
 }
 
-test('a predecessor is found by name and added', async ({ page, api, name }) => {
-  const c = await api.card(name);
-  const a = await api.sub(c, `${name}-到貨`);
-  const s = await api.sub(c, '上架');
-  const win = await openWindow(page, c, s);
-  await win.locator('.kb-dep-find').fill(`${name}-到貨`);
-  await win.locator('.kb-dep-opt').first().click();
-  await expect(win.locator('.kb-dep-chip')).toHaveCount(1);
-  await expect.poll(async () => ((await api.subs(c))[s].deps || []).map(d => d.key)).toEqual([`s:${a}`]);
-});
-
 for (const vue of [true, false]) {
+  test(`task window ${vue ? 'made with Vue' : 'before'}: a predecessor is found by name and added`, async ({ page, api, name }) => {
+    await startWith(page, { vue_pages: vue });
+    const c = await api.card(name);
+    const a = await api.sub(c, `${name}-到貨`);
+    const s = await api.sub(c, '上架');
+    const win = await openWindow(page, c, s);
+    await win.locator('.kb-dep-find').fill(`${name}-到貨`);
+    await win.locator('.kb-dep-opt').first().click();
+    await expect(win.locator('.kb-dep-chip')).toHaveCount(1);
+    await expect.poll(async () => ((await api.subs(c))[s].deps || []).map(d => d.key)).toEqual([`s:${a}`]);
+  });
+
   test(`card editor ${vue ? 'made with Vue' : 'before'}: a status chosen from the opened list shows at once, also where no pointer-up follows`, async ({ page, api, name }) => {
     await startWith(page, { vue_pages: vue });
     const c = await api.card(name);

@@ -1,5 +1,5 @@
 /* The other two tabs of the card editor: attachments (chosen, pasted, dropped, taken away) and the activity log (by day, older pages). */
-const { test, expect, openEditor, bothEditors } = require('./app');
+const { test, expect, openEditor, bothVersions } = require('./app');
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const names = async (api, c) => { const t = await api.get(c); return [...t.images, ...t.files].map(f => f.name).sort(); };
@@ -12,7 +12,7 @@ const give = (box, kind, files) => box.evaluate((n, [k, list, png]) => {
   else { fire('dragenter', { dataTransfer: d }); fire('dragover', { dataTransfer: d }); if (k === 'drop') fire('drop', { dataTransfer: d }); }
 }, [kind, files, PNG]);
 
-bothEditors(() => {
+bothVersions(() => {
   test('files: a picture opens in the viewer, a document is listed, both can be taken away', async ({ page, api, name }) => {
     const c = await api.card(name);
     const ed = await openEditor(page, name);

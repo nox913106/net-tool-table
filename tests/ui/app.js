@@ -68,11 +68,11 @@ async function openEditor(page, title) {
   return ed;
 }
 
-/** The card editor on screen is the one that the page was started with (vue_pages): made with Vue, or the one before it. */
-const rightVersion = async page => expect(page.locator('.vue-page > .kb-ed-modal'), 'made with Vue').toHaveCount(await page.evaluate(() => TTProfile.vuePages) ? 1 : 0);
+/** The dialog on screen is the one that the page was started with (vue_pages): made with Vue, or the one before it. */
+const rightVersion = async (page, dialog = '.kb-ed-modal') => expect(page.locator(`.vue-page > ${dialog}`), 'made with Vue').toHaveCount(await page.evaluate(() => TTProfile.vuePages) ? 1 : 0);
 
-/** The same tests for the card editor made with Vue (ui/src/editor) and for the one before it (board-editor*.js). */
-function bothEditors(tests) {
+/** The same tests for the dialog made with Vue (ui/src/editor, ui/src/window) and for the one before it (board-editor*.js, board-window*.js). */
+function bothVersions(tests) {
   for (const vue of [true, false]) {
     test.describe(vue ? 'Vue' : 'before', () => {
       test.beforeEach(({ page }) => startWith(page, { vue_pages: vue }));
@@ -86,6 +86,28 @@ function sentBy(page) {
   const sent = [];
   page.on('request', q => { const u = new URL(q.url()).pathname; if (q.method() !== 'GET' && u.startsWith('/api/tasks/') && u !== '/api/tasks/sweep') sent.push([`${q.method()} ${u}`, u.endsWith('/images') ? 'a file' : q.postDataJSON()]); });
   return sent;
+}
+
+/** What is typed with a Chinese input method, in the box that has the focus: its Enter and Esc are not ours, and nothing is sent. → composing(what, box, { esc }) */
+async function chineseInput(page, sent) {
+  const ime = await page.context().newCDPSession(page);
+  return async (what, box, { esc = true } = {}) => {
+    await expect(box, what).toBeFocused();
+    const mark = sent.length;
+    await ime.send('Input.imeSetComposition', { text: 'ㄓㄨ', selectionStart: 2, selectionEnd: 2 });
+    await box.evaluate((x, keys) => {
+      for (const key of keys) {                                             // Chrome says isComposing, Safari only 229
+        x.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: 229, isComposing: true, bubbles: true, cancelable: true }));
+        x.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: 229, bubbles: true, cancelable: true }));
+      }
+    }, ['Enter', 'Escape']);
+    await page.waitForTimeout(120);
+    await expect(box, what).toBeFocused();
+    await ime.send('Input.insertText', { text: '注' });
+    expect(await box.evaluate(x => x.value ?? x.textContent), what).toContain('注');
+    expect(sent.slice(mark), what).toEqual([]);
+    if (esc) await page.keyboard.press('Escape');
+  };
 }
 
 /** The next change of a card (PUT /api/tasks/…) is answered with this instead: { status, json }, or 'none' for no answer at all. */
@@ -104,6 +126,7 @@ async function openWindow(page, card, sub) {
   await page.evaluate(([c, s]) => TTBoard.openTaskWindow(c, s), [card, sub]);
   const win = page.locator('.kb-nav');
   await expect(win.locator('[data-k="h1"]')).toBeVisible();
+  await rightVersion(page, '.kb-nav-modal');
   return win;
 }
 
@@ -142,4 +165,4 @@ const withoutJarvis = page => page.route(/^[^#?]*:\d+\/$/, async route => {
     it is left out, unless IPMS_TEST_OLDER=1 asks for the proof that the test finds the fault there. */
 const onlyVue = (vue, why) => (process.env.IPMS_TEST_OLDER ? test.fail : test.skip)(!vue, why);
 
-module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothEditors, rightVersion, sentBy, nextSave };
+module.exports = { test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, nextSave, chineseInput };

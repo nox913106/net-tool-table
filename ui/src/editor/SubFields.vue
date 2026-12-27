@@ -1,6 +1,6 @@
 <script setup>
 /* The fields of the open row, each saving on its own. What the person may not change is text (can_update: status and the timer; can_edit: the
-   rest; can_assign: 負責). The same fields in the task window are drawn by board-subtask.js; both save through its subtaskSaver. */
+   rest; can_assign: 負責). The task window has the same fields (window/Facts.vue); both save through subtaskSaver of board-subtask.js. */
 import { computed, nextTick, reactive, ref, onBeforeUnmount } from 'vue';
 import { _t, api, Avatar, Icon, nameOf, popupOpen, toast, utcLocalFull } from '../tt.js';
 import { split, useEditor } from './card.js';

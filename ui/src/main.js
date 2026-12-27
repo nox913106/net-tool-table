@@ -9,5 +9,6 @@ import Project from './pages/Project.vue';
 import Projects from './pages/Projects.vue';
 import Tutorials from './pages/Tutorials.vue';
 import Weekly from './pages/Weekly.vue';
+import Window from './window/Window.vue';
 
-provide({ board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor });
+provide({ board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window });

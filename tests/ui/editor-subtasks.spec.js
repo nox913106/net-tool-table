@@ -1,5 +1,5 @@
 /* The subtasks in the card editor: figures, filters, the tree, adding, renaming, ordering, the open row. One subtask's own fields: subtask.spec.js. */
-const { test, expect, day, openEditor, startWith, bothEditors, sentBy, nextSave } = require('./app');
+const { test, expect, day, openEditor, startWith, bothVersions, sentBy, nextSave } = require('./app');
 
 const rows = ed => ed.locator('.kb-ed-trow');
 const titles = ed => ed.locator('.kb-ed-trow .kb-ed-ttitle').allTextContents();
@@ -9,7 +9,7 @@ const at = (ed, k) => ed.locator(`[data-k="${k}"]`);
 const line = (ed, id) => at(ed, `cmt:${id}`).locator('.ProseMirror');
 const own = async (api, c, id) => ((await api.comments(c)).find(x => x.id === id)?.replies || []).map(r => r.body);
 
-bothEditors(vue => {
+bothVersions(vue => {
   const start = (page, prefs) => startWith(page, { vue_pages: vue, prefs });
 
   test('figures and filters', async ({ page, api, name }) => {

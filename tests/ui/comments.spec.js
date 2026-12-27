@@ -1,5 +1,5 @@
 /* Comments of a card: the 留言 tab of the card editor. Written, answered, changed, deleted, in either order, with files; made into a subtask. */
-const { test, expect, openEditor, startWith, onlyVue, bothEditors } = require('./app');
+const { test, expect, openEditor, startWith, onlyVue, bothVersions } = require('./app');
 
 /** the box a comment is typed in: a rich editor in place of the textarea */
 const type = async (page, box, text) => { await box.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(text); };
@@ -8,7 +8,7 @@ const say = (api, c, body, parent_id) => api.call('POST', `/api/tasks/${c}/comme
 const inTab = async (page, name) => { const ed = await openEditor(page, name); await ed.getByRole('tab', { name: /留言/ }).click(); return ed; };
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-bothEditors(vue => {
+bothVersions(vue => {
   const older = () => onlyVue(vue, 'the one before draws the list anew, with the box in it');
 
   test('a comment is written, answered, changed and deleted', async ({ page, api, name }) => {

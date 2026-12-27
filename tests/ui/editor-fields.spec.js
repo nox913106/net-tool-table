@@ -1,12 +1,12 @@
 /* The fields of the card editor: person, dates, kind, tags, reminder, schedule, description. Each saves by itself, with the value it was based on. */
-const { test, expect, day, openEditor, bothEditors, sentBy, nextSave } = require('./app');
+const { test, expect, day, openEditor, bothVersions, sentBy, nextSave } = require('./app');
 
 const row = (ed, label) => ed.locator('.kb-ed-prop', { has: ed.page().locator('.kb-ed-pl > span', { hasText: new RegExp(`^${label}$`) }) });
 const open = async (ed, label) => { await row(ed, label).locator('.kb-ed-pv').click(); await expect(row(ed, label)).toHaveClass(/is-open/); return row(ed, label); };
 const slash = d => d.replaceAll('-', '/');
 const answer = (page, yes) => new Promise(done => page.once('dialog', async d => { done(d.message()); await (yes ? d.accept() : d.dismiss()); }));
 
-bothEditors(() => {
+bothVersions(() => {
   test('負責人: found by name, added, taken away', async ({ page, api, name }) => {
     const c = await api.card(name);
     const ed = await openEditor(page, name);
