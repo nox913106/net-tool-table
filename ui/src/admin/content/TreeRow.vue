@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { _t, Icon, isProgram } from '../../tt.js';
 import { isFolder } from '../site.js';
-import Tile from '../parts/Tile.vue';
+import Tile from '../../parts/Tile.vue';
 import { useTree } from './tree.js';
 
 const props = defineProps({ n: Object, depth: { type: Number, default: 0 } });

@@ -564,7 +564,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 **看板（`board.js`）是唯一拆成多個檔案的模組**，用瀏覽器原生的 ES modules，不需要編譯：
 
 - `board.js` 是入口（`<script type="module">`，和其他 `defer` 腳本依同一順序執行），對外仍只有 `window.TTBoard`。
-- 「待辦看板」頁面有 Vue 版（`ui/src/pages/Board.vue`），用 `TTBoard.kit` 取得同一份資料與函式；`board.js` 的 `mount()` 是舊版，首頁的看板區塊仍使用它。
+- 「待辦看板」頁面和首頁的看板區塊有 Vue 版（`ui/src/pages/Board.vue`、`ui/src/pages/links/BoardPart.vue`，共用 `board/Kanban.vue`），用 `TTBoard.kit` 取得同一份資料與函式；`board.js` 的 `mount()` 是舊版。
 - 編輯視窗與任務視窗也有 Vue 版（`ui/src/editor`、`ui/src/window`）。入口仍是 `board-editor.js` 的 `openEditor()` 與 `board-window.js` 的 `openNavigator()`：先試 Vue 版（`TTVue.open('editor', …)`、`TTVue.open('window', …)`），關閉試用或畫不出來時才用 `board-editor*.js`、`board-window*.js`。Vue 版要用的函式列在 `board-editor-kit.js`，兩版共用的名稱、欄位值與活動紀錄的句子在 `board-editor-text.js`。
 - `board-core.js` 放固定清單與共用狀態（`tasks`、`settings`、`meInfo`…），**不 import 任何看板檔**，所以其他檔案載入時就能用它。
 - `board-schedule.js`（排程區塊）、`board-subtask.js`（子任務欄位與計時）、`board-controls.js`（選單、移動、轉卡片、刪除）由編輯視窗和任務視窗共用：改一處，兩邊一起變。例外：子任務欄位在 Vue 版是另外畫的（`ui/src/editor/SubFields.vue`、`ui/src/window/Facts.vue`），只有儲存的程式（`subtaskSaver`）共用。

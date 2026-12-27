@@ -13,7 +13,7 @@ import TextBox from '../../parts/TextBox.vue';
 import { inside, isFolder } from '../site.js';
 import ColorPick from '../parts/ColorPick.vue';
 import IconField from '../parts/IconField.vue';
-import Tile from '../parts/Tile.vue';
+import Tile from '../../parts/Tile.vue';
 import { useTree } from './tree.js';
 import Visibility from './Visibility.vue';
 

@@ -15,6 +15,7 @@ export default function provide(pages) {
 
   function show(view, name, props) {
     leave();
+    if (!pages[name]) return false;              // the script is newer than this file (read while the server was being upgraded)
     const box = document.createElement('div');
     box.className = 'vue-page';                  // display: contents, so the page's parts are laid out as if they were in the view itself
     view.replaceChildren(box);
@@ -29,6 +30,7 @@ export default function provide(pages) {
   /** A dialog over the page, in an app of its own: the page behind it stays, and route() does not take the dialog away.
       The dialog closes itself: end() in its props. */
   function open(name, props) {
+    if (!pages[name]) return false;
     const box = document.createElement('div');
     box.className = 'vue-page';
     document.body.append(box);

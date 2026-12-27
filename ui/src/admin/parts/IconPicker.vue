@@ -8,7 +8,7 @@ import SearchBox from '../../parts/SearchBox.vue';
 import Segmented from '../../parts/Segmented.vue';
 import TextBox from '../../parts/TextBox.vue';
 import { theSite } from '../site.js';
-import Tile from './Tile.vue';
+import Tile from '../../parts/Tile.vue';
 
 const props = defineProps({ icon: String });
 const emit = defineEmits(['close', 'choose']);

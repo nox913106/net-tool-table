@@ -4,7 +4,7 @@ import { _t, isIconFile, toast } from '../../tt.js';
 import Btn from '../../parts/Btn.vue';
 import { theSite } from '../site.js';
 import IconPicker from './IconPicker.vue';
-import Tile from './Tile.vue';
+import Tile from '../../parts/Tile.vue';
 
 const props = defineProps({ name: String, color: String, folder: Boolean, from: Function });       // from: gives the address or program that 自動 takes the icon from
 const icon = defineModel({ type: String, default: '' });

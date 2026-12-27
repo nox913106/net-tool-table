@@ -10,7 +10,7 @@ test('leaving a page ends it, and the next one is drawn', async ({ page, api, na
   for (const [hash, title] of [['#/favorites', '我的最愛'], ['#/help/start', '使用說明'], ['#/tutorials', '教學影片'], ['#/projects', '專案總覽'], ['#/mine', '我的工作'], ['#/history', '歷史區'], [`#/project/${id}`, name], ['#/help', '使用說明'], ['#/weekly', '每週回顧'], ['#/favorites', '我的最愛']]) {
     await page.evaluate(h => { location.hash = h; }, hash);
     await expect(page.locator('#view h1')).toHaveText(title);
-    await expect(page.locator('.vue-page')).toHaveCount(/help|tutorials|project|mine|weekly|history/.test(hash) ? 1 : 0);
+    await expect(page.locator('.vue-page')).toHaveCount(1);
   }
   expect(await page.evaluate(() => { const box = document.querySelector('#view').firstElementChild; TTVue.leave(); return box.isConnected; })).toBe(true);   // nothing left to end
 });
@@ -26,6 +26,17 @@ test('an error inside a page is a script error like any other', async ({ context
   await expect.poll(() => errors.length).toBeGreaterThan(0);
   await page.evaluate(() => { location.hash = '#/favorites'; });                          // and the portal goes on
   await expect(page.locator('#view h1')).toHaveText('我的最愛');
+});
+
+test('a page the file does not have yet: the script is told, and draws its own', async ({ page }) => {      // read while the server was being upgraded
+  await page.goto('/#/help');
+  await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
+  expect(await page.evaluate(() => TTVue.open('not-yet', {}))).toBe(false);
+  await expect(page.locator('.vue-page')).toHaveCount(1);
+  expect(await page.evaluate(() => TTVue.show(document.getElementById('view'), 'not-yet', {}))).toBe(false);
+  await page.evaluate(() => { for (const f of ['show', 'open']) { const was = TTVue[f]; TTVue[f] = (...a) => was(...a.map(x => (x === 'links' ? 'not-yet' : x))); } location.hash = '#/favorites'; });
+  await expect(page.locator('#view h1')).toHaveText('我的最愛');
+  await expect(page.locator('.vue-page')).toHaveCount(0);
 });
 
 /* nginx sends this rule with every page; the server of these tests is not behind nginx. What it forbids (a template

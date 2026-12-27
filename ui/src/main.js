@@ -2,8 +2,14 @@
 import Editor from './editor/Editor.vue';
 import provide from './mount.js';
 import Board from './pages/Board.vue';
+import AddDropped from './pages/links/AddDropped.vue';
+import EditMine from './pages/links/EditMine.vue';
+import Folder from './pages/Folder.vue';
+import Found from './pages/Found.vue';
 import Help from './pages/Help.vue';
 import History from './pages/History.vue';
+import Home from './pages/Home.vue';
+import Links from './pages/Links.vue';
 import Mine from './pages/Mine.vue';
 import Project from './pages/Project.vue';
 import Projects from './pages/Projects.vue';
@@ -11,4 +17,4 @@ import Tutorials from './pages/Tutorials.vue';
 import Weekly from './pages/Weekly.vue';
 import Window from './window/Window.vue';
 
-provide({ board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window });
+provide({ home: Home, folder: Folder, links: Links, found: Found, board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window, addDropped: AddDropped, editMine: EditMine });

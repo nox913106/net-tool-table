@@ -56,7 +56,7 @@
     buildTree();
     buildFilters();
     window.TTAI?.load().then(() => { if (TTAI.on) buildNav(); });
-    window.TTTutorials?.load().then(() => { if (TTTutorials.on) { buildNav(); highlightNav(); } });
+    window.TTTutorials?.load().then(() => { if (TTTutorials.on) buildNav(); });
     if (s.show_clock !== false) TTClock.mount($('clock'), s);
     TTClock.mountNetInfo($('netinfo'), s);
     TTClock.secretAdmin($('clock'), $('brand-mark'));
@@ -86,6 +86,8 @@
   }
 
   const isFolder = n => n.node_type === 'folder';
+  /** A key of the input method (choosing a character, giving one up), not of the page */
+  const ime = e => e.isComposing || e.keyCode === 229;
   /** 個人區: everyone signed in on the server; on a standalone copy once it is linked to a server */
   const personalOn = () => state.me?.user?.id != null && !isGuest();
   /** 訪客: an AD account no administrator has given a level yet — the public links only, and how to get access */
@@ -255,7 +257,8 @@
     TT.toast(i >= 0 ? _t('已從最愛移除') : _t('已加入最愛 ★'));
     buildNav();
     // refresh views that show favourites
-    if (/^#\/(favorites)?$/.test(location.hash || '#/') || !location.hash) route();
+    if (vuePage()) linksChanged();
+    else if (/^#\/(favorites)?$/.test(location.hash || '#/') || !location.hash) route();
     else document.querySelectorAll(`.fav-btn[data-id="${id}"]`).forEach(b => b.classList.toggle('on', i < 0));
   }
   function pushRecent(id) {
@@ -285,7 +288,8 @@
       window.TTHelp && { href: '#/help', icon: 'help', label: _t('使用說明') },
       window.TTTutorials?.on && { href: '#/tutorials', icon: 'play', label: _t('教學影片') },
     ].filter(Boolean);
-    $('nav-main').replaceChildren(...items.map(it =>
+    const nav = $('nav-main'), key = b => Object.keys(b.dataset)[0], was = new Map([...nav.querySelectorAll('.badge-alert')].map(b => [key(b), b]));
+    nav.replaceChildren(...items.map(it =>
       el('a', { class: 'nav-item', href: it.href, title: it.label, dataset: { route: it.href } },
         el('span', { class: 'nav-icon', html: svg(it.icon) }),
         el('span', { class: 'nav-label', text: it.label }),
@@ -294,6 +298,8 @@
         it.mine ? el('span', { class: 'badge badge-alert', dataset: { mineBadge: '' }, hidden: true }) : null,
         it.projects ? el('span', { class: 'badge badge-alert', dataset: { projBadge: '' }, hidden: true }) : null,
         it.aipm ? el('span', { class: 'badge badge-alert', dataset: { aipmBadge: '' }, hidden: true, title: _t('等你做結案對齊') }) : null)));
+    nav.querySelectorAll('.badge-alert').forEach(b => { const o = was.get(key(b)); if (o) { b.textContent = o.textContent; b.title = o.title; b.hidden = o.hidden; } });      // until they are counted again
+    markNav();
     paintNavCounts();
     window.TTAIPMMY?.badge();
   }
@@ -381,9 +387,15 @@
     }
   }
 
-  function highlightNav() {
+  /** Marks the open page in the menu. */
+  function markNav() {
     const hash = location.hash || '#/';
     document.querySelectorAll('.nav-item').forEach(a => a.classList.toggle('active', a.dataset.route === hash || (hash.startsWith('#/help') && a.dataset.route === '#/help') || (hash.startsWith('#/tutorials') && a.dataset.route === '#/tutorials') || (hash.startsWith('#/ai') && !hash.startsWith('#/aipm') && a.dataset.route === '#/ai') || (hash.startsWith('#/aipm') && a.dataset.route === '#/aipm') || (hash === '#' && a.dataset.route === '#/') || (hash.startsWith('#/project/') && a.dataset.route === (window.TTBoard && TTBoard.find && TTBoard.find(Number(hash.split('/')[2]))?.history ? '#/history' : '#/projects'))));
+  }
+  /** … and in the tree and the filters below it. */
+  function highlightNav() {
+    const hash = location.hash || '#/';
+    markNav();
     document.querySelectorAll('#sidebar .tree-row.active').forEach(r => r.classList.remove('active'));
     const m = hash.match(/^#\/f\/(\d+)/);
     if (m) {
@@ -611,6 +623,21 @@
   // ======================================================================
   // Views
   // ======================================================================
+  /** What the pages of links made with Vue (ui/src/pages/links) take from here. The tree is replaced when it is read again: they look it up when they are told (tt:links). */
+  const linkKit = {
+    get settings() { return state.settings; }, get me() { return state.me; }, get tree() { return state.tree; }, get quickLinks() { return state.quickLinks; },
+    get boardOn() { return boardOn(); }, get board() { return window.TTBoard; }, node: id => state.byId.get(id), parent: n => state.parent.get(n.id) || null,
+    isFolder, pathOf, colorOf, newTabFor, hostOf, publicRoots, personalRoots, personalOn, canEditPublic: () => canEditPublic(),
+    favorites: () => favorites().map(id => state.byId.get(id)), isFav, toggleFav, recent, clearRecent() { store.remove('recent'); linksChanged(); },
+    search, prettyIcon, iconLabel: icon => quickFilters().find(f => f.icon === icon)?.label, withIcon: icon => allNodes().filter(n => n.icon === icon && !isFolder(n)),
+    viewMode, setView(m) { state.view = m; store.set('view', m); linksChanged(); }, edit: o => personalDialog(o), reload: () => reloadTree(), added,
+  };
+  const linksChanged = () => document.dispatchEvent(new Event('tt:links'));
+  const vuePage = () => $('view').firstElementChild?.matches('.vue-page');
+  /** The page made with Vue. false: the one here is drawn (switched off, or it could not be drawn) */
+  const vueLinks = (name, props = {}) => !!window.TTVue && TTProfile.vuePages && TTVue.show($('view'), name, { site: linkKit, ...props }) !== false;
+  const vueDialog = (name, props) => !!window.TTVue && TTProfile.vuePages && TTVue.open(name, { site: linkKit, ...props }) !== false;
+
   function greeting() {
     const h = new Date().getHours();
     return h < 5 ? _t('夜深了') : h < 11 ? _t('早安') : h < 14 ? _t('午安') : h < 18 ? _t('午後愉快') : _t('晚安');
@@ -634,6 +661,7 @@
   }
 
   function renderHome() {
+    if (vueLinks('home')) return;
     const s = state.settings;
     const view = $('view');
     const frag = document.createDocumentFragment();
@@ -880,6 +908,7 @@
   }
 
   function renderFolder(node) {
+    if (vueLinks('folder', { id: node.id })) return;
     const kids = node.children || [];
     const folders = kids.filter(isFolder);
     const links = kids.filter(n => !isFolder(n));
@@ -922,6 +951,7 @@
   }
 
   function renderSearch(q) {
+    if (vueLinks('found', { q })) return;
     const results = search(q);
     const frag = document.createDocumentFragment();
     frag.append(pageHead({
@@ -955,6 +985,7 @@
   }
 
   function renderIconFilter(icon) {
+    if (vueLinks('links', { what: 'icon', icon })) return;
     const results = allNodes().filter(n => n.icon === icon && !isFolder(n));
     const f = quickFilters().find(x => x.icon === icon);
     const frag = document.createDocumentFragment();
@@ -969,6 +1000,7 @@
   }
 
   function renderFavorites() {
+    if (vueLinks('links', { what: 'favorites' })) return;
     const favs = favorites().map(id => state.byId.get(id));
     const frag = document.createDocumentFragment();
     frag.append(pageHead({
@@ -982,6 +1014,7 @@
   }
 
   function renderRecent() {
+    if (vueLinks('links', { what: 'recent' })) return;
     const list = recent();
     const frag = document.createDocumentFragment();
     const clear = list.length ? el('button', { class: 'btn btn-sm btn-ghost', type: 'button', text: _t('清除紀錄') }) : null;
@@ -1078,11 +1111,25 @@
     });
   }
 
+  /** A link was added to a folder (none: the top): that page, with the new card in view and lit up. */
+  async function added(node, parentId) {
+    await reloadTree(false);
+    const dest = parentId ? `#/f/${parentId}` : '#/';
+    if (location.hash !== dest && (parentId || location.hash)) location.hash = dest;
+    else if (!vuePage()) route();
+    setTimeout(() => {
+      const card = document.querySelector(`.card[data-node="${node.id}"]`);
+      if (card) { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.add('just-added'); }
+    }, 120);
+    TT.toast(_t("已新增「{0}」", node.name));
+  }
+
   /**
    * Confirm-and-add dialog for a dropped link or program.
    * info: { kind: 'url'|'app', name, url, icon?, args?, cwd?, found? }
    */
   async function addDialog(info, parentId = null) {
+    if (vueDialog('addDropped', { info, into: parentId })) return;
     const app = info.kind === 'app';
     let icon = info.icon || '';
     let nameTouched = false;
@@ -1162,7 +1209,7 @@
           el('p', { class: 'hint', text: _t('說明、顏色與圖示可以之後到管理後台修改。') })),
         el('div', { class: 'modal-foot' }, cancel, ok)));
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('modal-open'); };
-    const onKey = e => { if (e.key === 'Escape') close(); };
+    const onKey = e => { if (e.key === 'Escape' && !ime(e)) close(); };
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
     closeBtn.addEventListener('click', close);
     cancel.addEventListener('click', close);
@@ -1193,14 +1240,7 @@
           },
         });
         close();
-        await reloadTree(false);
-        const dest = parentId ? `#/f/${parentId}` : '#/';
-        if (location.hash === dest || (!parentId && !location.hash)) route(); else location.hash = dest;
-        setTimeout(() => {
-          const card = document.querySelector(`.card[data-node="${created.id}"]`);
-          if (card) { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); card.classList.add('just-added'); }
-        }, 120);
-        TT.toast(_t("已新增「{0}」", created.name));
+        await added(created, parentId);
       } catch (err) {
         TT.toast(err.message, true);
         ok.disabled = false;
@@ -1208,7 +1248,7 @@
       }
     };
     ok.addEventListener('click', submit);
-    [name, target, args].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }));
+    [name, target, args].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); submit(); } }));
   }
 
   // ======================================================================
@@ -1270,6 +1310,7 @@
 
   /** Add or edit a link / folder in my personal area */
   function personalDialog({ node = null, parentId = null, type = 'link' } = {}) {
+    if (vueDialog('editMine', { node, parentId, type })) return;
     const editing = !!node;
     const kind = editing ? node.node_type : type;
     const isLink = kind === 'link';
@@ -1292,7 +1333,7 @@
           el('p', { class: 'hint', text: _t('個人區只有你自己看得到。') })),
         el('div', { class: 'modal-foot' }, del, del ? el('span', { class: 'spacer' }) : null, cancel, ok)));
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('modal-open'); };
-    const onKey = e => { if (e.key === 'Escape') close(); };
+    const onKey = e => { if (e.key === 'Escape' && !ime(e)) close(); };
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
     cancel.addEventListener('click', close);
     document.addEventListener('keydown', onKey);
@@ -1325,7 +1366,7 @@
       } catch (err) { TT.toast(err.message, true); ok.disabled = false; }
     }
     ok.addEventListener('click', save);
-    [name, url, desc].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }));
+    [name, url, desc].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); save(); } }));
     if (del) del.addEventListener('click', async () => {
       const kids = (node.children || []).length;
       if (!confirm(_t("刪除「{0}」？", node.name) + (kids ? _t("\n裡面的 {0} 個項目也會一起刪除。", kids) : ''))) return;
@@ -1349,6 +1390,12 @@
     indexTree(tree);
     buildTree();
     buildFilters();
+    highlightNav();
+    if (vuePage()) {                                                 // a page made with Vue shows what has changed in its place
+      const at = location.hash.match(/^#\/f\/(\d+)/);
+      if (at && !state.byId.has(Number(at[1]))) route(); else linksChanged();      // the folder that is open is gone: the home page
+      return;
+    }
     // The pages of links and folders are drawn again, and after an edit made here the home page too (it has the board, where
     // something may be half typed); not under an open dialog (the search is always there, hidden).
     const shows = /^#\/(favorites|recent|(f|search|icon)\/.*)$/.test(location.hash) || (rerender === true && /^(#\/?)?$/.test(location.hash));

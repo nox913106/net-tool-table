@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { Icon, iconUrl, initials, isIconFile } from '../../tt.js';
+import { Icon, iconUrl, initials, isIconFile } from '../tt.js';
 
 defineProps({ icon: String, name: String, color: String, folder: Boolean, size: { type: Number, default: 44 } });
 const broken = ref('');                           // a picture that is not there

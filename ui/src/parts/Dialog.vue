@@ -9,14 +9,18 @@ const props = defineProps({
   cross: Boolean,                                  // also an ✕ at the top
   icon: String, box: String, card: String,         // an icon before the title; classes for the whole and for the card
   refocus: Boolean,                                // afterwards the focus is where it was before
+  still: Boolean,                                  // the page behind it does not scroll
 });
 const emit = defineEmits(['close']);
 const all = ref(null), before = document.activeElement;
 /** Only the one on top: a dialog can open another (the icons, a question). */
-const key = e => { if (e.key === 'Escape' && topModal() === all.value) emit('close'); };
-onMounted(() => document.addEventListener('keydown', key));
+const key = e => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && topModal() === all.value) emit('close'); };      // not the Esc of an input method
+onMounted(() => { document.addEventListener('keydown', key); if (props.still) document.body.classList.add('modal-open'); });
 onBeforeUnmount(() => document.removeEventListener('keydown', key));
-onUnmounted(() => { if (props.refocus && before?.isConnected) before.focus({ preventScroll: true }); });
+onUnmounted(() => {
+  if (props.still && !document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open');
+  if (props.refocus && before?.isConnected) before.focus({ preventScroll: true });
+});
 function beside(e) {
   if (props.refocus) e.preventDefault();           // the press would take the focus away again
   emit('close');

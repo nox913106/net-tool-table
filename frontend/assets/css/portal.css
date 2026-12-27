@@ -383,6 +383,7 @@ a.net-chip:hover { border-color: var(--accent-line); color: var(--text); }
 
 .card-go {
   position: absolute;
+  pointer-events: none;            /* a sign, not a button: a press goes to the card, or to 編輯 under it */
   top: 14px;
   right: 12px;
   display: grid;
@@ -601,7 +602,7 @@ body.link-dragging .drop-overlay { display: grid; }
 .drop-preview-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drop-preview-text span { font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.card.just-added { animation: just-added 1.6s var(--ease) 2; }
+.view.enter .card.just-added, .card.just-added { animation: just-added 1.6s var(--ease) 2; }          /* .view.enter: not the entrance of the page */
 @keyframes just-added {
   0%, 100% { box-shadow: var(--shadow); }
   40% { box-shadow: 0 0 0 3px var(--accent), 0 0 30px -4px var(--accent); }
@@ -1676,7 +1677,8 @@ body.kb-selecting .view { padding-bottom: 140px; }   /* the last cards scroll cl
 .card-edit svg { width: 15px; height: 15px; }
 .card:hover .card-edit, .card:focus-within .card-edit { opacity: 1; }
 .card-edit:hover { color: var(--accent); }
-@media (hover: none) { .card-edit { opacity: .8; } }
+@media (hover: none) { .card-edit { opacity: .8; } .card-tile .card-edit ~ .card-go { visibility: hidden; } }
+.card-tile:is(:hover, :focus-within) .card-edit ~ .card-go { visibility: hidden; }   /* they share the corner */
 .card-row .card-edit { top: 50%; transform: translateY(-50%); right: 76px; }
 .section-personal .section-actions .btn-sm svg { width: 14px; height: 14px; }
 .nav-empty { margin: 0 10px; font-size: 12px; color: var(--text-3); }

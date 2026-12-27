@@ -10,9 +10,9 @@ import People from './People.vue';
 import QuickAdd from './QuickAdd.vue';
 import TagChip from './TagChip.vue';
 
-const props = defineProps({ f: Object, board: Object, kit: Object, failed: Boolean });     // failed: the cards could not be read
+const props = defineProps({ f: Object, board: Object, kit: Object, failed: Boolean, small: Boolean });     // failed: the cards could not be read; small: the one on the home page
 const { board, kit, f } = props, { STATUS, STATUSES, CLOSED, SEP, stName } = kit;
-const model = makeModel(kit, board, f);
+const model = makeModel(kit, board, f, { ranged: !props.small });
 const root = ref(null);
 
 // ------------------------------------------------------------------ what is drawn
@@ -23,7 +23,7 @@ const now = make => computed(() => { void turn.value; return make(); });
 const cols = now(() => model.columns().map(c => ({ ...c, cards: c.tasks.map(model.look) })));
 const rows = now(() => (f.lanes ? model.rows(cols.value) : []).map(r => ({ ...r, cells: r.cells.map(c => ({ ...c, cards: c.tasks.map(t => looks.value.get(t.id)) })) })));
 const looks = computed(() => new Map(cols.value.flatMap(c => c.cards.map(x => [x.id, x]))));
-const people = now(() => (board.meInfo.people ? model.involved() : null));
+const people = now(() => (board.meInfo.people && !props.small ? model.involved() : null));
 const tag = now(() => kit.tagFilter && { name: kit.tagFilter, on: true, color: kit.tagColor(kit.tagFilter), n: board.tasks.filter(t => kit.tagPass(t) && !(f.hideClosed && CLOSED.has(t.status))).length });
 
 /** Told at once, not after the drawing: what changes the period says so right after this. */
@@ -135,7 +135,7 @@ function dropOnCell(e, key, r) {
 const here = (key, row, before) => { const o = over.value; return !!o && o.key === key && o.row === row && o.before === before; };
 
 // ------------------------------------------------------------------ what can be done with a card
-const openCard = x => { if (x.isProject) location.hash = `#/project/${x.id}`; else board.openEditor(x.t); };
+const openCard = x => { if (x.isProject && !props.small) location.hash = `#/project/${x.id}`; else board.openEditor(x.t); };
 const act = { open: openCard, window: x => board.openNavigator(x.t), tag: kit.setTagFilter, pick: kit.toggleSelect, begin: id => { board.setSelecting(true); kit.toggleSelect(id, true); }, take, end };
 const ticked = c => { const n = c.cards.filter(x => picked.value.has(x.id)).length; return { all: n > 0 && n === c.cards.length, some: n > 0 && n < c.cards.length }; };
 const pickAll = (c, on) => c.cards.forEach(x => kit.toggleSelect(x.id, on));
@@ -189,7 +189,7 @@ keepFocus(root);
     <button type="button" class="btn btn-sm btn-ghost" @click="kit.setTagFilter(null)"><Icon name="x" />{{ _t('清除') }}</button>
   </div>
   <p v-if="failed" class="hint">{{ _t('無法讀取資料') }}</p>
-  <div ref="root" v-bind="$attrs" class="kb kb-full" :class="{ 'kb-lanes': f.lanes, 'kb-focus': f.focus != null && !f.lanes, 'kb-has-folded': !f.lanes && cols.some(empty), 'is-selecting': selecting }"
+  <div ref="root" v-bind="$attrs" class="kb" :class="{ 'kb-full': !small, 'kb-lanes': f.lanes, 'kb-focus': f.focus != null && !f.lanes, 'kb-has-folded': !f.lanes && cols.some(empty), 'is-selecting': selecting }"
     :style="{ '--kb-cols': cols.length, gridTemplateColumns: grid }" @dragenter="enter($event, !f.lanes && colAt($event.clientX))" @dragover="overBoard" @dragleave="outOf($event)" @drop="dropOnBoard">
     <template v-if="!f.lanes">
       <section v-for="c in cols" :key="c.key" class="kb-col" :class="{ 'kb-col-empty': folded(c), 'kb-drag-folded': left(c) && folded(c), 'drop-over': over?.key === c.key, 'kb-flash': flashCol === c.key }" :style="{ '--st': c.color }" :data-status="c.key" :data-key="c.key"

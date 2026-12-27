@@ -1,8 +1,8 @@
 /* What the board draws, worked out from the cards as they are now, as plain values: a card is changed in place, so the page could not see it.
-   k: the pieces of board.js (kit), board: TTBoard, f: what is chosen on the page { who, kind, lanes, hideClosed, focus } */
+   k: the pieces of board.js (kit), board: TTBoard, f: what is chosen on the page { who, kind, lanes, hideClosed, focus }; ranged: the 時段 counts */
 import { _t, nameOf } from '../../tt.js';
 
-export default function model(k, board, f) {
+export default function model(k, board, f, { ranged = true } = {}) {
   const { STATUSES, CLOSED, SEP, byStatus, fmt, fmtMin, involvement, isBlocked, isProject, isSummary, leadOf, timing } = k;
   const me = () => board.meInfo.user?.id, team = () => board.meInfo.team || [];
   const teamIds = () => new Set(team().map(p => p.id));
@@ -18,7 +18,7 @@ export default function model(k, board, f) {
     return what !== 'dept' || (t.departments || []).includes(id);
   }
   // the filters without the 時段: the 時段工作報告 looks at every card shown for its 下期預定
-  const passes = (t, range = true) => k.tagPass(t) && (f.kind === 'all' || (t.kind || 'ops') === f.kind) && isWhose(t) && !(range && board.range && !k.rangeOf(t.id));
+  const passes = (t, range = true) => k.tagPass(t) && (f.kind === 'all' || (t.kind || 'ops') === f.kind) && isWhose(t) && !(ranged && range && board.range && !k.rangeOf(t.id));
   const inFocus = t => f.focus == null || involvement(t).some(x => x.p.id === f.focus);
   const open = s => !(f.hideClosed && CLOSED.has(s.key));
 

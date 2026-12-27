@@ -5,7 +5,7 @@ import Btn from '../../parts/Btn.vue';
 import IconBtn from '../../parts/IconBtn.vue';
 import TextBox from '../../parts/TextBox.vue';
 import IconPicker from '../parts/IconPicker.vue';
-import Tile from '../parts/Tile.vue';
+import Tile from '../../parts/Tile.vue';
 
 const list = defineModel({ type: Array });
 const picking = ref(null);                        // the place in the list its icon is chosen for; list.length: a new one
