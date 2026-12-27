@@ -14,6 +14,11 @@ for (const width of [1440, 390]) {
       await page.goto(url);
       const view = page.locator('#view');
       await expect(view).not.toBeEmpty();
+      if (title === '每週回顧') {                                            // on a Monday and a Tuesday it opens with the week before
+        const next = view.getByRole('button', { name: '下一週' });
+        await expect(next).toBeVisible();
+        if (await next.isEnabled()) await next.click();
+      }
       if (lists) await expect(view.getByText(name).first()).toBeAttached();
       else if (title !== '首頁') await expect(view.locator('h1')).toContainText(title);
       await expect(view).not.toContainText('載入中…');
