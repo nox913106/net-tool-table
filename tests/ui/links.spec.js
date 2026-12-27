@@ -110,6 +110,8 @@ bothVersions(vue => {
       await board.locator('.section-head').getByRole('button', { name: '新增' }).click();
       await expect(page.getByRole('dialog', { name: '新增卡片' })).toBeVisible();
       await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: '新增卡片' })).toHaveCount(0);
+      if (!vue) await page.evaluate(() => { TTBoard.refresh = () => {}; });                  // the board before Vue takes the box away when a card changes somewhere, as in the tests that run beside this one
       await board.locator('.kb-col[data-status="ongoing"] .kb-add').click();
       await board.locator('input.kb-quick').fill(name + '-快速');
       await page.keyboard.press('Enter');
