@@ -11,11 +11,11 @@
   let S = null, pics = [], draft = '';
   const summaries = new Map();                          // 結案對齊: what is written for an item, still there when the page is drawn anew
 
-  /** Sidebar badge: closures waiting for me. */
+  /** For the number in the menu (portal.js): closures waiting for me. */
   async function badge() {
-    const b = document.querySelector('[data-aipm-badge]');
-    if (!b) return;
-    try { const c = await api('/api/aipm-my/count'); b.textContent = c.closures; b.hidden = !c.closures; } catch { b.hidden = true; }
+    let n = 0;
+    try { n = (await api('/api/aipm-my/count')).closures; } catch { /* none is shown */ }
+    document.dispatchEvent(new CustomEvent('tt:waiting', { detail: n }));
   }
 
   async function render(view, { tab = 'chat', id = null } = {}) {

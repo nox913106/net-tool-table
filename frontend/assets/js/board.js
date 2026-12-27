@@ -16,7 +16,7 @@ import { blockedText, fmt, fmtMin, fmtMoment, nextDue, remindMoment, repeatText,
 import { all, byStatus, deleteCard, find, historyHours, historyText, isProject, load, loadNotes, moveTo, openTask, projectAnalysis, projHealth, remember, save,
   setCollabDone, sweep } from './board-data.js';
 import { baselineText, ganttRows, PROBLEM_ZH, projectBlock, TIPS } from './board-schedule.js';
-import { alerts, mountBell, refreshAlerts } from './board-alerts.js';
+import { alerts, mountBell, pressBell, refreshAlerts, watchBell } from './board-alerts.js';
 import { range, rangeChip, rangeKit, rangeOf, rangeText, rangeTools, rangeWhy, setRange } from './board-period.js';
 import { exportByPeople, exportReport, exportXlsx, importXlsx, paintColCheck, selecting, selection, setSelecting, toggleSelect } from './board-export.js';
 import { openEditor } from './board-editor.js';
@@ -610,12 +610,15 @@ function searchCards(q, limit = 30) {
 /** Where a search hit matched (the server names the field in Chinese). */
 const MATCH_FIELD = { 標籤: _t('標籤'), 說明: _t('說明'), 留言: _t('留言'), 人員: _t('人員') };
 /** One search result row: status dot, title, where it matched, due date. */
-function cardHit(r, { compact = false } = {}) {
+function hitText(r) {
   const st = STATUS[r.status] || STATUSES[2];
-  const sub = [stName(st), r.due_at ? _t("到期 {0}", fmt(r.due_at, true)) : null,
-    r.match !== '標題' ? _t('{0}：{1}', MATCH_FIELD[r.match] || r.match, r.snippet) : null].filter(Boolean).join('  ·  ');
+  return { color: st.color, sub: [stName(st), r.due_at ? _t("到期 {0}", fmt(r.due_at, true)) : null,
+    r.match !== '標題' ? _t('{0}：{1}', MATCH_FIELD[r.match] || r.match, r.snippet) : null].filter(Boolean).join('  ·  ') };
+}
+function cardHit(r, { compact = false } = {}) {
+  const { color, sub } = hitText(r);
   return el('div', { class: 'kb-hit' + (compact ? ' compact' : '') },
-    el('span', { class: 'kb-hit-tile', style: { '--st': st.color }, html: svg('kanban') }),
+    el('span', { class: 'kb-hit-tile', style: { '--st': color }, html: svg('kanban') }),
     el('div', { class: 'palette-item-text' },
       el('div', { class: 'palette-item-title', text: r.title }),
       el('div', { class: 'palette-item-sub', text: sub })));
@@ -635,4 +638,4 @@ const kit = { STATUS, STATUSES, CLOSED, SEP, boards, selection, ime, stName, wip
   blockedText, fmt, fmtMin, fmtMoment, remindMoment, repeatText, timing, byStatus, isProject, moveTo, projHealth, PROBLEM_ZH, rangeOf, rangeWhy, toggleSelect,
   period: rangeKit, get tagFilter() { return tagFilter; } };
 
-window.TTBoard = { kit, afterPress, confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
+window.TTBoard = { kit, afterPress, confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, pressBell, watchBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, hitText, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };

@@ -1,9 +1,9 @@
 /* Shows the pages made with Vue: window.TTVue.show(view, 'help', { … }) from the scripts of the portal and of the administration,
-   and the dialogs: TTVue.open('editor', { … }).
+   the dialogs: TTVue.open('editor', { … }), and what is around the pages: TTVue.place(header, 'topbar', { … }).
    false: the page could not be drawn, and the script shows the one before it instead (the switch that goes back to those is on such a page itself).
    Their route() calls TTVue.leave() before every page change: the other pages only replace what is in the view, which would
    leave the Vue page running. */
-import { createApp } from 'vue';
+import { createApp, h, shallowReactive } from 'vue';
 
 export default function provide(pages) {
   let app = null;
@@ -44,5 +44,20 @@ export default function provide(pages) {
     return !failed;
   }
 
-  window.TTVue = { show, leave, open, has: name => Object.hasOwn(pages, name) };
+  /** A part around the page (the menu, the bar at the top), in place of what the HTML has in `host`: it stays over all page changes.
+      → { set }, which gives it new values; false: what was there is back, for the script to fill in. */
+  function place(host, name, props) {
+    if (!Object.hasOwn(pages, name)) return false;
+    const was = [...host.childNodes], now = shallowReactive({ ...props });
+    const part = createApp({ render: () => h(pages[name], now) });
+    let failed = false;
+    part.config.errorHandler = e => { failed = true; reportError(e); };
+    part.mount(host);
+    if (!failed) return { set(next) { Object.assign(now, next); } };
+    part.unmount();
+    host.replaceChildren(...was);
+    return false;
+  }
+
+  window.TTVue = { show, leave, open, place, has: name => Object.hasOwn(pages, name) };
 }

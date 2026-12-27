@@ -2,7 +2,7 @@
 /* What was looked for (#/search/<words>): links and folders, and above them the cards of the board. */
 import { computed, onMounted, shallowRef } from 'vue';
 import { _t, Icon } from '../tt.js';
-import Made from '../parts/Made.vue';
+import CardHit from '../parts/CardHit.vue';
 import Cards from './links/Cards.vue';
 import Empty from './links/Empty.vue';
 import Part from './links/Part.vue';
@@ -13,18 +13,10 @@ import ViewToggle from './links/ViewToggle.vue';
 const props = defineProps({ site: Object, q: String });
 const { site } = props, { turn } = useSite(site);
 const nodes = computed(() => { void turn.value; return site.search(props.q); });
-const cards = shallowRef([]);                      // [{ id, el }]
+const cards = shallowRef([]);
 onMounted(async () => {
-  if (site.boardOn) cards.value = (await site.board.searchCards(props.q, 50).catch(() => [])).map(hit);
+  if (site.boardOn) cards.value = await site.board.searchCards(props.q, 50).catch(() => []);
 });
-/** A row is drawn by the script of the board, as in the search over the page. */
-function hit(r) {
-  const el = site.board.cardHit(r), open = () => site.board.openTask(r.id);
-  el.tabIndex = 0;
-  el.addEventListener('click', open);
-  el.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
-  return { id: r.id, el };
-}
 const meta = computed(() => (cards.value.length ? _t('{0} 個連結 · {1} 張卡片', nodes.value.length, cards.value.length) : _t('{0} 筆結果', nodes.value.length)));
 </script>
 
@@ -32,7 +24,7 @@ const meta = computed(() => (cards.value.length ? _t('{0} 個連結 · {1} 張�
   <Top :crumbs="[{ name: _t('搜尋') }]" icon="search" :title="_t('「{0}」', q)" :meta="meta"><template v-if="nodes.length" #default><ViewToggle /></template></Top>
   <div>
     <Part v-if="cards.length" icon="kanban" :title="_t('看板卡片（{0}）', cards.length)">
-      <div class="kb-hits"><Made v-for="c in cards" :key="c.id" :el="c.el" /></div>
+      <div class="kb-hits"><CardHit v-for="r in cards" :key="r.id" :r="r" :board="site.board" tabindex="0" @click="site.board.openTask(r.id)" @keydown.enter="site.board.openTask(r.id)" /></div>
     </Part>
   </div>
   <template v-if="nodes.length">

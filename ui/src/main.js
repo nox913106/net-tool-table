@@ -1,7 +1,12 @@
-/* The pages of the portal (index.html), and the dialogs over them. */
+/* The pages of the portal (index.html), the dialogs over them, and what is around them. */
 import Jarvis from './ai/Panel.vue';
 import Suggest from './ai/Suggest.vue';
 import Editor from './editor/Editor.vue';
+import DropHint from './frame/DropHint.vue';
+import Guest from './frame/Guest.vue';
+import Search from './frame/Search.vue';
+import Sidebar from './frame/Sidebar.vue';
+import Topbar from './frame/Topbar.vue';
 import provide from './mount.js';
 import Assistant from './pages/Assistant.vue';
 import Board from './pages/Board.vue';
@@ -30,4 +35,4 @@ import Import from './report/Import.vue';
 import SelBar from './report/SelBar.vue';
 import Window from './window/Window.vue';
 
-provide({ home: Home, folder: Folder, links: Links, found: Found, board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window, addDropped: AddDropped, editMine: EditMine, jarvis: Jarvis, myJarvis: MyJarvis, assistant: Assistant, suggest: Suggest, selBar: SelBar, exportReport: Export, exportByPeople: ByPeople, importReport: Import, daily: Daily, bell: Bell, overdue: Overdue, closeCard: CloseCard, radar: Radar });
+provide({ home: Home, folder: Folder, links: Links, found: Found, board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window, addDropped: AddDropped, editMine: EditMine, jarvis: Jarvis, myJarvis: MyJarvis, assistant: Assistant, suggest: Suggest, selBar: SelBar, exportReport: Export, exportByPeople: ByPeople, importReport: Import, daily: Daily, bell: Bell, overdue: Overdue, closeCard: CloseCard, radar: Radar, topbar: Topbar, sidebar: Sidebar, search: Search, guest: Guest, dropHint: DropHint });

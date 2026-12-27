@@ -14,10 +14,11 @@
 | `src/remind`、`src/radar`（也列在 `src/main.js`） | 通知鈴、「週期工作到期」與「過期未結案提醒」視窗；任務雷達（每一頁都在，不會自己關閉） | `pages.js` |
 | `src/gantt` | 甘特圖的外框：工具列、「欄位」選單、圖例與詳情面板；看板（`Board.vue`）與單一專案頁（`project/Gantt.vue`）共用 | `pages.js` |
 | `src/ai`（也列在 `src/main.js`） | 專案的賈維斯視窗、「AI 建議」視窗，以及「我的賈維斯」與「AI 助理」各區塊（`src/ai/my` 是「我的賈維斯」的） | `pages.js` |
+| `src/frame`（也列在 `src/main.js`） | 入口網站的外框：頁首、側欄、搜尋面板、訪客的提示、拖曳網址時的提示 | `pages.js` |
 | `src/front`（列在 `src/front.js`） | 自己一頁的網頁：登入頁（`Login.vue`、`NewPassword.vue`）、戰情室（`Wall.vue` 與 `wall/`）、連結單機版（`Link.vue`） | `front.js` |
 | `src/admin`（列在 `src/admin.js`） | 後台（全部）：內容、首頁版面、快速連結、圖示、外觀與設定、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
-都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。側欄、頁首、搜尋面板與甘特圖的長條仍是 `frontend/assets/js` 裡的程式。
+都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。仍由 `frontend/assets/js` 畫的：甘特圖的長條、頁首的時鐘與 IP（`clock.js`）、同步狀態（`sync.js`）、後台左側的選單。
 
 頁面第一次就畫不出來時，`TTVue.show()` 會回傳 `false`，由原本的程式改畫舊版；切回舊版的開關在「外觀與設定」，所以這一頁壞掉時也一定要打得開。
 
@@ -29,6 +30,13 @@
 - **換頁不用重新讀取**，連結變更時也不重新掛載頁面：看板區塊裡正在打的字、捲動位置才會留著。
 - **開啟紀錄、啟動程式與拖曳新增**由 `portal.js` 在整份文件上處理，只看 `data-node`、`data-launch`、`data-drop-folder`，卡片上要留著這些屬性。
 - **首頁的看板區塊**（`links/BoardPart.vue`）和「待辦看板」用同一個 `Kanban.vue`，加上 `small`：沒有人員列與時段，按專案卡是開編輯視窗。
+
+外框（`src/frame`）一直都在，不屬於任何一頁：`portal.js` 用 `TTVue.place(元素, 名稱, props)` 畫進 `.topbar`、`#sidebar`，之後用傳回的 `set({ … })` 換內容。要注意：
+
+- **狀態在 `portal.js`**：哪個資料夾展開、側欄收合、哪一項是目前的頁面。元件只畫收到的內容，按下去就呼叫收到的函式。
+- **`set()` 之後畫面不是立刻更新**，要等目前這段程式跑完。
+- **頁首的 `#clock`、`#netinfo` 是空的框**，由 `clock.js` 填；同步狀態的按鈕由 `sync.js` 放進 `.topbar-right` 的最前面。別替這幾個元素加會變動的內容。
+- **資料夾與連結的列要留著 `data-node`、`data-drop-folder`**：拖曳新增與開啟紀錄由 `portal.js` 在整份文件上處理。
 
 自己一頁的網頁（`dashboard.html`、`login.html`、`link.html`）沒有 `portal.js`，由各自的 `dashboard.js`、`login.js`、`link.js` 開頭的 `await TT.vueFront?.('名稱', () => props)` 換成 Vue 版：
 

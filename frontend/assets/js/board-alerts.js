@@ -40,8 +40,6 @@ const KIND = { overdue: _t('已逾期'), remind: _t('到期提醒'), today: _t('
 let firstCheck = true;
 export function refreshAlerts() {
   const list = alerts();
-  const unread = notes.filter(n => !n.read).length;
-  document.querySelectorAll('[data-board-badge]').forEach(b => { b.textContent = list.length + unread; b.hidden = !(list.length + unread); });
   bells.forEach(f => f(list));
   notify(list);
   checkClosePrompts();
@@ -291,21 +289,31 @@ export function askPermission(quiet = false) {
 }
 
 // ------------------------------------------------------------------- bell
-export function mountBell(btn) {
-  btn.hidden = false;
-  btn.innerHTML = svg('bell');
-  const badge = el('span', { class: 'bell-badge', dataset: { boardBadge: '' }, hidden: true });
-  btn.append(badge);
-  let pop = null, shut = null;                                      // shut: closes the one made with Vue
-  const close = () => { pop?.remove(); pop = null; document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', esc); };
-  const outside = e => { if (pop && !pop.contains(e.target) && !btn.contains(e.target)) close(); };
+/** What the bell says: how many things need attention, and which ones */
+function attention(list) {
+  const unread = notes.filter(n => !n.read).length;
+  return { n: list.length + unread, title: [list.length && _t("{0} 個待辦需要注意", list.length), unread && _t("{0} 則新通知", unread)].filter(Boolean).join(SEP) || _t('待辦提醒') };
+}
+/** Tells it to fn, now and whenever it changes: { n, title } */
+export function watchBell(fn) {
+  const tell = list => fn(attention(list));
+  bells.add(tell);
+  tell(alerts());
+}
+
+let pop = null, shut = null;                                        // what the bell has opened; shut: closes the one made with Vue
+/** The bell was pressed: opens its list below the button, or closes it. */
+export function pressBell(btn) {
+  if (shut) return shut();
+  if (pop) return pop.close();
+  if (vue('bell', { kit: remindKit, button: btn, hold(end) { shut = end; }, closed() { shut = null; } })) return;
+  const box = el('div', { class: 'bell-pop glass', role: 'dialog', 'aria-label': _t('待辦提醒') });
+  const close = () => { box.remove(); pop = null; bells.delete(paint); document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', esc); };
+  const outside = e => { if (!box.contains(e.target) && !btn.contains(e.target)) close(); };
   const esc = e => { if (e.key === 'Escape') close(); };
 
   const paint = list => {
     const unread = notes.filter(n => !n.read);
-    btn.title = [list.length && _t("{0} 個待辦需要注意", list.length), unread.length && _t("{0} 則新通知", unread.length)].filter(Boolean).join(SEP) || _t('待辦提醒');
-    btn.classList.toggle('has-alerts', list.length + unread.length > 0);
-    if (!pop) return;
     const noteRows = notes.slice(0, 12).map(n => {
       const row = el('button', { class: 'bell-item bell-note' + (n.read ? ' is-read' : ''), type: 'button' },
         el('span', { class: 'bell-kind kind-note', html: svg(noteIcon(n)) }),
@@ -328,7 +336,7 @@ export function mountBell(btn) {
     const permHint = hint ? el('p', { class: 'hint', text: hint }) : null;
     const go = el('a', { class: 'btn btn-sm btn-ghost', href: '/#/board', html: svg('kanban') + _t('開啟看板') });
     go.addEventListener('click', close);
-    pop.replaceChildren(...[      // DOM replaceChildren() would print a null as the text "null"
+    box.replaceChildren(...[      // DOM replaceChildren() would print a null as the text "null"
       noteRows.length ? el('div', { class: 'bell-head' }, el('strong', { text: _t('通知') }), readAll || el('span', { class: 'badge', text: '0' })) : null,
       noteRows.length ? el('div', { class: 'bell-list bell-notes' }, noteRows) : null,
       el('div', { class: 'bell-head' }, el('strong', { text: _t('待辦提醒') }), el('span', { class: 'badge', text: list.length })),
@@ -336,19 +344,22 @@ export function mountBell(btn) {
       permHint,
       el('div', { class: 'bell-foot' }, enable, el('span', { class: 'spacer' }), go)].filter(Boolean));
   };
-  btn.addEventListener('click', () => {
-    if (shut) return shut();
-    if (pop) return close();
-    if (vue('bell', { kit: remindKit, button: btn, hold(end) { shut = end; }, closed() { shut = null; } })) return;
-    pop = el('div', { class: 'bell-pop glass', role: 'dialog', 'aria-label': _t('待辦提醒') });
-    document.body.append(pop);
-    const r = btn.getBoundingClientRect();
-    pop.style.top = `${r.bottom + 8}px`;
-    pop.style.right = `${Math.max(8, Math.min(window.innerWidth - r.right - 8, window.innerWidth - pop.offsetWidth - 8))}px`;   // under the bell, never past the left edge (phones)
-    paint(alerts());
-    document.addEventListener('mousedown', outside);
-    document.addEventListener('keydown', esc);
-  });
+  pop = { close };
+  document.body.append(box);
+  const r = btn.getBoundingClientRect();
+  box.style.top = `${r.bottom + 8}px`;
+  box.style.right = `${Math.max(8, Math.min(window.innerWidth - r.right - 8, window.innerWidth - box.offsetWidth - 8))}px`;   // under the bell, never past the left edge (phones)
   bells.add(paint);
   paint(alerts());
+  document.addEventListener('mousedown', outside);
+  document.addEventListener('keydown', esc);
+}
+
+export function mountBell(btn) {
+  btn.hidden = false;
+  btn.innerHTML = svg('bell');
+  const badge = el('span', { class: 'bell-badge', hidden: true });
+  btn.append(badge);
+  watchBell(({ n, title }) => { btn.title = title; btn.classList.toggle('has-alerts', n > 0); badge.textContent = n; badge.hidden = !n; });
+  btn.addEventListener('click', () => pressBell(btn));
 }

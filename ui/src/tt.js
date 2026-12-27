@@ -5,7 +5,8 @@ import { h } from 'vue';
 export const { api, store, svg, esc, toast, nameOf, utcLocalFull, utcLocalShort, zoneBody } = TT;
 export const { topModal, popupOpen, wbs, dragGhost, utcLocalDay, richText, richInput, mentionInput } = TT;
 export const { isIconFile, iconUrl, initials, isProgram, programPath, looksLikePath, isLinkDrag, isFileDrag, guessIcon, fetchSiteIcon, tagHue } = TT;
-export const { applyAppearance, cycleTheme, themePref, me: whoAmI } = TT;
+export const { applyAppearance, cycleTheme, themePref, togglePerf, me: whoAmI, roleText } = TT;
+export const { onInstallable, installApp } = TT;
 export const { _t, _tc, TT_LANG: lang, TTI18n: i18n } = window;
 
 const attrs = e => Object.fromEntries([...e.attributes].map(a => [a.name, a.value]));

@@ -129,11 +129,13 @@ bothVersions(vue => {
 
   test.describe('dropped', () => {
     /** As the browser does it: over the target, then let go. */
-    const drop = async (page, target, data) => { await expect(page.locator('.drop-overlay')).toBeAttached(); return page.evaluate(([sel, items]) => {          // attached: the page listens
+    const drop = async (page, target, data) => { await expect(page.locator('.drop-overlay')).toBeAttached(); return page.evaluate(async ([sel, items]) => {          // attached: the page listens
       const dt = new DataTransfer(), at = document.querySelector(sel);
       for (const [type, value] of items) { if (type === 'file') dt.items.add(new File(['x'], value)); else dt.setData(type, value); }
       const fire = type => at.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
-      const seen = { taken: !fire('dragenter') || !fire('dragover'), mark: at.closest('[data-drop-folder]')?.classList.contains('drop-hit'), says: document.querySelector('.drop-title')?.textContent };
+      const taken = !fire('dragenter') || !fire('dragover');
+      await new Promise(r => { setTimeout(r); });
+      const seen = { taken, mark: at.closest('[data-drop-folder]')?.classList.contains('drop-hit'), says: document.querySelector('.drop-title')?.textContent };
       fire('drop');
       return seen;
     }, [target, data]); };

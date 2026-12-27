@@ -521,8 +521,9 @@ const TT = (() => {
     cancel.addEventListener('click', close);
     ok.addEventListener('click', async () => {
       if (nw.value !== nw2.value) return toast(_t('兩次輸入的新密碼不一樣'), true);
+      ok.disabled = true;                      // a double click: the second one would be told that the former password is wrong
       try { await api('/api/auth/password', { method: 'POST', body: { current: cur.value, new: nw.value } }); close(); toast(_t('密碼已變更')); }
-      catch (err) { toast(err.message, true); }
+      catch (err) { toast(err.message, true); ok.disabled = false; }
     });
     document.body.append(wrap);
     setTimeout(() => cur.focus(), 30);
@@ -1477,7 +1478,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, vueFront, userMenu, avatar, nameOf, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, vueFront, userMenu, avatar, nameOf, roleText, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

@@ -40,8 +40,11 @@
     const s = state.settings;
     TTI18n.site(s.language || 'zh-TW');
     TT.applyAppearance(s);
-    applyBranding();
-    setupChrome();
+    document.title = s.site_title || 'IPMS';
+    if (s.favicon) TT.setFavicon(s.favicon);
+    setupBar();
+    setupMenu();
+    setupKeys();
 
     try {
       const [tree, links] = await Promise.all([api('/api/nodes/tree'), api('/api/auth-links').catch(() => [])]);
@@ -52,6 +55,8 @@
       return;
     }
 
+    if (boardOn()) counts.board = { n: 0, title: _t('需要注意的待辦') };
+    sidebar = place($('sidebar'), 'sidebar', sideProps());
     buildNav();
     buildTree();
     buildFilters();
@@ -62,11 +67,18 @@
     TTClock.secretAdmin($('clock'), $('brand-mark'));
     // adding links: administrators (public area) and everyone signed in (their own personal area)
     if (s.allow_drop_add !== false && (state.me.is_admin || personalOn())) setupLinkDrop();
-    $('personal-add').innerHTML = svg('plus');
-    $('personal-add').addEventListener('click', () => personalMenu(null));
-    TT.userMenu($('user-menu'));
+    if (!sidebar) {
+      $('personal-add').innerHTML = svg('plus');
+      $('personal-add').addEventListener('click', () => personalMenu(null));
+    }
+    if (!topbar) TT.userMenu($('user-menu'));
     guestNotice();
-    if (boardOn()) { TTBoard.init(s); TTBoard.mountBell($('bell-btn')); if (window.TTRadar) TTRadar.float(); }
+    if (boardOn()) {
+      TTBoard.init(s);
+      if (topbar) TTBoard.watchBell(bell => topbar.set({ bell })); else TTBoard.mountBell($('bell-btn'));
+      TTBoard.watchBell(({ n }) => { counts.board = { ...counts.board, n }; paintCounts(); });
+      if (window.TTRadar) TTRadar.float();
+    }
 
     window.addEventListener('hashchange', route);
     route();
@@ -110,77 +122,28 @@
   };
 
   // ======================================================================
-  // Chrome: branding, header buttons, sidebar, keyboard
+  // Around the page: the bar at the top, the menu at the left, the keyboard
   // ======================================================================
-  function applyBranding() {
+  /** The parts made with Vue (ui/src/frame): they stay over all page changes, and are told what is new with set(). false: the ones here are drawn */
+  let topbar = false, sidebar = false;
+  const place = (host, name, props) => hasVue(name) && !!TTVue.place && TTVue.place(host, name, props);
+
+  const menu = { phone: false, folded: false, open: false, press() {} };       // what the button of the menu shows, and does
+  function setupBar() {
+    const s = state.settings, pill = document.querySelector('.sync-pill');       // sync.js may have put it there already
+    topbar = place(document.querySelector('.topbar'), 'topbar', { settings: s, me: state.me, menu: { ...menu }, bell: null, find: openPalette, ring: btn => TTBoard.pressBell(btn) });
+    if (!topbar) drawBar();
+    else if (pill) document.querySelector('.topbar-right').prepend(pill);
+  }
+  function drawBar() {
     const s = state.settings;
-    document.title = s.site_title || 'IPMS';
     $('brand-title').textContent = s.site_title || 'IPMS';
     $('brand-subtitle').textContent = _t(s.site_subtitle || '');
     $('brand-subtitle').hidden = !s.site_subtitle;
     $('brand-mark').replaceChildren(tile({ icon: s.favicon || '', name: s.site_title || 'T', size: 36 }));
-    if (s.favicon) TT.setFavicon(s.favicon);
     $('search-trigger-text').textContent = _t(s.search_placeholder || '搜尋…');
-    $('palette-input').placeholder = _t(s.search_placeholder || '搜尋…');
     $('admin-btn').hidden = !s.show_admin_button || !state.me?.is_admin;
-  }
-
-  /**
-   * Sidebar: phones → slide-in drawer; desktop → full width or a collapsed icon rail.
-   * Collapsed rail opens as an overlay while hovered / focused / while a link is dragged over it.
-   */
-  function setupSidebar() {
-    const s = state.settings;
-    const btn = $('menu-btn');
-    const bar = $('sidebar');
-    const phone = matchMedia('(max-width: 900px)');
-    const collapsed = () => document.body.classList.contains('nav-collapsed');
-    const paint = () => {
-      const c = collapsed();
-      btn.innerHTML = svg(phone.matches ? 'menu' : c ? 'sidebar-open' : 'sidebar');
-      btn.title = phone.matches ? _t('開啟選單') : _t("{0}側邊欄（Ctrl+B）", c ? _t('展開') : _t('收合'));
-      btn.setAttribute('aria-expanded', String(phone.matches ? document.body.classList.contains('nav-open') : !c));
-    };
-    const setCollapsed = (v, save = true) => {
-      document.body.classList.toggle('nav-collapsed', v);
-      bar.classList.remove('peek');
-      if (save) store.set('sidebar', v ? 'collapsed' : 'expanded');
-      paint();
-    };
-    setCollapsed((store.get('sidebar') || s.sidebar_default) === 'collapsed', false);
-    phone.addEventListener('change', paint);
-    btn.addEventListener('click', () => {
-      if (phone.matches) { document.body.classList.toggle('nav-open'); paint(); }
-      else setCollapsed(!collapsed());
-    });
-
-    // "trigger": the rail opens on its own while you point at it
-    let timer = null;
-    const peek = (on, delay) => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (on && !(collapsed() && !phone.matches)) return;
-        bar.classList.toggle('peek', on);
-      }, delay);
-    };
-    if (s.sidebar_hover_expand !== false) {
-      bar.addEventListener('mouseenter', () => peek(true, 140));
-      bar.addEventListener('mouseleave', () => peek(false, 280));
-      bar.addEventListener('focusin', () => peek(true, 0));
-      bar.addEventListener('focusout', e => { if (!bar.contains(e.relatedTarget)) peek(false, 0); });
-    }
-    // dragging a link onto the rail opens it so folders can be targeted
-    bar.addEventListener('dragenter', () => { if (collapsed()) peek(true, 0); });
-    bar.addEventListener('dragleave', e => { if (!bar.contains(e.relatedTarget)) peek(false, 200); });
-    document.addEventListener('drop', () => peek(false, 0));
-    document.addEventListener('dragend', () => peek(false, 0));
-    // after picking a folder in the overlay, let it close
-    bar.addEventListener('click', e => { if (e.target.closest('a.tree-row, a.nav-item') && bar.classList.contains('peek') && s.sidebar_hover_expand === false) peek(false, 0); });
-  }
-
-  function setupChrome() {
     $('search-trigger-icon').innerHTML = svg('search');
-    $('palette-icon').innerHTML = svg('search');
     $('admin-btn').innerHTML = svg('settings');
     $('mod-key').textContent = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
@@ -209,10 +172,71 @@
       TT.onInstallable(ok => { installBtn.hidden = !ok; });
       installBtn.addEventListener('click', () => TT.installApp());
     }
-
-    setupSidebar();
-    $('scrim').addEventListener('click', () => document.body.classList.remove('nav-open'));
     $('search-trigger').addEventListener('click', openPalette);
+  }
+
+  /**
+   * Sidebar: phones → slide-in drawer; desktop → full width or a collapsed icon rail.
+   * Collapsed rail opens as an overlay while hovered / focused / while a link is dragged over it.
+   */
+  let drawer = on => document.body.classList.toggle('nav-open', on);       // the menu of a phone; the button at the top says whether it is open
+  function setupMenu() {
+    const s = state.settings;
+    const btn = topbar ? null : $('menu-btn');
+    const bar = $('sidebar');
+    const phone = matchMedia('(max-width: 900px)');
+    const collapsed = () => document.body.classList.contains('nav-collapsed');
+    const paint = () => {
+      const c = collapsed();
+      Object.assign(menu, { phone: phone.matches, folded: c, open: document.body.classList.contains('nav-open') });
+      if (topbar) return topbar.set({ menu: { ...menu } });
+      btn.innerHTML = svg(phone.matches ? 'menu' : c ? 'sidebar-open' : 'sidebar');
+      btn.title = phone.matches ? _t('開啟選單') : _t("{0}側邊欄（Ctrl+B）", c ? _t('展開') : _t('收合'));
+      btn.setAttribute('aria-expanded', String(phone.matches ? document.body.classList.contains('nav-open') : !c));
+    };
+    const setCollapsed = (v, save = true) => {
+      document.body.classList.toggle('nav-collapsed', v);
+      bar.classList.remove('peek');
+      if (save) store.set('sidebar', v ? 'collapsed' : 'expanded');
+      paint();
+    };
+    menu.press = () => {
+      if (phone.matches) drawer(!document.body.classList.contains('nav-open'));
+      else setCollapsed(!collapsed());
+    };
+    btn?.addEventListener('click', menu.press);
+    setCollapsed((store.get('sidebar') || s.sidebar_default) === 'collapsed', false);
+    phone.addEventListener('change', paint);
+    drawer = on => { document.body.classList.toggle('nav-open', on); paint(); };
+    // on a phone also when the page that is pressed is the open one: no page change closes it then
+    bar.addEventListener('click', e => { if (e.target.closest('a[href^="#/"]')) drawer(false); });
+
+    // "trigger": the rail opens on its own while you point at it
+    let timer = null;
+    const peek = (on, delay) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (on && !(collapsed() && !phone.matches)) return;
+        bar.classList.toggle('peek', on);
+      }, delay);
+    };
+    if (s.sidebar_hover_expand !== false) {
+      bar.addEventListener('mouseenter', () => peek(true, 140));
+      bar.addEventListener('mouseleave', () => peek(false, 280));
+      bar.addEventListener('focusin', () => peek(true, 0));
+      bar.addEventListener('focusout', e => { if (!bar.contains(e.relatedTarget)) peek(false, 0); });
+    }
+    // dragging a link onto the rail opens it so folders can be targeted
+    bar.addEventListener('dragenter', () => { if (collapsed()) peek(true, 0); });
+    bar.addEventListener('dragleave', e => { if (!bar.contains(e.relatedTarget)) peek(false, 200); });
+    document.addEventListener('drop', () => peek(false, 0));
+    document.addEventListener('dragend', () => peek(false, 0));
+    // after picking a folder in the overlay, let it close
+    bar.addEventListener('click', e => { if (e.target.closest('a.tree-row, a.nav-item') && bar.classList.contains('peek') && s.sidebar_hover_expand === false) peek(false, 0); });
+  }
+
+  function setupKeys() {
+    $('scrim').addEventListener('click', () => drawer(false));
 
     document.addEventListener('keydown', e => {
       const a = document.activeElement;                    // a text editor (contenteditable) is typing too: "/" in a URL
@@ -220,8 +244,8 @@
       const inRich = e.target.closest && e.target.closest('.rt, .rt-linkpop, [data-rt]');   // Ctrl+K there makes a link
       if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { if (!inRich && !e.defaultPrevented) { e.preventDefault(); openPalette(); } }
       else if (e.key === '/' && !typing) { e.preventDefault(); openPalette(); }
-      else if (e.key === 'Escape' && document.body.classList.contains('nav-open')) document.body.classList.remove('nav-open');
-      else if ((e.key === 'b' || e.key === 'B') && (e.ctrlKey || e.metaKey) && !typing) { e.preventDefault(); $('menu-btn').click(); }
+      else if (e.key === 'Escape' && document.body.classList.contains('nav-open')) drawer(false);
+      else if ((e.key === 'b' || e.key === 'B') && (e.ctrlKey || e.metaKey) && !typing) { e.preventDefault(); menu.press(); }
     });
 
     // Record "recently opened" for any link card / row / chip in the page
@@ -272,58 +296,78 @@
   // ======================================================================
   // Sidebar
   // ======================================================================
-  function buildNav() {
+  /** What the menu made with Vue shows */
+  const sideProps = () => ({
+    items: navItems(), at: navAt(), folder: currentFolder()?.id ?? null, folders: publicRoots(), mine: personalOn() ? personalRoots() : null, open: new Set(state.expanded),
+    filters: quickFilters(), hash: hashNow(), site: linkKit, fold: id => toggleExpand(id), add: () => personalMenu(null),
+  });
+  const paintSide = () => sidebar.set(sideProps());
+
+  const counts = { board: null, mine: null, proj: null, aipm: null };       // the red numbers of the menu: { n, title }
+  function navItems() {
     const s = state.settings;
-    const items = [
+    return [
       { href: '#/', icon: 'home', label: _t('首頁') },
       s.enable_favorites !== false && { href: '#/favorites', icon: 'star', label: _t('我的最愛'), count: favorites().length },
       s.enable_recent !== false && { href: '#/recent', icon: 'history', label: _t('最近使用') },
-      boardOn() && { href: '#/mine', icon: 'user', label: _t('我的工作'), mine: true },
-      boardOn() && { href: '#/board', icon: 'kanban', label: _t('待辦看板'), board: true },
-      boardOn() && { href: '#/projects', icon: 'layout', label: _t('專案總覽'), projects: true },
+      boardOn() && { href: '#/mine', icon: 'user', label: _t('我的工作'), badge: 'mine' },
+      boardOn() && { href: '#/board', icon: 'kanban', label: _t('待辦看板'), badge: 'board' },
+      boardOn() && { href: '#/projects', icon: 'layout', label: _t('專案總覽'), badge: 'proj' },
       boardOn() && window.TTWeekly && { href: '#/weekly', icon: 'calendar', label: _t('每週回顧') },
       boardOn() && { href: '#/history', icon: 'archive', label: _t('歷史區') },
-      boardOn() && window.TTAI?.on && window.TTAIPMMY && { href: '#/aipm', icon: 'message', label: _t('我的賈維斯'), aipm: true },
+      boardOn() && window.TTAI?.on && window.TTAIPMMY && { href: '#/aipm', icon: 'message', label: _t('我的賈維斯'), badge: 'aipm' },
       boardOn() && window.TTAI?.on && { href: '#/ai', icon: 'sparkles', label: _t('AI 助理') },
       window.TTHelp && { href: '#/help', icon: 'help', label: _t('使用說明') },
       window.TTTutorials?.on && { href: '#/tutorials', icon: 'play', label: _t('教學影片') },
-    ].filter(Boolean);
-    const nav = $('nav-main'), key = b => Object.keys(b.dataset)[0], was = new Map([...nav.querySelectorAll('.badge-alert')].map(b => [key(b), b]));
-    nav.replaceChildren(...items.map(it =>
-      el('a', { class: 'nav-item', href: it.href, title: it.label, dataset: { route: it.href } },
-        el('span', { class: 'nav-icon', html: svg(it.icon) }),
-        el('span', { class: 'nav-label', text: it.label }),
-        it.count ? el('span', { class: 'badge', text: it.count }) : null,
-        it.board ? el('span', { class: 'badge badge-alert', dataset: { boardBadge: '' }, hidden: true, title: _t('需要注意的待辦') }) : null,
-        it.mine ? el('span', { class: 'badge badge-alert', dataset: { mineBadge: '' }, hidden: true }) : null,
-        it.projects ? el('span', { class: 'badge badge-alert', dataset: { projBadge: '' }, hidden: true }) : null,
-        it.aipm ? el('span', { class: 'badge badge-alert', dataset: { aipmBadge: '' }, hidden: true, title: _t('等你做結案對齊') }) : null)));
-    nav.querySelectorAll('.badge-alert').forEach(b => { const o = was.get(key(b)); if (o) { b.textContent = o.textContent; b.title = o.title; b.hidden = o.hidden; } });      // until they are counted again
-    markNav();
-    paintNavCounts();
-    window.TTAIPMMY?.badge();
+    ].filter(Boolean).map(it => ({ ...it, alert: it.badge && counts[it.badge] }));
   }
+  function buildNav() {
+    const items = navItems();
+    if (sidebar) paintSide();
+    else {
+      $('nav-main').replaceChildren(...items.map(it =>
+        el('a', { class: 'nav-item', href: it.href, title: it.label, dataset: { route: it.href } },
+          el('span', { class: 'nav-icon', html: svg(it.icon) }),
+          el('span', { class: 'nav-label', text: it.label }),
+          it.count ? el('span', { class: 'badge', text: it.count }) : null,
+          it.badge ? el('span', { class: 'badge badge-alert', dataset: { [`${it.badge}Badge`]: '' }, hidden: true }) : null)));
+      paintCounts();
+      markNav();
+    }
+    paintNavCounts();
+    if (items.some(it => it.badge === 'aipm')) TTAIPMMY.badge();
+  }
+  function paintCounts() {
+    if (sidebar) return paintSide();
+    Object.entries(counts).forEach(([k, c]) => {
+      const b = document.querySelector(`#nav-main [data-${k}-badge]`);
+      if (b && c) { b.textContent = c.n; b.title = c.title; b.hidden = !c.n; }
+    });
+  }
+  document.addEventListener('tt:waiting', e => { counts.aipm = { n: e.detail, title: _t('等你做結案對齊') }; paintCounts(); });
   /** Sidebar counts that point at the other pages: my overdue / due today, projects behind or with problems. */
   let navTimer = null;
   function paintNavCounts() {
     clearTimeout(navTimer);
     navTimer = setTimeout(async () => {
       if (!boardOn() || typeof TTProjects === 'undefined') return;
-      const mine = document.querySelector('[data-mine-badge]'), proj = document.querySelector('[data-proj-badge]');
       try {
         const c = await TTProjects.mineCounts();
-        if (mine) { const n = c.late + c.today; mine.hidden = !n; mine.textContent = n; mine.title = _t("{0} 項逾期、{1} 項今天到期", c.late, c.today); }
+        counts.mine = { n: c.late + c.today, title: _t("{0} 項逾期、{1} 項今天到期", c.late, c.today) };
+        paintCounts();
         const a = await TTBoard.projectAnalysis();
         const bad = a.projects.filter(x => x.problem_items || (x.slip || 0) > 0).length;
-        if (proj) { proj.hidden = !bad; proj.textContent = bad; proj.title = _t("{0} 個專案落後或有問題", bad); }
+        counts.proj = { n: bad, title: _t("{0} 個專案落後或有問題", bad) };
+        paintCounts();
       } catch (e) { /* not signed in yet */ }
     }, 400);
   }
-  document.addEventListener('tt:tasks', paintNavCounts);
+  document.addEventListener('tt:tasks', () => { markNav(); paintNavCounts(); });       // also the open page: whether a project is history is known only now
   document.addEventListener('tt:analysis', paintNavCounts);
   const boardOn = () => state.settings.board_enabled !== false && typeof TTBoard !== 'undefined' && !isGuest();
 
   function buildTree() {
+    if (sidebar) return paintSide();
     const s = state.settings;
     const showLinks = !!s.sidebar_show_links;
     const showIcons = s.sidebar_show_icons !== false;
@@ -380,6 +424,7 @@
     const open = force ?? !state.expanded.has(id);
     if (open) state.expanded.add(id); else state.expanded.delete(id);
     store.set('expanded', [...state.expanded]);
+    if (sidebar) return paintSide();
     const node = sideRow(id)?.parentElement;
     if (node) {
       node.classList.toggle('open', open);
@@ -387,24 +432,28 @@
     }
   }
 
-  /** Marks the open page in the menu. */
+  const hashNow = () => location.hash || '#/';
+  /** The page of the menu that is open: one with parts (a help topic, a project) counts as the page it belongs to. */
+  function navAt() {
+    const hash = hashNow(), of = ['#/help', '#/tutorials', '#/aipm', '#/ai', '#/board'].find(p => hash.startsWith(p));
+    if (hash.startsWith('#/project/')) return window.TTBoard?.find?.(Number(hash.split('/')[2]))?.history ? '#/history' : '#/projects';
+    return of || (hash === '#' ? '#/' : hash);
+  }
   function markNav() {
-    const hash = location.hash || '#/';
-    document.querySelectorAll('.nav-item').forEach(a => a.classList.toggle('active', a.dataset.route === hash || (hash.startsWith('#/help') && a.dataset.route === '#/help') || (hash.startsWith('#/tutorials') && a.dataset.route === '#/tutorials') || (hash.startsWith('#/ai') && !hash.startsWith('#/aipm') && a.dataset.route === '#/ai') || (hash.startsWith('#/aipm') && a.dataset.route === '#/aipm') || (hash === '#' && a.dataset.route === '#/') || (hash.startsWith('#/project/') && a.dataset.route === (window.TTBoard && TTBoard.find && TTBoard.find(Number(hash.split('/')[2]))?.history ? '#/history' : '#/projects'))));
+    if (sidebar) return paintSide();
+    const at = navAt();
+    document.querySelectorAll('.nav-item').forEach(a => a.classList.toggle('active', a.dataset.route === at));
   }
   /** … and in the tree and the filters below it. */
-  function highlightNav() {
-    const hash = location.hash || '#/';
+  function highlightNav(follow = true) {            // follow: unfold what is around the open folder and bring it into view; not when others change something
+    const open = currentFolder();
+    if (open && follow) pathOf(open).forEach(p => toggleExpand(p.id, true));
+    if (sidebar) return paintSide();
     markNav();
     document.querySelectorAll('#sidebar .tree-row.active').forEach(r => r.classList.remove('active'));
-    const m = hash.match(/^#\/f\/(\d+)/);
-    if (m) {
-      const node = state.byId.get(Number(m[1]));
-      if (node) pathOf(node).forEach(p => toggleExpand(p.id, true));
-      const row = sideRow(m[1]);
-      if (row) { row.classList.add('active'); row.scrollIntoView({ block: 'nearest' }); }
-    }
-    document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', hash === `#/icon/${encodeURIComponent(c.dataset.icon)}`));
+    const row = open && sideRow(open.id);
+    if (row) { row.classList.add('active'); if (follow) row.scrollIntoView({ block: 'nearest' }); }
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', hashNow() === `#/icon/${encodeURIComponent(c.dataset.icon)}`));
   }
 
   // ---------------------------------------------------------- quick filters
@@ -423,6 +472,7 @@
     : f;
 
   function buildFilters() {
+    if (sidebar) return paintSide();
     const list = quickFilters();
     $('filters-section').hidden = !list.length;
     $('filters-title').textContent = _t(state.settings.quick_filters_title || '快速篩選');
@@ -434,15 +484,16 @@
   // ======================================================================
   // Router
   // ======================================================================
-  function route() {
+  function route({ quiet = false } = {}) {            // quiet: drawn again because others changed something, not because somebody went there
     // app shortcut "搜尋" (right-click the taskbar icon of the installed app)
     if (location.hash === '#search') { history.replaceState(null, '', '/'); setTimeout(openPalette, 50); }
-    const hash = decodeURIComponent(location.hash || '#/');
+    let hash = '#/';
+    try { hash = decodeURIComponent(location.hash || '#/'); } catch { /* an address that cannot be read (a lone %): the home page */ }
     const view = $('view');
     const open = currentFolder();
     if (open) view.dataset.dropFolder = open.id; else delete view.dataset.dropFolder;
     let m;
-    document.body.classList.remove('nav-open');
+    drawer(false);
     if (typeof TTBoard !== 'undefined' && TTBoard.selecting) TTBoard.setSelecting(false);   // leave select mode with the page
     window.TTVue?.leave();                                 // a page made with Vue ends here: the next one only replaces what is in the view
 
@@ -475,7 +526,7 @@
     }
     else renderHome();
 
-    highlightNav();
+    highlightNav(!quiet);
     view.classList.remove('enter');
     void view.offsetWidth;
     view.classList.add('enter');
@@ -648,6 +699,10 @@
   /** The guest's notice: whom to ask for access (shown on every page until an administrator gives a level) */
   function guestNotice() {
     if (!isGuest() || document.getElementById('guest-notice')) return;
+    const at = el('div', { class: 'vue-page' });
+    $('main').prepend(at);
+    if (place(at, 'guest', { me: state.me })) return;
+    at.remove();
     const who = state.me.contacts || [];
     const box = el('div', { class: 'guest-notice', id: 'guest-notice', role: 'status' },
       el('span', { class: 'guest-notice-icon', html: svg('lock') }),
@@ -659,7 +714,7 @@
           c.email ? el('span', { class: 'guest-mail', text: c.email }) : null)))
           : el('p', { class: 'muted', text: _t('（尚未指定系統管理員，請洽資訊部門）') }),
         el('p', { class: 'muted', text: _t("請提供你的帳號：{0}", state.me.user.username) })));
-    document.querySelector('.main')?.prepend(box) || $('view').before(box);
+    $('main').prepend(box);
   }
 
   function renderHome() {
@@ -1052,10 +1107,14 @@
     document.addEventListener('dragstart', () => { internal = true; });
     document.addEventListener('dragend', () => { internal = false; });
 
-    const title = el('strong', { class: 'drop-title' });
-    const sub = el('span', { class: 'drop-sub' });
-    document.body.append(el('div', { class: 'drop-overlay', 'aria-hidden': 'true' },
-      el('div', { class: 'drop-card' }, el('span', { class: 'drop-icon', html: svg('plus') }), title, sub)));
+    const at = el('div', { class: 'vue-page' });
+    document.body.append(at);
+    let hint = place(at, 'dropHint', { title: '', sub: '' });
+    if (!hint) {
+      const title = el('strong', { class: 'drop-title' }), sub = el('span', { class: 'drop-sub' });
+      at.replaceWith(el('div', { class: 'drop-overlay', 'aria-hidden': 'true' }, el('div', { class: 'drop-card' }, el('span', { class: 'drop-icon', html: svg('plus') }), title, sub)));
+      hint = { set(t) { title.textContent = t.title; sub.textContent = t.sub; } };
+    }
     const show = on => document.body.classList.toggle('link-dragging', on);
     const accepts = e => !internal && (TT.isLinkDrag(e) || (local.allowed && TT.isFileDrag(e)));
 
@@ -1071,10 +1130,10 @@
       hitEl?.classList.add('drop-hit');
       const files = TT.isFileDrag(e);
       const f = hit && state.byId.get(hit.id);
-      title.textContent = _t("放開以新增{0}到{1}", files ? _t('程式') : _t('連結'), f ? _t('「{0}」', f.name) : _t('最上層'));
-      sub.textContent = f
-        ? (files ? _t('支援捷徑（.lnk）、網址捷徑（.url）與執行檔（.exe）') : _t('放開後可以確認名稱、圖示與資料夾'))
-        : _t('拖到左側或頁面上的資料夾，就會放進那個資料夾');
+      hint.set({
+        title: _t("放開以新增{0}到{1}", files ? _t('程式') : _t('連結'), f ? _t('「{0}」', f.name) : _t('最上層')),
+        sub: f ? (files ? _t('支援捷徑（.lnk）、網址捷徑（.url）與執行檔（.exe）') : _t('放開後可以確認名稱、圖示與資料夾')) : _t('拖到左側或頁面上的資料夾，就會放進那個資料夾'),
+      });
       return hit;
     };
     const clear = () => { show(false); hitEl?.classList.remove('drop-hit'); hitEl = null; hitKey = undefined; };
@@ -1392,7 +1451,7 @@
     indexTree(tree);
     buildTree();
     buildFilters();
-    highlightNav();
+    highlightNav(false);
     if (vuePage()) {                                                 // a page made with Vue shows what has changed in its place
       const at = location.hash.match(/^#\/f\/(\d+)/);
       if (at && !state.byId.has(Number(at[1]))) route(); else linksChanged();      // the folder that is open is gone: the home page
@@ -1403,9 +1462,9 @@
     const shows = /^#\/(favorites|recent|(f|search|icon)\/.*)$/.test(location.hash) || (rerender === true && /^(#\/?)?$/.test(location.hash));
     if (!rerender || !shows || document.querySelector('.modal:not([hidden])')) return;
     const y = window.scrollY, menu = document.body.classList.contains('nav-open');
-    route();
+    route({ quiet: rerender === 'live' });
     $('view').classList.remove('enter');
-    document.body.classList.toggle('nav-open', menu);
+    drawer(menu);
     window.scrollTo({ top: y });
   }
   window.TTPortal = { reloadTree };
@@ -1419,6 +1478,8 @@
   function setupPalette() {
     const modal = $('palette');
     const input = $('palette-input');
+    $('palette-icon').innerHTML = svg('search');
+    input.placeholder = _t(state.settings.search_placeholder || '搜尋…');
     modal.addEventListener('mousedown', e => { if (e.target === modal) closePalette(); });
     input.addEventListener('input', () => renderPalette(input.value));
     input.addEventListener('keydown', e => {
@@ -1436,14 +1497,18 @@
   }
 
   let paletteFrom = null;                                // what had the focus before: it gets it back, so the next key is not the hidden box's
+  let finder = null;                                     // the one made with Vue (ui/src/frame/Search.vue), while it is open
   function openPalette() {
+    if (finder) return finder.again();
+    if (vueDialog('search', { go: openFound, hold(it) { finder = it; }, closed() { finder = null; } })) { document.querySelector('body > #palette')?.remove(); return; }       // the one of the HTML is not needed any more
+    finder = null;
     if ($('palette').hidden) paletteFrom = document.activeElement;
     $('palette').hidden = false;
     document.body.classList.add('modal-open');
     const input = $('palette-input');
     input.value = '';
     renderPalette('');
-    requestAnimationFrame(() => input.focus());
+    input.focus();                                       // at once: what is typed right after Ctrl+K belongs here
   }
   function closePalette() {
     if ($('palette').contains(document.activeElement)) { document.activeElement.blur(); if (paletteFrom?.isConnected) paletteFrom.focus({ preventScroll: true }); }
@@ -1544,6 +1609,10 @@
   function activatePalette(n, forceNewTab = false) {
     if (!n) return;
     closePalette();
+    openFound(n, forceNewTab);
+  }
+  /** Goes to what was chosen in the search: a card, a folder, a program or a link. */
+  function openFound(n, forceNewTab = false) {
     if (n.kind === 'task') { TTBoard.openTask(n.id); return; }
     if (isFolder(n)) { location.hash = `#/f/${n.id}`; return; }
     pushRecent(n.id);
