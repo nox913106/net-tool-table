@@ -179,6 +179,14 @@ def _shift(v: Optional[str], days: int) -> Optional[str]:
     return (date.fromisoformat(v[:10]) + timedelta(days=days)).isoformat() + v[10:]
 
 
+async def next_project(db, task_id: int) -> Optional[int]:
+    """The project the next occurrence of this recurring card belongs to: the card's, unless that project is closed."""
+    cur = await db.execute("""SELECT p.id FROM tasks t JOIN tasks p ON p.id = t.project_id
+                              WHERE t.id = ? AND p.status NOT IN ('complete', 'canceled')""", (task_id,))
+    r = await cur.fetchone()
+    return r[0] if r else None
+
+
 async def spawn_next(db, task_id: int, today: Optional[date] = None) -> Optional[int]:
     """Create the next occurrence of a recurring card (once). Returns the new card id."""
     cur = await db.execute(f"SELECT {COLUMNS} FROM tasks WHERE id = ?", (task_id,))
@@ -193,10 +201,10 @@ async def spawn_next(db, task_id: int, today: Optional[date] = None) -> Optional
     cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM tasks WHERE status = 'recurring'")
     order = (await cur.fetchone())["n"]
     cur = await db.execute(
-        """INSERT INTO tasks (title, description, status, priority, start_at, due_at, remind, repeat, repeat_every, sort_order, owner_id, tags)
-           VALUES (?, ?, 'recurring', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO tasks (title, description, status, priority, start_at, due_at, remind, repeat, repeat_every, sort_order, owner_id, tags, project_id)
+           VALUES (?, ?, 'recurring', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (t["title"], t["description"], t["priority"], _shift(t["start_at"], delta), due, t["remind"],
-         t["repeat"], t["repeat_every"] or 1, order, t["owner_id"], t["tags"]))
+         t["repeat"], t["repeat_every"] or 1, order, t["owner_id"], t["tags"], await next_project(db, task_id)))
     new_id = cur.lastrowid
     await db.execute("""INSERT INTO task_members (task_id, user_id, role)
                         SELECT ?, user_id, role FROM task_members WHERE task_id = ?""", (new_id, task_id))

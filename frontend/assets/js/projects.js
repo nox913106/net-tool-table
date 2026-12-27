@@ -236,6 +236,13 @@
   const kit = { day, md, st, todayN, openBaseline, myItems, me, historyStats, closed: s => CLOSED.has(s),
     /** the everyday cards of a project */
     attached: id => TTBoard.all().filter(t => t.project_id === id && !isProject(t)),
+    /** the project board has fewer columns than the main board: the column an item is in, so that none is left out */
+    column: status => ({ overdue: 'ongoing', recurring: 'ongoing', canceled: 'complete' })[status] || status,
+    /** what an everyday card says there: [[text, class], …] */
+    cardChips(t) {
+      const tm = TTBoard.timing(t), late = tm.due === 'overdue';
+      return [[_t('一般卡'), ''], t.status === 'recurring' && [st(t.status).zh, ''], t.due_at && [late ? tm.dueText : _t("{0} 到期", md(t.due_at)), late ? 'due-overdue' : '']].filter(Boolean);
+    },
     /** to another project, on the same tab */
     switchTo(id, tab) { switchTab = tab; location.hash = `#/project/${id}`; },
     gantt: (box, id) => { TTGantt.mount(box, { project: id }); },
@@ -463,7 +470,7 @@
     const tabs = el('div', { class: 'pj-tabs', role: 'tablist' });
     const pane = el('div', { class: 'pj-pane' });
     view.replaceChildren(head, strip, tabs, pane);
-    let gantt = null;
+    let gantt = null, takenFrom = null;                                                 // takenFrom: the column a card is dragged from
     const attached = () => TTBoard.all().filter(t => t.project_id === id && !isProject(t));
     async function paintHead() {
       if (!head.isConnected) return;
@@ -565,17 +572,17 @@
           code: _t('卡片左下的標示是階層前綴（例如 A1、一、），由專案卡的「階層前綴」決定，看得出它在第幾層。'),
           phase: _t('紫色標籤是它所屬的階段（第一層），方便在同一欄裡分辨是哪個階段的工作。'),
           summary: _t('「摘要」是底下還有工作的項目：狀態由下層彙總，不能拖；要改狀態，請拖它底下的工作。'),
-          ops: _t('「一般卡」是歸屬這個專案的日常卡片，拖動會改那張卡片本身的狀態。'),
+          ops: _t('「一般卡」是歸屬這個專案的日常卡片，拖動會改那張卡片本身的狀態。過期未結案與週期工作的一般卡放在「進行中」欄；放回原來的欄位，狀態不會變。'),
           done: _t('「完成」欄也包含已取消的項目。'),
         };
-        const ops = attached().filter(t => !rows.some(r => r.card === t.id));
+        const ops = attached().filter(t => !items.some(x => x.r.card === t.id));           // (one with items below is shown by them)
         const cols = ['new', 'ongoing', 'pending', 'onhold', 'complete'];
         const ph = el('div', { class: 'kb-placeholder' }, el('span', { text: _t('放在這裡') }));
-        const dragOn = (e, title, status) => { TT.dragGhost(e, title, _t('目前：{0}　放到要改的狀態', st(status).zh), st(status).color); requestAnimationFrame(() => document.body.classList.add('kb-is-dragging')); };
-        const dragOff = () => { document.body.classList.remove('kb-is-dragging'); ph.remove(); board.querySelectorAll('.drop-over').forEach(x => x.classList.remove('drop-over')); };
+        const dragOn = (e, title, status) => { takenFrom = kit.column(status); TT.dragGhost(e, title, _t('目前：{0}　放到要改的狀態', st(status).zh), st(status).color); requestAnimationFrame(() => document.body.classList.add('kb-is-dragging')); };
+        const dragOff = () => { takenFrom = null; document.body.classList.remove('kb-is-dragging'); ph.remove(); board.querySelectorAll('.drop-over').forEach(x => x.classList.remove('drop-over')); };
         const board = el('div', { class: 'kb pj-kb' }, ...cols.map(s => {
-          const list = items.filter(x => (x.r.status === 'canceled' ? 'complete' : x.r.status) === s);
-          const opsHere = ops.filter(t => t.status === s);
+          const list = items.filter(x => kit.column(x.r.status) === s);
+          const opsHere = ops.filter(t => kit.column(t.status) === s);
           const col = el('section', { class: 'kb-col', style: { '--st': st(s).color }, dataset: { status: s } },
             el('header', { class: 'kb-col-head' }, el('span', { class: 'kb-dot' }), el('span', { class: 'kb-name' }, el('strong', { text: st(s).label }), el('span', { class: 'kb-zh', text: st(s).zh })),
               s === 'complete' ? TT.helpTip(TIP.done) : null,
@@ -596,8 +603,7 @@
             return c;
           }), ...opsHere.map(t => {
             const c = el('article', { class: 'kb-card pj-item', draggable: String(!archived), tabindex: '0' },
-              el('div', { class: 'kb-card-title' }, el('span', { text: t.title })), el('div', { class: 'kb-chips' }, el('span', { class: 'kb-chip', text: _t('一般卡') }),
-                t.due_at ? el('span', { class: 'kb-chip', text: _t("{0} 到期", md(t.due_at)) }) : null));
+              el('div', { class: 'kb-card-title' }, el('span', { text: t.title })), el('div', { class: 'kb-chips' }, ...kit.cardChips(t).map(([text, c]) => el('span', { class: `kb-chip ${c}`.trim(), text }))));
             c.addEventListener('click', () => TTBoard.openEditor(t));
             c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', 't:' + t.id); dragOn(e, t.title, t.status); });
             c.addEventListener('dragend', dragOff);
@@ -608,8 +614,8 @@
           col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('drop-over'); if (!archived && ph.parentElement !== box) box.append(ph); });
           col.addEventListener('dragleave', e => { if (!col.contains(e.relatedTarget)) { col.classList.remove('drop-over'); if (ph.parentElement === box) ph.remove(); } });
           col.addEventListener('drop', async e => {
-            e.preventDefault(); col.classList.remove('drop-over'); dragOff();
-            if (archived) return;
+            e.preventDefault(); col.classList.remove('drop-over'); const from = takenFrom; dragOff();
+            if (archived || from === s) return;                                       // put back: it stays as it is
             const [k, v] = (e.dataTransfer.getData('text/plain') || '').split(':');
             try {
               if (k === 's') { const r = byId.get(+v); const above = [TTBoard.find(r.card)?.status]; for (let p = byId.get(r.parent), n = 0; p && n < 50; p = byId.get(p.parent), n++) above.push(p.status); if (TTBoard.canceledAbove(above, s)) return; await api(`/api/tasks/${r.card}/comments/${r.id}/task`, { method: 'PUT', body: { status: s } }); }

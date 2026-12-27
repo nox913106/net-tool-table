@@ -46,4 +46,4 @@ npm run lint
 
 ## 還沒有涵蓋
 
-單機版與伺服器的同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。Windows 安裝與啟動另由 `windows-portable.yml` 檢查。
+單機版與伺服器的同步只測了離線時結案的週期卡（`api/test_sync.py`），其他情況還沒有；AD／Entra 登入、AI、真的 Windows 與 iPhone 也還沒有。Windows 安裝與啟動另由 `windows-portable.yml` 檢查。

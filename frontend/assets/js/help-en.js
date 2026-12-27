@@ -217,7 +217,7 @@ window.TT_HELP_EN = [
         <li>A new card with nobody assigned is assigned to you.</li>
       </ul>` },
       { h: 'Status', b: `The status button next to the title opens a menu of eight (the current one ticked; picking one saves it): <table>
-        <tr><td>Recurring</td><td>A card with a repeat rule, waiting for this round to close</td></tr>
+        <tr><td>Recurring</td><td>A card with a repeat rule, waiting for this round to close; the next one stays in the same project (unless that project is closed)</td></tr>
         <tr><td>Overdue</td><td>Past due and not closed; one-off cards are moved here automatically, and once you move one elsewhere it is not moved back</td></tr>
         <tr><td>New</td><td>Not started</td></tr>
         <tr><td>On going</td><td>The first time a card goes On going its actual start is recorded</td></tr>
@@ -428,7 +428,7 @@ window.TT_HELP_EN = [
       { h: 'Projects: windows and cross-project', b: 'Which work uses each shared window (outage, maintenance window, change freeze), and whether it exceeds the project capacity or falls in a freeze; plus “cross-project predecessors” that live in another project and are late.' },
       { h: 'Project page', b: `<ul>
         <li>At the top: completion, vs. baseline, next milestone and items with problems; plus how many items you have due today or overdue elsewhere. <b>Adjust baseline</b> under “vs. baseline” changes the project's own planned start / due dates (its subtasks stay as they are), sets the baseline of the project and all its subtasks to their current dates, or clears it (only people who can edit the project card see it).</li>
-        <li><b>Gantt</b> (this project and the cards that belong to it), <b>project board</b> (work at every level by status; drag to change status), <b>list</b> (a running number: the project itself is 0, then 1, 2, 3 … down the list; titles carry the project's level prefix, see “Card numbering”. Click a row to open the task window, or the card editor for an ops card).</li>
+        <li><b>Gantt</b> (this project and the cards that belong to it), <b>project board</b> (work at every level by status; drag to change status. Overdue and Recurring everyday cards are in “On going”, canceled ones in “Complete”; put back in its own column, a card keeps its status), <b>list</b> (a running number: the project itself is 0, then 1, 2, 3 … down the list; titles carry the project's level prefix, see “Card numbering”. Click a row to open the task window, or the card editor for an ops card).</li>
         <li>Buttons: task window, edit project card, Excel report, <b>Delete project</b> (shown to its creator and managers; all its subtasks go too, cannot be undone), and this project\'s <b>notification settings</b>. A project card on the board opens this page, not the editor, so delete a project here.</li>
       </ul>` },
       { h: 'Weekly Review', b: `One page with a week of work, to go through person by person in a meeting and to send your own weekly report. You see the same cards as on the board.<ul>

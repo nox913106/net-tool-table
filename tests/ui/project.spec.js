@@ -411,6 +411,57 @@ for (const vue of [true, false]) {
         expect(s.sent).toHaveLength(1);
       });
 
+      // everyday cards in every state the main board knows; 65 has only a milestone below it
+      const STATES = [card(10, '機房搬遷'), daily(60, '卡 new', { status: 'new' }), daily(61, '卡 ongoing'), daily(62, '卡 pending', { status: 'pending' }), daily(63, '卡 onhold', { status: 'onhold' }),
+        daily(64, '卡 complete', { status: 'complete' }), daily(66, '卡 canceled', { status: 'canceled' }), daily(67, '卡 overdue', { status: 'overdue', due_at: day(-3) }),
+        daily(68, '卡 recurring', { status: 'recurring', repeat: 'weekly', repeat_every: 1, due_at: day(4) }), daily(65, '只有里程碑', { subtasks: { total: 1, done: 0, canceled: 0 } })];
+      const BELOW = [row(70, 65, null, '簽收', 'new', { milestone: true, due_at: day(6) }), row(71, 10, null, '不做了', 'canceled')];
+      const states = (page, more = {}) => open(page, { tab: '專案看板', cards: STATES, rows: BELOW, ...more });
+
+      test('an everyday card of any status is in one column', async ({ page }) => {
+        await states(page);
+        const all = await page.evaluate(() => TTBoard.STATUSES.map(s => `卡 ${s.key}`));
+        expect(all).toHaveLength(8);
+        for (const title of all) await expect(item(page, title), title).toHaveCount(1);
+        await expect(names(page, 'new')).toHaveText(['卡 new']);
+        await expect(names(page, 'ongoing')).toHaveText(['卡 ongoing', '卡 overdue', '卡 recurring', '只有里程碑']);
+        await expect(names(page, 'complete')).toHaveText(['不做了', '卡 complete', '卡 canceled']);
+        await expect(page.locator('.pj-kb .kb-count')).toHaveText(['1', '4', '1', '1', '3']);
+        await expect(item(page, '卡 overdue').locator('.kb-chip')).toHaveText(['一般卡', '逾期 3 天']);
+        await expect(item(page, '卡 overdue').locator('.kb-chip').last()).toHaveClass(/due-overdue/);
+        await expect(item(page, '卡 recurring').locator('.kb-chip')).toHaveText(['一般卡', '週期工作', `${md(4)} 到期`]);
+        await expect(item(page, '卡 canceled').locator('.kb-chip')).toHaveText(['一般卡']);
+      });
+
+      test('an everyday card due earlier today is late too', async ({ page }) => {
+        await page.clock.setFixedTime(new Date(`${day(0)}T15:00:00+08:00`));
+        await states(page, { cards: [STATES[0], daily(67, '早上的', { status: 'overdue', due_at: `${day(0)}T10:00` }), daily(61, '晚上的', { due_at: `${day(0)}T20:00` })], rows: [] });
+        await expect(item(page, '早上的').locator('.kb-chip')).toHaveText(['一般卡', '已逾期（10:00）']);
+        await expect(item(page, '早上的').locator('.kb-chip').last()).toHaveClass(/due-overdue/);
+        await expect(item(page, '晚上的').locator('.due-overdue')).toHaveCount(0);
+      });
+
+      test('put back in its own column: nothing is changed', async ({ page }) => {
+        const s = await states(page);
+        for (const [title, c] of [['卡 overdue', 'ongoing'], ['卡 recurring', 'ongoing'], ['卡 canceled', 'complete'], ['不做了', 'complete'], ['卡 new', 'new']]) {
+          await take(page, item(page, title));
+          await over(page, 'onhold');
+          await over(page, c);
+          await page.mouse.up();
+          await expect(page.locator('body')).not.toHaveClass(/kb-is-dragging/);
+        }
+        await drag(page, item(page, '卡 overdue'), 'pending');                              // … and what is sent next is the first
+        await expect.poll(() => s.sent.filter(x => x[0].startsWith('PUT'))).toEqual([['PUT /api/tasks/67', { status: 'pending' }]]);
+      });
+
+      test('a recurring one that is done', async ({ page }) => {
+        const s = await states(page, { on: { 'PUT /api/tasks/68': q => { s.cards = [...s.cards.map(c => c.id === 68 ? { ...c, ...q.postDataJSON(), next_id: 69 } : c),
+          daily(69, '下一次', { status: 'recurring', repeat: 'weekly', repeat_every: 1, due_at: day(11) })]; return s.cards.find(c => c.id === 68); } } });
+        await drag(page, item(page, '卡 recurring'), 'complete');
+        await expect(names(page, 'complete')).toHaveText(['不做了', '卡 complete', '卡 canceled', '卡 recurring']);
+        await expect(names(page, 'ongoing')).toHaveText(['卡 ongoing', '卡 overdue', '只有里程碑', '下一次']);
+      });
+
       /** Someone adds an item while one of mine is being dragged. */
       const added = async (page, s) => {
         const read = page.waitForResponse('**/api/tasks/gantt');

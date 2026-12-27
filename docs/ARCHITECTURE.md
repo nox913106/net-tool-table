@@ -154,7 +154,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 | `scripts/tool-table.sh doctor` | 有 | 主機健檢 |
 | `.github/workflows/windows-portable.yml` | 有 | Windows 建置的 smoke test 與安裝測試 |
 | `tests/`（pytest、Playwright）＋ `.github/workflows/tests.yml` | 有 | 每次 push 自動執行，見 `tests/README.md` |
-| 同步一致性 harness | **沒有**（在 repo 外臨時執行） | 改到同步時的獨立驗證 |
+| 同步一致性 harness | **只有一部分**：`tests/api/test_sync.py`（離線時結案的週期卡），其他在 repo 外臨時執行 | 改到同步時的獨立驗證 |
 | lint／formatter（ruff/eslint） | **沒有**（只檢查未定義的名稱、漏掉的 import 與語法：pyflakes、`tests/ui` 的 `npm run lint`） | 缺口，見第 10.6 節 |
 
 ---
@@ -920,7 +920,7 @@ curl …/scripts/bootstrap.sh | sudo bash [-s -- 選項]
 
 `tests/` 是會留下來的回歸測試（說明與規則在 `tests/README.md`），每次 push 由 `tests.yml` 執行：API 測試（伺服器版與單機版）與瀏覽器測試。**修錯誤時先加一個會失敗的測試**。
 
-還沒有涵蓋的部分（同步、深淺色與英文的完整畫面等）仍在 repo 外臨時驗證：
+還沒有涵蓋的部分（大部分的同步、深淺色與英文的完整畫面等）仍在 repo 外臨時驗證：
 
 - **Playwright UI 檢查**：寬度 1440 / 1024 / 390 / 360；繁中與英文；淺色與深色；伺服器版與單機版。重點看：沒有水平捲動、對話框不超出螢幕、按鈕不溢出、文字不被切掉。
 - **API 測試**：權限（每個角色的允許／拒絕）、CSRF 標頭、錯誤訊息與英文翻譯。
@@ -941,7 +941,7 @@ repo 內可重跑的檢查：
 
 ### 10.6 已知缺口（新系統建議補上）
 
-- 回歸測試還沒涵蓋：單機版同步、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗會擋下 GitHub 上的 Windows 版發佈（`windows-portable.yml` 的 `publish` 要等 `tests` 與 `build` 都通過）；標籤 `latest` 也只在這時移動，伺服器安裝與升級都跟著它而不是 main，已安裝的單機版又跟著伺服器更新，所以都不會拿到沒通過測試的版本（例外：`upgrade --untested`、`TOOL_TABLE_BRANCH`）。
+- 回歸測試還沒涵蓋：單機版同步（只有 `test_sync.py` 的離線週期卡）、AD／Entra 登入、AI、真的 Windows 與 iPhone。測試失敗會擋下 GitHub 上的 Windows 版發佈（`windows-portable.yml` 的 `publish` 要等 `tests` 與 `build` 都通過）；標籤 `latest` 也只在這時移動，伺服器安裝與升級都跟著它而不是 main，已安裝的單機版又跟著伺服器更新，所以都不會拿到沒通過測試的版本（例外：`upgrade --untested`、`TOOL_TABLE_BRANCH`）。
 - 沒有 lint／formatter 設定。
 - SQLite 沒開 WAL（一般連線等鎖最多 20 秒）。
 - 限速、Entra PENDING、連結代碼在記憶體內（單 worker 前提）。

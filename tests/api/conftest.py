@@ -4,6 +4,7 @@ import sys
 import tempfile
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -71,9 +72,12 @@ class Server:
         self.auth, self.data = auth, Path(tempfile.mkdtemp(prefix="ipms-test-"))
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        self.base, self.logfile = f"http://127.0.0.1:{port}", open(self.data / "server.log", "w+", encoding="utf-8")
-        self.proc = serve.start(port, self.data, auth, self.logfile)
+            self.port = s.getsockname()[1]
+        self.base, self.logfile = f"http://127.0.0.1:{self.port}", open(self.data / "server.log", "w+", encoding="utf-8")
+        self.proc = serve.start(self.port, self.data, auth, self.logfile)
+        self._ready()
+
+    def _ready(self):
         for _ in range(150):
             try:
                 if requests.Session().get(self.base + "/api/auth/status", timeout=2, proxies={"http": None}).ok:
@@ -86,6 +90,16 @@ class Server:
         log = self.log()
         self.close()
         raise RuntimeError("the app did not start:\n" + log[-3000:])
+
+    @contextmanager
+    def away(self):
+        """Out of reach for a while, as without the VPN: what a copy changes meanwhile arrives in one push."""
+        serve.stop(self.proc)
+        try:
+            yield
+        finally:
+            self.proc = serve.launch(self.port, self.data, self.auth, self.logfile)
+            self._ready()
 
     def log(self) -> str:
         return (self.data / "server.log").read_text(encoding="utf-8", errors="replace")

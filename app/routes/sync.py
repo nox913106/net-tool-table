@@ -439,6 +439,14 @@ class _Guard:
         r = await self._one("SELECT uid FROM tasks WHERE id = ?", (card,))
         return r[0] if r else None
 
+    def before(self, uid) -> list:
+        """The uids of the occurrences before this one in this push, the nearest first."""
+        out = []
+        while uid in self.spawn_of and self.spawn_of[uid] not in out:
+            uid = self.spawn_of[uid]
+            out.append(uid)
+        return out
+
     async def _spawned(self, card) -> bool:
         """a next occurrence made in this push (its people, subtasks and files are the card's, copied by spawn_next)"""
         return bool(self.spawned) and await self._card_uid(card) in self.spawned
@@ -644,10 +652,16 @@ class _Guard:
         from .tasks import HISTORY_MSG, _can_edit, can_delete, can_rank, is_history
         db, me = self.db, self.me
         if op == "insert":
-            prev = await self._one("SELECT id, owner_id, repeat FROM tasks WHERE uid = ?", (self.spawn_of[uid],)) \
-                if uid in self.spawn_of else None
+            # the recurring card it goes on from. Closed several times while out of reach, the copy sends a chain: each
+            # card is put in before the one that points at it, so the first of them that is here already is what counts
+            prev = None
+            for before in self.before(uid):
+                prev = prev or await self._one("SELECT id, owner_id, repeat FROM tasks WHERE uid = ?", (before,))
             if prev and prev["repeat"] and changes.get("owner_id") == prev["owner_id"] and await self.visible(prev["id"]):
                 self.spawned.add(uid)                    # spawn_next: the next occurrence keeps the card's owner
+                if self.hint("t", uid, "project_id") != 0:   # … and project, worked out here (_unspawn): this account may not see it
+                    changes.pop("project_id", None)
+                    self._rewrote("tasks", uid, ("project_id",))
             elif changes.get("owner_id") != me and self.acc["edit"] != "all":
                 changes["owner_id"] = me
             why = await self._card_values(uid, None, changes, op)
@@ -1533,8 +1547,11 @@ async def _recompute(db, guard: "_Guard", rep: sync.Report):
 async def _unspawn(db, guard: "_Guard", rep: sync.Report):
     """A next occurrence a copy made (a recurring card's roll-up to 完成: spawn_next, keeping the card's owner) stays
     only when that card is 完成 here once the push is in, and points at it, as spawn_next makes one; otherwise it is
-    taken back: the copy removes it (and gets the card's next_id back)."""
-    for nu in guard.spawned:
+    taken back: the copy removes it (and gets the card's next_id back). One that stays is in the project spawn_next
+    would give it, unless it was given another by hand. The earliest first: each goes by the one before it."""
+    from ..database import AUTO_OFF, activity
+    from .tasks import next_project
+    for nu in sorted(guard.spawned, key=lambda u: len(guard.before(u))):
         cur = await db.execute("SELECT id FROM tasks WHERE uid = ?", (nu,))
         n = await cur.fetchone()
         if not n:
@@ -1543,6 +1560,9 @@ async def _unspawn(db, guard: "_Guard", rep: sync.Report):
         cur = await db.execute("SELECT id, status, next_id FROM tasks WHERE uid = ?", (prev_uid,))
         p = await cur.fetchone()
         if p and p["status"] == "complete" and p["next_id"] == n["id"]:
+            if guard.hint("t", nu, "project_id") != 0:
+                async with activity(db, AUTO_OFF):
+                    await db.execute("UPDATE tasks SET project_id = ? WHERE id = ?", (await next_project(db, p["id"]), n["id"]))
             continue
         cur = await db.execute("SELECT stored FROM task_images WHERE task_id = ?", (n["id"],))
         rep.files_removed += [x[0] for x in await cur.fetchall() if x[0]]

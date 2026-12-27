@@ -2028,7 +2028,7 @@
  "卡片左下的標示是階層前綴（例如 A1、一、），由專案卡的「階層前綴」決定，看得出它在第幾層。": "The mark on a card is its level prefix (e.g. A1, 一、), set by the project card's “Level prefix”, so you can see its level.",
  "紫色標籤是它所屬的階段（第一層），方便在同一欄裡分辨是哪個階段的工作。": "The purple tag is the phase (first level) it belongs to, so you can tell phases apart in the same column.",
  "「摘要」是底下還有工作的項目：狀態由下層彙總，不能拖；要改狀態，請拖它底下的工作。": "“Summary” items have work below them: their status is rolled up from it, so they cannot be dragged — drag the work below instead.",
- "「一般卡」是歸屬這個專案的日常卡片，拖動會改那張卡片本身的狀態。": "“Everyday card” is a routine card attached to this project; dragging it changes that card's own status.",
+ "「一般卡」是歸屬這個專案的日常卡片，拖動會改那張卡片本身的狀態。過期未結案與週期工作的一般卡放在「進行中」欄；放回原來的欄位，狀態不會變。": "“Everyday card” is a routine card attached to this project; dragging it changes that card's own status. Overdue and Recurring ones are in the “On going” column; put back in its own column, a card keeps its status.",
  "「完成」欄也包含已取消的項目。": "The “Complete” column also holds canceled items.",
  "摘要：狀態由下層彙總，不能拖": "Summary: its status is rolled up from below, it cannot be dragged",
  "摘要": "Summary",

@@ -84,3 +84,53 @@ def test_time_is_added_up(me, name):
     for m in (30, 45):
         me.post(f"/api/tasks/{c}/comments/{s}/time", {"minutes": m, "date": day()})
     assert me.subs(c)[s]["spent_minutes"] == 75
+
+
+def _next(me, card):
+    """The occurrence made when this recurring card was closed."""
+    return me.cards()[me.cards()[card]["next_id"]]
+
+
+def test_the_next_occurrence_stays_in_the_project(me, name):
+    project = me.card(name, kind="project")
+    card = me.card(name + " 每週", status="recurring", repeat="weekly", due_at=day(1), project_id=project)
+    me.put(f"/api/tasks/{card}", {"status": "complete"})
+    nxt = _next(me, card)
+    assert (nxt["status"], nxt["due_at"], nxt["project_id"]) == ("recurring", day(8), project)
+    # … also when its last subtask closes it
+    sub = me.sub(nxt["id"], "檢查")
+    me.set_sub(nxt["id"], sub, status="complete")
+    third = _next(me, nxt["id"])
+    assert (third["due_at"], third["project_id"]) == (day(15), project)
+    # taken out of the project: so are the ones after it
+    me.put(f"/api/tasks/{third['id']}", {"project_id": 0})
+    me.put(f"/api/tasks/{third['id']}", {"status": "complete"})
+    assert _next(me, third["id"])["project_id"] is None
+
+
+def test_a_closed_project_gets_no_new_occurrence(me, name):
+    project = me.card(name, kind="project")
+    card = me.card(name + " 每週", status="recurring", repeat="weekly", due_at=day(1), project_id=project)
+    me.put(f"/api/tasks/{project}", {"status": "complete"})
+    me.put(f"/api/tasks/{card}", {"status": "complete"})
+    assert _next(me, card)["project_id"] is None
+    assert me.cards()[card]["project_id"] == project
+
+
+def test_a_series_does_not_move_the_project(me, name):
+    """The next occurrences are in the project, but it is not further from done, nor later, with each of them."""
+    project = me.card(name, kind="project", due_at=day(10))
+    me.post(f"/api/tasks/{project}/baseline", {})
+    me.sub(project, "做完的", status="complete", due_at=day(10))
+    me.sub(project, "還沒做", due_at=day(9))
+    card = me.card(name + " 每月", status="recurring", repeat="monthly", due_at=day(5), project_id=project)
+    me.sub(card, "檢查")
+
+    def health():
+        p = next(p for p in me.get("/api/tasks/projects/analysis")["projects"] if p["id"] == project)
+        return p["pct"], p["slip"], len(p["attached"])
+    assert health() == (33, 0, 1)
+    for n in (2, 3):
+        me.put(f"/api/tasks/{card}", {"status": "complete"})
+        card = _next(me, card)["id"]
+        assert health() == (67, 0, n)

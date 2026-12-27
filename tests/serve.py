@@ -60,6 +60,11 @@ def prepare(data: Path, auth: bool):
 
 def start(port: int, data: Path, auth: bool = True, log=None) -> subprocess.Popen:
     prepare(data, auth)
+    return launch(port, data, auth, log)
+
+
+def launch(port: int, data: Path, auth: bool = True, log=None) -> subprocess.Popen:
+    """The app alone, on data that is there already."""
     # open pages keep a long request waiting: do not wait for them when stopping
     return subprocess.Popen([sys.executable, str(ROOT / "tests" / "guarded.py"), "app.main:app", "--app-dir", str(ROOT), "--host", "127.0.0.1", "--port", str(port),
                              "--timeout-graceful-shutdown", "1", "--log-level", "warning"],

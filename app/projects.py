@@ -61,6 +61,10 @@ async def analyze(db, card_ids: List[int], today: Optional[date] = None, weeks: 
                                       base_start, base_due, owner_id, blocked_at, blocked_reason, win
                                FROM tasks WHERE id IN ({marks})""", card_ids)
     cards = {r["id"]: dict(r) for r in await cur.fetchall()}
+    # the occurrences a recurring card went on with stay in its project, but say nothing about how far the project is: the
+    # series goes on for as long as the work does, so the project would never be done and its end would move with every one
+    cur = await db.execute(f"SELECT next_id FROM tasks WHERE next_id IN ({marks})", card_ids)
+    follow = {r[0] for r in await cur.fetchall()}
     cur = await db.execute(f"""SELECT id, uid, task_id, task_parent_id, title, status, start_at, due_at, milestone, deps,
                                       base_start, base_due, assignee_id, estimate_minutes, win
                                FROM task_comments WHERE is_task = 1 AND parent_id IS NULL AND task_id IN ({marks})""", card_ids)
@@ -191,9 +195,10 @@ async def analyze(db, card_ids: List[int], today: Optional[date] = None, weeks: 
         if (c["kind"] or "ops") != "project":
             continue
         tree = [x for x in items.values() if card_root(x["card"]) == c["id"]]
-        leaves = [x for x in tree if x["leaf"] and not x["milestone"] and x["status"] != "canceled"]
+        counted = [x for x in tree if x["card"] not in follow]
+        leaves = [x for x in counted if x["leaf"] and not x["milestone"] and x["status"] != "canceled"]
         done = sum(1 for x in leaves if x["status"] == "complete")
-        ends = [x["due"] for x in tree if x["due"]]
+        ends = [x["due"] for x in counted if x["due"]]
         end = max(ends) if ends else _d(c["due_at"])
         slip = (end - _d(c["base_due"])).days if end and c["base_due"] else None
         ms = sorted([x for x in tree if x["milestone"] and x["status"] not in CLOSED and x["due"]], key=lambda x: x["due"])
