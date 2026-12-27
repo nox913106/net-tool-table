@@ -111,7 +111,7 @@ SUMMARY = {
     "POST /api/tasks": "新增卡片",
     "PUT /api/tasks/{task_id}": "修改卡片（只送要改的欄位；可加 if_match {欄位: 上次看到的值}，別人已改過時回 409、不寫入）",
     "DELETE /api/tasks/{task_id}": "刪除卡片",
-    "POST /api/tasks/reorder": "拖曳後的欄位與順序",
+    "POST /api/tasks/reorder": "拖曳後的欄位與順序（moved：被拖的卡片，只有它會改狀態；回傳這一欄目前的順序）",
     "POST /api/tasks/sweep": "把過期的單次卡片移到「過期未結案」",
     "POST /api/tasks/{task_id}/complete": "結案（週期工作會排下一次）",
     "POST /api/tasks/{task_id}/blocked": "標記／解除卡住",

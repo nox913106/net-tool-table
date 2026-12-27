@@ -359,6 +359,7 @@ class _Guard:
         self.hand: dict = {}             # ('s', item uid | 't', card uid, field) → (at, value) of the account's own newest entry
         self.by_hand: set = set()        # … set by hand, then replaced by a roll-up in the same push: taken first (_by_hand)
         self.start_logged: set = set()   # cards whose card_start the copy's own 活動紀錄 entry records (_card_start_entry)
+        self.made_room: dict = {}        # card id → its number on the copy: a card this account may only read, moved down there by one dropped above it (_settle)
         self.gone: dict = {}             # subtask uid → {card, parent uid, assignee username} of the subtasks this push deleted
         self.formers: dict = {}          # card id → where the item it was made from sat (_former), or None
         self.former_cards: set = set()   # cards that took rows from where their item sat (_former_ok): _recompute starts them
@@ -690,6 +691,9 @@ class _Guard:
             if local["started_at"] is None and changes["started_at"] is not None:
                 self.card_start[rid] = changes["started_at"]
             self.strip("tasks", uid, changes, ("started_at",))
+        if "sort_order" in changes and "status" not in changes and not editor:
+            self.made_room[rid] = changes["sort_order"] or 0
+            self.strip("tasks", uid, changes, ("sort_order",))
         swept = "status" in changes and self._swept(local, changes)
         if swept:
             anyone |= {"status", "overdue_from", "sort_order"} & set(changes)    # the overdue sweep: whoever's board asks
@@ -1573,6 +1577,35 @@ async def _unspawn(db, guard: "_Guard", rep: sync.Report):
         guard.quiet.add(nu)                             # derived (the copy's roll-up): the card's own state is what shows
 
 
+async def _settle(db, guard: _Guard):
+    """The columns a copy placed cards in (dropped or made there). It numbers what it knows of a column. The cards this
+    account may not edit (or does not even see) make room for them here and keep the order they have among themselves,
+    as with the board's own route."""
+    from .tasks import _scope_sql, board_column, number_column
+    placed = set()
+    for (table, uid), fields in guard.taken.items():
+        if table == "tasks" and "sort_order" in fields:
+            r = await guard._one("SELECT id FROM tasks WHERE uid = ?", (uid,))
+            placed |= {r["id"]} if r else set()
+    statuses = set()
+    for card in placed | set(guard.made_room):
+        r = await guard._one("SELECT status FROM tasks WHERE id = ?", (card,))
+        statuses |= {r["status"]} if r else set()
+    where, args = _scope_sql(guard.user, "edit")
+    for status in statuses:
+        cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.status = ? AND {where}", (status, *args))
+        theirs, column = {r["id"] for r in await cur.fetchall()}, await board_column(db, status)
+        at, low = {}, None                               # where each card stands; the others never before one that was before them
+        for card, n in column:
+            if card not in theirs:
+                n = guard.made_room.get(card, n)
+                n = low = n if low is None else max(low, n)
+            at[card] = n
+        order = sorted(column, key=lambda c: (at[c[0]], c[0] not in placed))
+        first = next((i for i, (card, n) in enumerate(order) if card in placed or at[card] != n), len(order))
+        await number_column(db, order, first)
+
+
 async def _after(db, rep: sync.Report, user: dict, notes: bool = True, guard: Optional[_Guard] = None):
     """What the board's endpoints do besides writing: subtask viewers, the roll-ups (_recompute), summary status,
     notifications (a copy that sends its own notifications — notes=False — is not guessed for)."""
@@ -1604,6 +1637,7 @@ async def _after(db, rep: sync.Report, user: dict, notes: bool = True, guard: Op
             await close_below(db, st, card, i)
     if guard:
         await _unspawn(db, guard, rep)
+        await _settle(db, guard)
     if not notes:
         return
     for table, uid, rowid in rep.inserted:

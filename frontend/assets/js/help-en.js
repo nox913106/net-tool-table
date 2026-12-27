@@ -77,7 +77,7 @@ window.TT_HELP_EN = [
         <tr><td>Canceled</td><td>Canceled</td></tr>
       </table>Empty columns collapse into a narrow strip; click to expand. You can also drop a card on the strip.` },
       { h: 'Adding a card', b: 'Click “New card” (above the board or at the bottom of a column, which sets that status). Enter a title and click “Create” (or <kbd>Enter</kbd>); fill in other fields now or after creating it: the window stays open and each field then saves as it changes. A new card is assigned to you by default.' },
-      { h: 'Moving and ordering', b: 'Drag a card to another column to change its status, or up and down in a column to reorder. Cards with subtasks get their status calculated automatically (see “Card → Summary cards”), but can still be dragged.' },
+      { h: 'Moving and ordering', b: 'Drag a card to another column to change its status, or up and down in a column to reorder. The card goes where you see it: with a filter on, the cards that are not shown keep their places. Everyone shares one order. Cards with subtasks get their status calculated automatically (see “Card → Summary cards”), but can still be dragged.' },
       { h: 'Filters and views', b: `<ul>
         <li><b>Whose cards</b>: everyone, mine, me and my reports, one report, one department (depending on your permissions).</li>
         <li><b>All / Ops / Projects</b>: only changes what is shown; project alerts always stay in the project strip.</li>

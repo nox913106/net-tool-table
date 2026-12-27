@@ -108,15 +108,16 @@ function overBoard(e) {
 function outOf(e, key = null, row = null) {
   if (drag && !e.currentTarget.contains(e.relatedTarget) && (key === null ? !f.lanes : over.value?.key === key && over.value.row === row)) aim(null);
 }
+/** The cards a list shows, without the one that is dropped there */
+const others = (list, id) => list.cards.filter(x => x.id !== id).map(x => x.id);
 function dropOnBoard(e) {
   const c = drag && !f.lanes && colAt(e.clientX);
   if (!c) return;
   e.preventDefault();
   e.stopPropagation();
   const id = drag.id, key = c.dataset.status, to = over.value?.key === key ? over.value.before : beforeAt(c.querySelector('.kb-list'), e.clientY);
-  const rest = cols.value.find(x => x.key === key).cards.filter(x => x.id !== id), at = to === null ? rest.length : rest.findIndex(x => x.id === to);
   end();
-  kit.moveTo(id, key, Math.max(0, at));
+  kit.moveTo(id, key, to, others(cols.value.find(x => x.key === key), id));
 }
 function overCell(e, key, row) {
   if (!drag || drag.row !== row) return;           // from status to status, not from person to person
@@ -127,11 +128,9 @@ function dropOnCell(e, key, r) {
   if (!drag || drag.row !== r.id) return;
   e.preventDefault();
   e.stopPropagation();
-  const id = drag.id, before = over.value?.before ?? null, all = kit.byStatus(key).filter(t => t.id !== id);     // the row shows some of the column: its place in the whole of it
-  const last = r.cells.find(c => c.key === key).cards.filter(x => x.id !== id).at(-1);
-  const at = before !== null ? all.findIndex(t => t.id === before) : last ? all.findIndex(t => t.id === last.id) + 1 : all.length;
+  const id = drag.id, before = over.value?.before ?? null;
   end();
-  kit.moveTo(id, key, at < 0 ? all.length : at);
+  kit.moveTo(id, key, before, others(r.cells.find(c => c.key === key), id));
 }
 const here = (key, row, before) => { const o = over.value; return !!o && o.key === key && o.row === row && o.before === before; };
 

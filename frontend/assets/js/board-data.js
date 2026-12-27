@@ -106,20 +106,31 @@ export async function deleteSelected() {
   changed(); paintSelBar();
   toast(_t('已刪除 {0} 張卡片', done));
 }
-export async function moveTo(id, status, index) {
+let moves = 0;
+/** A card was dropped: into this column, before the card `before`, or after the last of `shown` (null). shown: the cards the
+ *  page shows there, without the one that was dropped. A filter may leave some of the column out: those keep their places. */
+export async function moveTo(id, status, before, shown) {
   document.body.classList.remove('kb-is-dragging');
   const t = tasks.find(x => x.id === id);
   if (!t) return;
   const below = t.status !== status && CLOSED.has(status) ? openSubs(t) : 0;
   if (!confirmClosing(status, t.title, below)) { changed(); return; }
-  const col = byStatus(status).filter(x => x.id !== id);
-  col.splice(Math.max(0, Math.min(index, col.length)), 0, t);
+  const was = byStatus(status), col = was.filter(x => x.id !== id), last = shown[shown.length - 1];
+  if (t.status === status && (was.slice(was.indexOf(t) + 1).find(x => shown.includes(x.id))?.id ?? null) === before) { changed(); return; }     // where it was
+  const at = before != null ? col.findIndex(x => x.id === before) : last != null ? col.findIndex(x => x.id === last) + 1 : col.length;
+  col.splice(at < 0 ? col.length : at, 0, t);
   const wasClosed = CLOSED.has(t.status);
   t.status = status;
   col.forEach((x, i) => { x.sort_order = i; });
   changed();                                            // optimistic
+  const move = ++moves;
   try {
-    const r = await api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id) } });
+    const r = await api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id), moved: id } });
+    if (move === moves && r.order) {                    // the numbers as they are kept: it knows of cards this page does not
+      const n = new Map(r.order), order = () => byStatus(status).map(x => x.id).join(), before = order();
+      tasks.forEach(x => { if (n.has(x.id) && x.status === status) x.sort_order = n.get(x.id); });
+      if (order() !== before) changed();
+    }
     if (r.created && r.created.length) { await load(true); announceNext(t); }
     else if (below) { await load(true); toast(status === 'complete' ? _t("「{0}」完成 🎉", t.title) : _t('「{0}」已取消', t.title)); }
     else if (status === 'complete' && !wasClosed) toast(_t("「{0}」完成 🎉", t.title));

@@ -82,6 +82,11 @@ function mount(root, opts = {}) {
     }
     return bd <= 40 ? best : null;
   };
+  /** Where the card is dropped in a list: [the card after the placeholder or null, the cards shown there without it] */
+  const placeIn = (list, id) => {
+    const cards = [...(list?.children || [])].filter(k => (k.classList.contains('kb-card') && Number(k.dataset.id) !== id) || k === placeholder), at = cards.indexOf(placeholder);
+    return [at < 0 || at === cards.length - 1 ? null : Number(cards[at + 1].dataset.id), cards.filter(k => k !== placeholder).map(k => Number(k.dataset.id))];
+  };
   const setOver = c => {
     root.querySelectorAll(':scope > .kb-col.drop-over').forEach(x => { if (x !== c) x.classList.remove('drop-over'); });
     if (c) c.classList.add('drop-over');
@@ -126,14 +131,11 @@ function mount(root, opts = {}) {
     if (!c) return;
     e.preventDefault();
     e.stopPropagation();
-    const list = c.querySelector('.kb-list');
-    const index = list && placeholder.parentElement === list
-      ? [...list.children].filter(k => (k.classList.contains('kb-card') && !k.classList.contains('dragging')) || k === placeholder).indexOf(placeholder) : 0;
-    const id = drag.id;
+    const id = drag.id, place = placeIn(c.querySelector('.kb-list'), id);
     drag = null;
     placeholder.remove();
     setOver(null);
-    moveTo(id, c.dataset.status, Math.max(0, index));
+    moveTo(id, c.dataset.status, ...place);
   });
 
   const render = () => {
@@ -316,20 +318,11 @@ function mount(root, opts = {}) {
     list.addEventListener('drop', e => {
       if (!drag) return;
       e.preventDefault(); e.stopPropagation();
-      const next = placeholder.nextElementSibling;
-      const id = drag.id;
+      const id = drag.id, place = placeIn(list, id);
       drag = null;
       placeholder.remove();
       list.classList.remove('drop-over');
-      // place it before the next card of this row in the column's overall order
-      const colOrder = byStatus(s.key).filter(x => x.id !== id);
-      const nextId = next?.classList.contains('kb-card') ? Number(next.dataset.id) : null;
-      let index = nextId != null ? colOrder.findIndex(x => x.id === nextId) : -1;
-      if (index < 0) {
-        const last = [...list.querySelectorAll('.kb-card')].map(c => Number(c.dataset.id)).filter(x => x !== id).pop();
-        index = last != null ? colOrder.findIndex(x => x.id === last) + 1 : colOrder.length;
-      }
-      moveTo(id, s.key, index);
+      moveTo(id, s.key, ...place);
     });
     return list;
   }

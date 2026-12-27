@@ -526,7 +526,8 @@ CARD_MATCH = tuple(k for k in TaskUpdate.model_fields if k != "if_match")     # 
 
 class Reorder(BaseModel):
     status: str
-    ids: List[int]
+    ids: List[int]                       # the column in its new order, as far as the page knows it
+    moved: Optional[int] = None          # the card that was dropped; without it (a page opened before v26.35.1) all of ids are numbered
 
     @field_validator("status")
     @classmethod
@@ -2594,19 +2595,56 @@ async def delete_task(task_id: int, request: Request):
         await db.close()
 
 
+async def board_column(db, status: str) -> list:
+    """A column of the board in its order, all of it, whoever asks: [(card id, its number)]."""
+    cur = await db.execute(f"SELECT t.id, COALESCE(t.sort_order, 0) AS n FROM tasks t WHERE t.status = ? AND NOT {hist_sql()} ORDER BY n, t.id", (status,))
+    return [(r["id"], r["n"]) for r in await cur.fetchall()]
+
+
+async def number_column(db, order: list, start: int = 0):
+    """Store that a column's cards stand in this order ([(card id, its number now)]): from `start` on, a card whose number
+    is not above the one before it gets the next one. The others keep theirs: they are not changed because of a drag."""
+    last = order[start - 1][1] if start else None
+    for card, n in order[start:]:
+        if last is not None and n <= last:
+            n = last + 1
+            await db.execute("UPDATE tasks SET sort_order = ? WHERE id = ?", (n, card))
+        last = n
+
+
+async def _place(db, r: Reorder) -> tuple:
+    """Where the dropped card goes in its column: before the card after it in `ids`, else after the one before it, else at
+    the end. Cards the page does not know of (this person may not see them) stay where they are, as all the others do.
+    → (its number, the column with it, its place there)"""
+    rest = await board_column(db, r.status)
+    now = dict(rest).get(r.moved)
+    rest = [c for c in rest if c[0] != r.moved]
+    place = {card: i for i, (card, _) in enumerate(rest)}
+    at = r.ids.index(r.moved) if r.moved in r.ids else len(r.ids)
+    i = next((place[c] for c in r.ids[at + 1:] if c in place), None)
+    if i is None:
+        i = next((place[c] + 1 for c in reversed(r.ids[:at]) if c in place), len(rest))
+    low, high = rest[i - 1][1] if i else None, rest[i][1] if i < len(rest) else None
+    if now is None or (low is not None and now <= low) or (high is not None and now >= high):
+        now = low + 1 if low is not None else high - 1 if high is not None else 0
+    return now, [*rest[:i], (r.moved, now), *rest[i:]], i
+
+
 @router.post("/reorder")
 async def reorder(r: Reorder, request: Request):
-    """Put `ids` (in this order) into column `status` — used after a drag and drop."""
+    """A card was dropped: put `moved` into column `status`, at its place among `ids`."""
     user = current_user(request)
     db = await get_db()
     try:
         where, args = _scope_sql(user, "edit")
-        if r.ids:
-            cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.id IN ({','.join('?' * len(r.ids))}) AND {where} AND NOT {hist_sql()}", (*r.ids, *args))
+        ids = r.ids if r.moved is None else [r.moved]
+        if ids:
+            cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.id IN ({','.join('?' * len(ids))}) AND {where} AND NOT {hist_sql()}", (*ids, *args))
             allowed = {row["id"] for row in await cur.fetchall()}
-            ids = [i for i in r.ids if i in allowed]       # never touch cards the viewer cannot edit
-        else:
-            ids = []
+            ids = [i for i in ids if i in allowed]         # never touch cards the viewer cannot edit
+        if r.moved is not None and not ids:
+            raise HTTPException(status_code=403, detail="這張卡片你只能檢視（唯讀），可以留言")
+        number, column, at = await _place(db, r) if r.moved is not None else (0, [], 0)
         if r.status != "overdue" and ids:             # dragged out of 過期未結案 by hand
             marks = ",".join("?" * len(ids))
             await db.execute(f"""UPDATE tasks SET overdue_ack = due_at, overdue_from = NULL
@@ -2616,7 +2654,7 @@ async def reorder(r: Reorder, request: Request):
             marks = ",".join("?" * len(ids))
             cur = await db.execute(f"SELECT id FROM tasks WHERE status != ? AND id IN ({marks})", (r.status, *ids))
             closing = [row["id"] for row in await cur.fetchall()]
-        for i, task_id in enumerate(ids):
+        for i, task_id in enumerate(ids, number):
             await db.execute(
                 """UPDATE tasks SET
                        completed_at = CASE WHEN ? = 'complete' THEN COALESCE(CASE WHEN status = 'complete' THEN completed_at END, CURRENT_TIMESTAMP) END,
@@ -2624,10 +2662,13 @@ async def reorder(r: Reorder, request: Request):
                        status = ?, sort_order = ?
                    WHERE id = ?""",
                 (r.status, r.status, r.status, i, task_id))
+        await number_column(db, column, at)                 # the cards after it make room
         closed = sum([await close_below(db, r.status, tid) for tid in closing])
         created = [n for n in [await spawn_next(db, tid) for tid in closing if r.status == "complete"] if n]
         await db.commit()
-        return {"success": True, "created": created, "closed_subtasks": closed}
+        where, args = _visible_sql(user)
+        cur = await db.execute(f"SELECT t.id, t.sort_order FROM tasks t WHERE t.status = ? AND {where} AND NOT {hist_sql()}", (r.status, *args))
+        return {"success": True, "created": created, "closed_subtasks": closed, "order": [[row[0], row[1]] for row in await cur.fetchall()]}
     finally:
         await db.close()
 

@@ -363,6 +363,51 @@ for (const vue of [true, false]) {
       await expect(col(page, 'ongoing')).toBeVisible();
     });
 
+    test('dropped among the cards of one tag: the others of the column keep their places', async ({ page }) => {
+      const s = await open(page, { cards: [card(1, '甲', 'ongoing', { tags: ['機房'] }), card(2, '藏一', 'ongoing'), card(3, '乙', 'ongoing', { tags: ['機房'] }), card(4, '藏二', 'ongoing'), card(5, '丙', 'new', { tags: ['機房'] }),
+        card(6, '藏三', 'pending'), card(7, '藏四', 'pending')] });
+      const clear = page.locator('.kb-tagbar').getByRole('button', { name: '清除' }), order = () => s.sent.at(-1)[1];
+      const put = async (what, k, onto = null) => {                                         // above that card, or at the end
+        await take(page, item(page, what));
+        await overCol(page, k);
+        await expect(async () => {
+          const b = onto && await item(page, onto).boundingBox(), c = await col(page, k).locator('.kb-list').boundingBox();
+          await page.mouse.move(c.x + c.width / 2, onto ? b.y + 3 : c.y + c.height - 3, { steps: 2 });
+          const place = onto ? item(page, onto).locator('xpath=preceding-sibling::*[1]') : col(page, k).locator('.kb-list > :not([hidden])').last();
+          await expect(place).toHaveClass(/kb-placeholder/, { timeout: 300 });
+          await page.mouse.move(c.x + c.width / 2 + 3, onto ? b.y + 3 : c.y + c.height - 3, { steps: 3 });      // it is under the pointer now: the old board has to accept it first
+          await expect(place).toHaveClass(/kb-placeholder/, { timeout: 300 });
+        }).toPass();
+        await drop(page);
+      };
+      await item(page, '甲').locator('.kb-tag').click();
+      await expect(shown(page)).toHaveText(['丙', '甲', '乙']);
+      await put('丙', 'ongoing', '乙');
+      await expect(names(page, 'ongoing')).toHaveText(['甲', '丙', '乙']);
+      expect(order()).toEqual({ status: 'ongoing', ids: [1, 2, 5, 3, 4], moved: 5 });
+      await put('甲', 'ongoing');                                                            // the last of those shown, not of the column
+      await expect(names(page, 'ongoing')).toHaveText(['丙', '乙', '甲']);
+      expect(order()).toEqual({ status: 'ongoing', ids: [2, 5, 3, 1, 4], moved: 1 });
+      await put('乙', 'pending');                                                            // nothing is shown there
+      expect(order()).toEqual({ status: 'pending', ids: [6, 7, 3], moved: 3 });
+      expect(s.sent).toHaveLength(3);
+      await put('丙', 'ongoing', '甲');                                                      // where it is: nothing changes
+      await expect(names(page, 'ongoing')).toHaveText(['丙', '甲']);
+      expect(s.sent).toHaveLength(3);
+      await clear.click();
+      await expect(names(page, 'ongoing')).toHaveText(['藏一', '丙', '甲', '藏二']);
+      await expect(names(page, 'pending')).toHaveText(['藏三', '藏四', '乙']);
+    });
+
+    test('the numbers of the column come back from the server: another card may stand in between', async ({ page }) => {
+      const s = await open(page, { on: { 'POST /api/tasks/reorder': (b, s) => { const n = [[5, 3], [2, 4], [4, 5], [1, 9]]; s.cards.forEach(c => { c.sort_order = new Map(n).get(c.id) ?? c.sort_order; }); Object.assign(s.cards[4], { status: 'ongoing' }); return { created: [], order: n }; } } });
+      await take(page, item(page, '印標籤'));
+      await overCol(page, 'ongoing');
+      await drop(page);
+      await expect(names(page, 'ongoing')).toHaveText(['印標籤', '盤點交換器', '機房搬遷', '換機櫃']);
+      expect(s.sent).toHaveLength(1);
+    });
+
     test('by person: a card moves within its row, not into the row of somebody else', async ({ page }) => {
       const s = await open(page);
       await layout(page, '依人員');
@@ -374,7 +419,7 @@ for (const vue of [true, false]) {
       await expect(cell(page, 2, 'pending').locator('.kb-placeholder')).toHaveCount(1);
       await drop(page);
       await expect(cell(page, 2, 'pending').locator('.kb-card')).toHaveCount(1);
-      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'pending', ids: [5, 1] }]]);
+      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'pending', ids: [5, 1], moved: 1 }]]);
       await take(page, item(page, '換機櫃'));
       await over(page, cell(page, 4, 'complete'));
       await drop(page);
@@ -396,7 +441,7 @@ for (const vue of [true, false]) {
       await expect(col(page, 'pending').locator('.kb-list > *').first()).toHaveClass(/kb-placeholder/);
       await drop(page);
       await expect(names(page, 'pending')).toHaveText(['盤點交換器', '印標籤']);
-      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'pending', ids: [2, 5] }]]);
+      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'pending', ids: [2, 5], moved: 2 }]]);
       await expect(page.locator('.drop-over')).toHaveCount(0);
       await take(page, item(page, '換機櫃'));                                                 // further down in its own column
       await expect(async () => {                                                             // the place shown moves the cards below it down: aimed at again until it is the last
@@ -404,10 +449,11 @@ for (const vue of [true, false]) {
         await page.mouse.move(c.x + c.width / 2, c.y + c.height - 6, { steps: 3 });
         await page.mouse.move(c.x + c.width / 2, c.y + c.height - 4);
         await expect(col(page, 'ongoing').locator('.kb-list > :not([hidden])').last()).toHaveClass(/kb-placeholder/, { timeout: 300 });
+        await page.mouse.move(c.x + c.width / 2 + 3, c.y + c.height - 4, { steps: 3 });       // it is under the pointer now: the old board has to accept it first
       }).toPass();
       await drop(page);
       await expect(names(page, 'ongoing')).toHaveText(['機房搬遷', '換機櫃']);
-      expect(s.sent[1]).toEqual(['POST /api/tasks/reorder', { status: 'ongoing', ids: [4, 1] }]);
+      expect(s.sent[1]).toEqual(['POST /api/tasks/reorder', { status: 'ongoing', ids: [4, 1], moved: 1 }]);
     });
 
     test('dragged: the column it leaves empty folds, an empty one opens under it', async ({ page }) => {
@@ -426,7 +472,7 @@ for (const vue of [true, false]) {
       await drop(page);
       await expect(names(page, 'onhold')).toHaveText(['印標籤']);
       await expect(col(page, 'pending')).toHaveClass(/kb-col-empty/);
-      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'onhold', ids: [5] }]]);
+      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'onhold', ids: [5], moved: 5 }]]);
     });
 
     test('dropped beside the board: everything as before', async ({ page }) => {
@@ -791,7 +837,7 @@ for (const vue of [true, false]) {
       await drop(page);
       await expect(names(page, 'onhold')).toHaveText(['印標籤']);
       await expect(names(page, 'new')).toHaveText(['寫月報', '別人加的']);
-      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'onhold', ids: [5] }]]);
+      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'onhold', ids: [5], moved: 5 }]]);
     });
 
     test('the card that is dragged is deleted by somebody else: nothing is sent', async ({ page }) => {
