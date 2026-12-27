@@ -107,6 +107,9 @@ function mount(root, opts = {}) {
     if (c && c.classList.contains('kb-col-empty')) { openLive(c); moved = true; }
     if (moved) applyGrid();
   };
+  /** The columns grow and open under the pointer: without this, a card that is let go just then is not dropped. */
+  const enter = (e, may) => { if (drag && may) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } };
+  root.addEventListener('dragenter', e => enter(e, !lanes && colAt(e.clientX)));
   root.addEventListener('dragover', e => {
     if (!drag || lanes) return;
     const c = colAt(e.clientX);
@@ -306,6 +309,7 @@ function mount(root, opts = {}) {
   }
   function laneCell(s, items) {
     const list = el('div', { class: 'kb-list kb-lane-cell', dataset: { status: s.key }, style: { '--st': s.color } }, items.map(card));
+    list.addEventListener('dragenter', e => enter(e, drag?.lane === list.parentElement.dataset.person));
     list.addEventListener('dragover', e => {
       if (!drag || drag.lane !== list.parentElement.dataset.person) return;      // move between statuses, not people
       e.preventDefault();

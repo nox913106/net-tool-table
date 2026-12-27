@@ -375,8 +375,6 @@ for (const vue of [true, false]) {
           await page.mouse.move(c.x + c.width / 2, onto ? b.y + 3 : c.y + c.height - 3, { steps: 2 });
           const place = onto ? item(page, onto).locator('xpath=preceding-sibling::*[1]') : col(page, k).locator('.kb-list > :not([hidden])').last();
           await expect(place).toHaveClass(/kb-placeholder/, { timeout: 300 });
-          await page.mouse.move(c.x + c.width / 2 + 3, onto ? b.y + 3 : c.y + c.height - 3, { steps: 3 });      // it is under the pointer now: the old board has to accept it first
-          await expect(place).toHaveClass(/kb-placeholder/, { timeout: 300 });
         }).toPass();
         await drop(page);
       };
@@ -466,7 +464,6 @@ for (const vue of [true, false]) {
         await page.mouse.move(c.x + c.width / 2, c.y + c.height - 6, { steps: 3 });
         await page.mouse.move(c.x + c.width / 2, c.y + c.height - 4);
         await expect(col(page, 'ongoing').locator('.kb-list > :not([hidden])').last()).toHaveClass(/kb-placeholder/, { timeout: 300 });
-        await page.mouse.move(c.x + c.width / 2 + 3, c.y + c.height - 4, { steps: 3 });       // it is under the pointer now: the old board has to accept it first
       }).toPass();
       await drop(page);
       await expect(names(page, 'ongoing')).toHaveText(['機房搬遷', '換機櫃']);
@@ -838,6 +835,23 @@ for (const vue of [true, false]) {
       await col(page, 'onhold').focus();
       await again(page, s);
       await expect(col(page, 'onhold')).toBeFocused();
+    });
+
+    test('let go right after the column has opened under it, before the pointer moves again: the card is dropped there', async ({ page }) => {
+      const s = await open(page), accepts = box => box.evaluate(x => !x.dispatchEvent(new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer(), clientX: x.getBoundingClientRect().left + 5 })));      // all the browser goes by then
+      await take(page, item(page, '印標籤'));
+      await overCol(page, 'onhold');
+      expect(await accepts(col(page, 'onhold').locator('.kb-placeholder'))).toBe(true);
+      await drop(page);
+      await expect(names(page, 'onhold')).toHaveText(['印標籤']);
+      expect(s.sent).toHaveLength(1);
+      await layout(page, '依人員');
+      await take(page, item(page, '換機櫃'));
+      await over(page, cell(page, 2, 'pending'));
+      expect(await accepts(cell(page, 2, 'pending').locator('.kb-placeholder'))).toBe(true);
+      expect(await accepts(cell(page, 4, 'pending'))).toBe(false);                           // the row of somebody else
+      await drop(page);
+      await expect(cell(page, 2, 'pending').locator('.kb-card')).toHaveCount(1);
     });
 
     test('read again while a card is dragged: it is still held, and lands where it is dropped', async ({ page }) => {
