@@ -161,7 +161,7 @@ export function openNavigator(card, startPath = []) {
     if (want) {
       const n = pane.querySelector(`[data-k="${CSS.escape(want)}"]`);
       const f = n && (n.matches('button, input, select, textarea, [tabindex]') ? n : n.querySelector('textarea, input, select, button'));
-      if (f) {
+      if (f && !f.disabled) {                              // the timer's button is off until the items have been read: the focus comes with the next painting
         if (nav.focusNext === want) nav.focusNext = null;
         if (f.tagName === 'TEXTAREA') { landing = want; setTimeout(() => f.isConnected && f.focus(), 0); }      // a rich box is put in place first
         else f.focus({ preventScroll: true });
@@ -180,7 +180,7 @@ export function openNavigator(card, startPath = []) {
     else if (!(p.contains(document.activeElement) && isField(document.activeElement))) paintAll();
   }, 0);
   for (const p of [col1, col2, detail]) p.addEventListener('focusout', () => later(p));
-  const onDown = e => { pressed = e.target; landing = null; };
+  const onDown = e => { pressed = e.target; landing = nav.focusNext = null; };       // the person goes elsewhere
   const onUp = () => { if (!pressed) return; pressed = null; [col1, col2, detail].forEach(later); };
   wrap.addEventListener('pointerdown', onDown);
   document.addEventListener('pointerup', onUp, true);

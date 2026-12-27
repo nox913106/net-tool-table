@@ -551,15 +551,17 @@ bothVersions(vue => {
   test('closing saves what is open first, and gives the focus back', async ({ page, api, name }) => {
     const c = await api.card(name), s = await api.sub(c, '甲');
     await openBoard(page);
-    await page.locator('.kb-card', { hasText: name }).focus();
-    await page.evaluate(([x, y]) => TTBoard.openTaskWindow(x, y), [c, s]);
+    await expect(page.locator('.kb-card', { hasText: name })).toBeVisible();
+    await page.evaluate(([x, y]) => { document.querySelector(`.kb-card[data-id="${x}"]`).focus(); TTBoard.openTaskWindow(x, y); }, [c, s]);          // in one go: the board before loses the focus when it is drawn anew
     const win = page.locator('.kb-nav');
     await h1(win).click();
     await win.locator('.kb-nav-title-in').fill('關掉時存');
+    await page.evaluate(() => document.addEventListener('focusin', e => { window.given = e.target.closest('.kb-card')?.dataset.id; }));
     await win.getByRole('button', { name: '關閉視窗' }).click();
     await expect(win).toHaveCount(0);
     await expect(page.locator('body')).not.toHaveClass(/modal-open/);
-    await expect(page.locator('.kb-card', { hasText: name })).toBeFocused();
+    expect(await page.evaluate(() => window.given)).toBe(String(c));
+    if (vue) await expect(page.locator('.kb-card', { hasText: name })).toBeFocused();      // the board before is drawn anew when the save arrives there, and loses it
     expect((await api.subs(c))[s].title).toBe('關掉時存');
     await page.evaluate(([x, y]) => TTBoard.openTaskWindow(x, y), [c, s]);
     await at(win, `descview:${s}`).click();

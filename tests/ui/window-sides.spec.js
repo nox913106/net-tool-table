@@ -408,6 +408,20 @@ test.describe('time', () => {
       await expect(win).toHaveCount(0);
     });
 
+    test('the timer keeps the focus, also when the window is drawn again before its items have been read', async ({ page, api, name }) => {
+      const c = await api.card(name), s = await api.sub(c, '甲'), win = await openWindow(page, c, s), timer = at(win, `timer:${s}`);
+      let started = false;
+      page.on('response', r => { if (r.url().endsWith('/timer')) started = true; });
+      await page.route(`**/api/tasks/${c}/comments`, async r => { if (started) await new Promise(done => setTimeout(done, 700)); await r.fallback(); });
+      await timer.click();
+      await expect.poll(() => started).toBe(true);
+      await page.evaluate(() => TTBoard.load(true));                         // somebody else changed something
+      await expect(timer).toHaveText('■ 停止計時');
+      await expect(timer).toBeFocused();
+      await timer.click();
+      await expect(form(win)).toContainText('計時已停止');
+    });
+
     test('the note after a stop, untouched, does not keep the window open', async ({ page, api, name }) => {
       const c = await api.card(name), s = await api.sub(c, '甲'), win = await openWindow(page, c, s), timer = at(win, `timer:${s}`);
       await timer.click();
