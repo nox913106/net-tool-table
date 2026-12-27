@@ -49,9 +49,7 @@ export function makeItems({ kit, id, turn, style, signature, show, onCard, faile
   }
   async function refreshCard() {
     try {
-      const x = await api(`/api/tasks/${id}`), i = kit.tasks.findIndex(y => y.id === id);
-      kit.remember([x]);
-      if (i >= 0) kit.tasks[i] = x;
+      const x = await kit.reread(id);
       sig = signature(x);
       if (!stopped) onCard(x);
     } catch { /* the board brings it */ }

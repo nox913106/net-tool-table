@@ -2,7 +2,7 @@
    kit: functions of frontend/assets/js/board-*.js (see board-editor.js; importing those files here would load them a second time).
    Its savers know nothing of Vue: `turn` goes up whenever one of them changes, and whatever shows their state reads it. */
 import { inject, ref, shallowReactive, shallowRef } from 'vue';
-import { api, toast } from '../tt.js';
+import { toast } from '../tt.js';
 
 export const EDITOR = Symbol('card editor');
 export const useEditor = () => inject(EDITOR);
@@ -70,10 +70,7 @@ export function makeEditor(kit, first, defaults) {
     async theirs(key) {
       saver.drop(key);
       try {
-        const x = await api(`/api/tasks/${task.value.id}`), i = kit.tasks.findIndex(y => y.id === x.id);
-        kit.remember([x]);
-        if (i >= 0) kit.tasks[i] = x;
-        ed.fresh(x);
+        ed.fresh(await kit.reread(task.value.id));
       } catch (e) { toast(e.message, true); }
       ed.revert(key);
       kit.load(true).catch(() => {});

@@ -1,6 +1,6 @@
 /* IPMS — task board, card editor: comments and subtasks, loaded and repainted together. */
-import { ime, meInfo, tasks } from './board-core.js';
-import { find, load, remember } from './board-data.js';
+import { ime, meInfo } from './board-core.js';
+import { find, load, reread } from './board-data.js';
 import { localItem, pickFiles, thumbs, uploadFile } from './board-files.js';
 import { afterDelete, askDeleteComment, askDeleteSub, refocus } from './board-controls.js';
 import { subtaskSaver } from './board-subtask.js';
@@ -102,10 +102,7 @@ export function cardThreads(dlg) {
   }
   async function refreshCard() {
     try {
-      const fresh = await api(`/api/tasks/${dlg.task.id}`);
-      remember([fresh]);
-      const i = tasks.findIndex(x => x.id === fresh.id);
-      if (i >= 0) tasks[i] = fresh;
+      const fresh = await reread(dlg.task.id);
       lastSig = sigOf(fresh);
       applyFresh(fresh);
     } catch { /* the board's reload brings it */ }

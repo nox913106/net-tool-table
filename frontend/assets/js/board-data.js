@@ -17,9 +17,33 @@ export async function setCollabDone(t, p, done) {
 }
 
 // ------------------------------------------------------------------ data
+// An answer may be from before something that was saved here while it was on its way: shown, the card would have its
+// former values for a moment, and who edits it just then would be told that somebody else changed it. It is asked again.
+let asked = 0, shown = 0, wrote = 0;                          // reads so far; the list that is shown; reads up to here may not know what was saved here last
+const drops = new Set();                                      // cards dropped into a column, not kept yet
+const saved = () => { wrote = asked; };
+const old = (my, more) => my <= wrote && more > 0;
 export function load(force = false) {
-  if (!loading || force) putLoading(api('/api/tasks').then(t => { putTasks(t); changed(); return tasks; }));
+  if (!loading || force) putLoading(readAll());
   return loading;
+}
+async function readAll(more = 3) {
+  const my = ++asked, list = await api('/api/tasks');
+  if (my <= shown) return tasks;                              // a later one was faster
+  if (drops.size) await Promise.allSettled(drops);
+  if (old(my, more)) return readAll(more - 1);
+  shown = my;
+  putTasks(list); changed();
+  return tasks;
+}
+/** One card as the server has it now, on the board as well. */
+export async function reread(id, more = 3) {
+  const my = ++asked, t = await api(`/api/tasks/${id}`);
+  if (old(my, more)) return reread(id, more - 1);
+  remember([t]);
+  const i = tasks.findIndex(x => x.id === t.id);
+  if (i >= 0) tasks[i] = t;
+  return t;
 }
 let anaCache = { at: 0, data: null, wait: null };
 export async function projectAnalysis(force = false) {
@@ -60,6 +84,7 @@ export const byStatus = s => tasks.filter(t => t.status === s).sort((a, b) => a.
 export async function save(id, body) {
   const before = id && tasks.find(x => x.id === id);
   const t = id ? await api(`/api/tasks/${id}`, { method: 'PUT', body }) : await api('/api/tasks', { method: 'POST', body });
+  saved();
   const i = tasks.findIndex(x => x.id === t.id);
   if (i >= 0) tasks[i] = t; else tasks.push(t);
   changed();
@@ -72,6 +97,7 @@ export async function save(id, body) {
 }
 async function remove(id) {
   await api(`/api/tasks/${id}`, { method: 'DELETE' });
+  saved();
   putTasks(tasks.filter(t => t.id !== id));
   changed();
 }
@@ -100,7 +126,7 @@ export async function deleteSelected() {
     lines: [skip ? _t('另外 {0} 張沒有刪除權限，會略過。', skip) : '', _t('底下所有子任務、工時、留言與附件會一併刪除，刪除後無法復原。')] })) return;
   let done = 0;
   for (const t of ok) {
-    try { await api(`/api/tasks/${t.id}`, { method: 'DELETE' }); putTasks(tasks.filter(x => x.id !== t.id)); selection.delete(t.id); done++; }
+    try { await api(`/api/tasks/${t.id}`, { method: 'DELETE' }); saved(); putTasks(tasks.filter(x => x.id !== t.id)); selection.delete(t.id); done++; }
     catch (e) { toast(_t('{0}：{1}', t.title, e.message), true); }
   }
   changed(); paintSelBar();
@@ -125,7 +151,9 @@ export async function moveTo(id, status, before, shown) {
   changed();                                            // optimistic
   const move = moves[status] = (moves[status] || 0) + 1;
   try {
-    const r = await api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id), moved: id } });
+    const sent = api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id), moved: id } }).finally(() => { drops.delete(sent); saved(); });
+    drops.add(sent);
+    const r = await sent;
     if (move === moves[status] && r.order) {                    // the numbers as they are kept: it knows of cards this page does not
       const n = new Map(r.order), order = () => byStatus(status).map(x => x.id).join(), before = order();
       tasks.forEach(x => { if (n.has(x.id) && x.status === status) x.sort_order = n.get(x.id); });

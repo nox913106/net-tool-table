@@ -1,7 +1,7 @@
 /* IPMS — task board: the card editor (編輯卡片 / 新增卡片). Every field saves by itself; its parts are in board-editor-*.js. */
-import { ime, meInfo, tasks } from './board-core.js';
+import { ime, meInfo } from './board-core.js';
 import { hm } from './board-dates.js';
-import { deleteCard, find, isProject, load, remember, save } from './board-data.js';
+import { deleteCard, find, isProject, load, reread, save } from './board-data.js';
 import { attachFiles, uploadFile } from './board-files.js';
 import { askBox, closeOpenWork, fieldSaver, focusBack, leaving, tabInside } from './board-controls.js';
 import { askPermission } from './board-alerts.js';
@@ -14,7 +14,7 @@ import { editorFiles, editorLog } from './board-editor-files.js';
 import { cardThreads } from './board-editor-threads.js';
 import { depsOut } from './board-schedule.js';
 
-const { api, el, svg, toast } = TT;
+const { el, svg, toast } = TT;
 
 /**
  * The card editor (編輯卡片): a header (title, status, priority, 在任務視窗開啟, ⋯), the tabs 內容 / 留言 / 附件 /
@@ -96,7 +96,7 @@ export function openEditor(task, defaults = {}) {
   /** 用對方的: the card as the server has it, and the field goes back to showing it. */
   async function takeTheirs(key) {
     saver.drop(key);
-    try { const fresh = await api(`/api/tasks/${dlg.task.id}`); remember([fresh]); const i = tasks.findIndex(x => x.id === fresh.id); if (i >= 0) tasks[i] = fresh; applyFresh(fresh); }
+    try { applyFresh(await reread(dlg.task.id)); }
     catch (e) { toast(e.message, true); }
     closeEditorsOf(key);
     load(true).catch(() => {});

@@ -1,5 +1,5 @@
 /* The board page: the period tool and its report, repeating cards, files, the bell, selection, people lanes, search. */
-const { test, expect, day, openBoard } = require('./app');
+const { test, expect, bothVersions, day, openBoard, openEditor } = require('./app');
 
 const card = (page, title) => page.locator('.kb-card', { hasText: title });
 
@@ -91,4 +91,58 @@ test('search finds a card by its description', async ({ page, api, name }) => {
   const hits = await page.evaluate(async q => (await TTBoard.searchCards(q)).map(r => TTBoard.cardHit(r).textContent), `${name}-內文`);
   expect(hits).toHaveLength(1);
   expect(hits[0]).toContain(`${name}-標題`);
+});
+
+/** A list of cards is asked for and held back, as the server answers now. go(): it arrives. */
+async function heldBack(page) {
+  let pass, there, held = 0;
+  const gate = new Promise(r => { pass = r; }), arrived = new Promise(r => { there = r; });
+  await page.route(/\/api\/tasks$/, async r => {
+    if (r.request().method() !== 'GET' || held) return r.fallback();
+    held++;
+    const a = await r.fetch();
+    await gate;
+    await r.fulfill({ response: a });
+    there();
+  });
+  await page.evaluate(() => { TTBoard.load(true); });
+  await expect.poll(() => held).toBe(1);
+  return async () => { pass(); await arrived; await page.waitForTimeout(150); };
+}
+bothVersions(() => {
+  // a slow answer from before a save: the card went back to its former text, and the next change was refused as a conflict
+  test('a list from before a save is not shown: the card keeps what was just saved', async ({ page, api, name }) => {
+    const c = await api.card(name, { description: '第一行' });
+    const ed = await openEditor(page, name), view = ed.locator('.kb-ed-desc-view'), box = ed.locator('.kb-ed-sec .ProseMirror');
+    const add = async text => { await view.click(); await expect(box).toBeFocused(); await page.keyboard.press('ControlOrMeta+End'); await page.keyboard.type(text); await page.keyboard.press('ControlOrMeta+Enter'); };
+    const go = await heldBack(page);
+    const text = () => page.evaluate(id => TTBoard.find(id).description, c);
+    await add('甲');
+    await expect.poll(text).toBe('第一行甲');
+    await go();
+    expect(await text()).toBe('第一行甲');
+    await expect(view).toHaveText('第一行甲');
+    await add('乙');
+    await expect.poll(async () => (await api.get(c)).description).toBe('第一行甲乙');
+    await expect(ed.locator('.kb-ed-err-slot:not(:empty)')).toHaveCount(0);
+  });
+
+  test('a list from before a card was dropped in another column, or deleted: it stays where it is, or away', async ({ page, api, name }) => {
+    const [a, b] = [await api.card(`${name}-甲`), await api.card(`${name}-乙`)];
+    await openBoard(page);
+    await expect(card(page, `${name}-甲`)).toBeVisible();
+    const go = await heldBack(page);
+    let keep;
+    const kept = new Promise(r => { keep = r; });
+    await page.route('**/api/tasks/reorder', async r => { await kept; await r.fallback(); });
+    await page.evaluate(x => { TT.confirmDanger = async () => true; window.dropped = TTBoard.kit.moveTo(x, 'ongoing', null, []); }, a);          // on the board at once, kept later
+    await page.evaluate(x => TTBoard.deleteCard(TTBoard.find(x)), b);
+    await go();
+    const state = () => page.evaluate(([x, y]) => [TTBoard.find(x)?.status, TTBoard.tasks.some(t => t.id === y)], [a, b]);
+    expect(await state(), 'while it is being kept').toEqual(['ongoing', false]);
+    keep();
+    await page.evaluate(() => dropped);
+    expect(await state()).toEqual(['ongoing', false]);
+    await expect(page.locator('.kb-col[data-status="ongoing"] .kb-card', { hasText: `${name}-甲` })).toBeVisible();
+  });
 });

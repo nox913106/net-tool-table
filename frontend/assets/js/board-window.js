@@ -1,7 +1,7 @@
 /* IPMS — task board: the task window (任務視窗): one card's subtasks level by level; its parts are in board-window-*.js. */
-import { ime, meInfo, SEP, STATUS, tasks } from './board-core.js';
+import { ime, meInfo, SEP, STATUS } from './board-core.js';
 import { fmt, hm, timing } from './board-dates.js';
-import { find, load, remember } from './board-data.js';
+import { find, load, remember, reread } from './board-data.js';
 import { attachFiles } from './board-files.js';
 import { askBox, closeOpenWork, fieldSaver, focusBack, tabInside } from './board-controls.js';
 import { SUB_NAMES, subtaskSaver } from './board-subtask.js';
@@ -284,10 +284,7 @@ export function openNavigator(card, startPath = []) {
   }
   async function refreshCard() {
     try {
-      const fresh = await api(`/api/tasks/${nav.card.id}`);
-      remember([fresh]);
-      const i = tasks.findIndex(x => x.id === fresh.id);
-      if (i >= 0) tasks[i] = fresh;
+      const fresh = await reread(nav.card.id);
       nav.card = fresh;
       lastSig = sigOf(fresh);
       paintAll();
