@@ -32,6 +32,7 @@ body.login-page { min-height: 100dvh; display: flex; flex-direction: column; }
   animation: pop-in var(--t) var(--ease);
   box-sizing: border-box;
 }
+#front > .vue-page .login-card { animation: none; }      /* it stands where the one of login.html was: that one has come in already */
 .login-card h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 24px; font-weight: 800; color: var(--text); }
 .login-tag { font-size: 12px; font-weight: 700; letter-spacing: 1px; padding: 3px 10px; border-radius: 999px; background: var(--text); color: var(--surface-solid, #fff); }
 .login-sub { margin: -6px 0 2px; font-size: 13px; color: var(--text-3); }

@@ -1,6 +1,7 @@
 /* IPMS — approve a standalone copy's link to my account (opened from the copy; sign-in required) */
 'use strict';
 (async () => {
+  if (await TT.vueFront?.('link')) return;            // ui/src/front/Link.vue
   const { api, el, svg } = TT;
   const card = document.getElementById('link-card');
   const code = new URLSearchParams(location.search).get('code') || '';

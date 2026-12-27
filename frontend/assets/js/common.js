@@ -1464,8 +1464,20 @@ const TT = (() => {
     });
   }
 
+  /** A page of its own (login.html, link.html, dashboard.html): the one made with Vue, from frontend/assets/vue/front.js, which the
+   *  browser reads after this script. props: called when it is there. false: the page of the script that asks goes on */
+  async function vueFront(name, props = () => ({})) {
+    if (!window.TTProfile?.vuePages) return false;
+    await new Promise(go => document.addEventListener('DOMContentLoaded', go, { once: true }));
+    if (!window.TTVue?.has?.(name)) return false;
+    const box = document.getElementById('front'), was = [...box.childNodes];
+    if (TTVue.show(box, name, props()) !== false) return true;
+    box.replaceChildren(...was);
+    return false;
+  }
+
   return {
-    wbs, me, userMenu, avatar, nameOf, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, vueFront, userMenu, avatar, nameOf, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

@@ -29,10 +29,11 @@ def vue_files():
 
 
 def bare():
-    """Chinese in a Vue page outside _t() and comments: it would stay Chinese in the English interface."""
+    """Chinese in a Vue page outside _t() and comments: it would stay Chinese in the English interface.
+    A line that is meant to stay ends with "// not translated: why"."""
     out = []
     for f in vue_files():
-        src = re.sub(r"<!--.*?-->|/\*.*?\*/|(?<![:'\"])//[^\n]*", lambda m: "\n" * m.group().count("\n"), f.read_text(encoding="utf-8"), flags=re.S)
+        src = re.sub(r"<!--.*?-->|/\*.*?\*/|(?<![:'\"])//[^\n]*", lambda m: "\n" * m.group().count("\n"), re.sub(r"[^\n]*// not translated[^\n]*", "", f.read_text(encoding="utf-8")), flags=re.S)
         src = CTX.sub("", CALL.sub("", src))
         out += [(f.relative_to(ROOT).as_posix(), n, line.strip()) for n, line in enumerate(src.split("\n"), 1) if re.search(r"[\u3400-\u9fff]", line)]
     return out

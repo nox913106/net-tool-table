@@ -14,9 +14,10 @@
 | `src/remind`、`src/radar`（也列在 `src/main.js`） | 通知鈴、「週期工作到期」與「過期未結案提醒」視窗；任務雷達（每一頁都在，不會自己關閉） | `pages.js` |
 | `src/gantt` | 甘特圖的外框：工具列、「欄位」選單、圖例與詳情面板；看板（`Board.vue`）與單一專案頁（`project/Gantt.vue`）共用 | `pages.js` |
 | `src/ai`（也列在 `src/main.js`） | 專案的賈維斯視窗、「AI 建議」視窗，以及「我的賈維斯」與「AI 助理」各區塊（`src/ai/my` 是「我的賈維斯」的） | `pages.js` |
+| `src/front`（列在 `src/front.js`） | 自己一頁的網頁：登入頁（`Login.vue`、`NewPassword.vue`）、戰情室（`Wall.vue` 與 `wall/`）、連結單機版（`Link.vue`） | `front.js` |
 | `src/admin`（列在 `src/admin.js`） | 後台（全部）：內容、首頁版面、快速連結、圖示、外觀與設定、系統狀態、AD 驗證、組織架構、帳號管理、報表範本、教學影片、稽核紀錄、備份還原、HTTPS 憑證、發送與通知、AI 接入點、系統資訊、版本紀錄 | `admin.js` |
 
-兩邊都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。側欄、頁首、搜尋面板與甘特圖的長條仍是 `frontend/assets/js` 裡的程式。
+都用到的程式會自動放進 `shared.js`，Vue 本身在 `vue.js`。側欄、頁首、搜尋面板與甘特圖的長條仍是 `frontend/assets/js` 裡的程式。
 
 頁面第一次就畫不出來時，`TTVue.show()` 會回傳 `false`，由原本的程式改畫舊版；切回舊版的開關在「外觀與設定」，所以這一頁壞掉時也一定要打得開。
 
@@ -28,6 +29,12 @@
 - **換頁不用重新讀取**，連結變更時也不重新掛載頁面：看板區塊裡正在打的字、捲動位置才會留著。
 - **開啟紀錄、啟動程式與拖曳新增**由 `portal.js` 在整份文件上處理，只看 `data-node`、`data-launch`、`data-drop-folder`，卡片上要留著這些屬性。
 - **首頁的看板區塊**（`links/BoardPart.vue`）和「待辦看板」用同一個 `Kanban.vue`，加上 `small`：沒有人員列與時段，按專案卡是開編輯視窗。
+
+自己一頁的網頁（`dashboard.html`、`login.html`、`link.html`）沒有 `portal.js`，由各自的 `dashboard.js`、`login.js`、`link.js` 開頭的 `await TT.vueFront?.('名稱', () => props)` 換成 Vue 版：
+
+- **內容都放在 `<div id="front">` 裡**。`vueFront` 等 `front.js` 載入後，把原本的內容拿掉、畫 Vue 版；畫不出來時放回原本的內容，由舊程式繼續。
+- **登入頁在程式載入前就能打字**：`login.js` 一開始就接手表單，再把已經輸入的帳號、密碼、游標位置與「已經按過登入」交給 `Login.vue`（`typed`）。帳號與密碼欄位不由 Vue 控制，送出時才讀：瀏覽器自動填入的密碼，在使用者操作之前程式看不到。
+- 還沒登入時也要知道該用哪一版，所以 `/api/profile` 沒登入時也會回答 `vue_pages`。
 
 後台的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。整頁一起儲存的頁面用 `src/admin/settings/form.js` 的 `useSettings()` 和 `SaveBar`；設定的項目和首頁的區塊種類仍列在 `admin.js`（`SETTINGS_GROUPS`、`SECTION_INFO`），新舊頁面共用。
 

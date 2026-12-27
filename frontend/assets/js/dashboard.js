@@ -11,6 +11,7 @@
    the ↗ links open the same thing in the board (sign-in and the board's own permissions apply). */
 'use strict';
 (async () => {
+  if (await TT.vueFront?.('wall')) return;            // ui/src/front/Wall.vue
   const $ = id => document.getElementById(id);
   const { api, el, svg, tile } = TT;
   const LABEL = {
@@ -22,8 +23,8 @@
   const GOOD_DOWN = new Set(['overdue', 'pending', 'onhold']);
   const DUE = [['overdue', _t('已過到期日'), '#e11d48'], ['today', _t('今天到期'), '#f59e0b'], ['soon', _t('3 天內'), '#3b82f6'], ['week', _t('7 天內'), '#64748b']];
   const q = new URLSearchParams(location.search);
-  const view = { dept: q.get('dept') || '', rotate: q.get('rotate') === '1', tv: q.get('tv') === '1', sec: parseInt(q.get('sec'), 10) || 0,
-                 scope: q.get('scope') || 'all', status: q.get('status') || '' };
+  const view = { dept: q.get('dept') || '', rotate: q.get('rotate') === '1', tv: q.get('tv') === '1', sec: Math.max(0, parseInt(q.get('sec'), 10) || 0),
+                 scope: q.get('scope') || 'all', status: q.get('status') in LABEL ? q.get('status') : '' };
   let authOn = false;
   document.documentElement.classList.toggle('dash-tv', view.tv);
 
@@ -175,8 +176,13 @@
     const name = i => list[i] === null ? _t('總覽') : deptOf(list[i])?.label || list[i];
     const btn = (icon, title, fn) => { const b = el('button', { class: 'icon-btn', type: 'button', title, html: svg(icon) }); b.addEventListener('click', fn); return b; };
     r.hidden = false;
+    const width = `${paused ? 100 : 100 - left / seconds() * 100}%`, says = paused ? _t('已暫停') : _t("{0} 秒後：{1}", Math.ceil(left), name((page + 1) % list.length));
+    // four times a second: only the bar and the text, so that a button is still the same one when it is let go of
+    const sig = JSON.stringify([paused, page, list.map((p, i) => name(i))]);
+    if (r.dataset.sig === sig) { r.querySelector('.dash-rotor-bar').style.width = width; r.querySelector('.dash-rotor-left').textContent = says; return; }
+    r.dataset.sig = sig;
     r.replaceChildren(
-      el('div', { class: 'dash-rotor-bar', style: { width: `${paused ? 100 : 100 - left / seconds() * 100}%` } }),
+      el('div', { class: 'dash-rotor-bar', style: { width } }),
       el('div', { class: 'dash-rotor-row' },
         btn('chevron-left', _t('上一個'), () => step(-1)),
         btn(paused ? 'play' : 'pause', paused ? _t('繼續輪播') : _t('暫停'), () => { paused = !paused; started = Date.now(); paintRotor(); }),
@@ -186,10 +192,11 @@
           b.addEventListener('click', () => { page = i; started = Date.now(); render(true); paintRotor(); });
           return b;
         })),
-        el('span', { class: 'dash-rotor-left', text: paused ? _t('已暫停') : _t("{0} 秒後：{1}", Math.ceil(left), name((page + 1) % list.length)) })));
+        el('span', { class: 'dash-rotor-left', text: says })));
   }
   document.addEventListener('keydown', e => {
-    if (!view.rotate || e.target.closest('input, select, textarea')) return;
+    if (!view.rotate || !data || e.target.closest('input, select, textarea') || document.querySelector('.dash-modal')) return;
+    if (e.key === ' ' && e.target.closest('button, a, [role=button]')) return;      // it presses that one
     if (e.key === 'ArrowRight') step(1);
     else if (e.key === 'ArrowLeft') step(-1);
     else if (e.key === ' ') { e.preventDefault(); paused = !paused; started = Date.now(); paintRotor(); }
@@ -435,6 +442,8 @@
       $('dash-live').classList.add('is-error');
       $('dash-time').textContent = e.message.includes('關閉') || e.message.includes('closed') ? _t('公開看板已關閉') : _t('連線中斷，稍後重試');
       if (e.message.includes('關閉') || e.message.includes('closed')) {
+        data = version = null;                       // the numbers are gone, also for the next page of the round; open again: drawn like the first time
+        paintRotor();
         $('dash-main').replaceChildren(el('div', { class: 'empty' }, el('div', { class: 'empty-icon', text: '🔒' }), el('h3', { text: _t('公開進度看板已被管理員關閉') })));
       }
     }

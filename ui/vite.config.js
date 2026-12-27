@@ -26,17 +26,18 @@ const licences = () => ({
 export default defineConfig({
   root,
   publicDir: false,
-  plugins: [vue(), licences()],
+  // pictures stay where the server has them (/assets/…)
+  plugins: [vue({ template: { transformAssetUrls: false } }), licences()],
   // the pages use <script setup> only
   define: { __VUE_OPTIONS_API__: 'false', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
   build: {
     outDir: '../frontend/assets/vue',
     emptyOutDir: true,
     target: 'es2020',
-    modulePreload: false,                        // index.html and admin.html do it
+    modulePreload: false,                        // the HTML pages do it
     reportCompressedSize: false,
     rolldownOptions: {
-      input: { pages: join(root, 'src/main.js'), admin: join(root, 'src/admin.js') },
+      input: { pages: join(root, 'src/main.js'), admin: join(root, 'src/admin.js'), front: join(root, 'src/front.js') },
       // fixed names: the server sends no-cache, and sw.js lists them
       output: { entryFileNames: '[name].js', chunkFileNames: '[name].js', codeSplitting: { groups: [{ name: 'vue', test: /node_modules/ }, { name: 'shared', test: /src/, minShareCount: 2 }] } },
     },

@@ -16,9 +16,13 @@
   <script src="/assets/js/i18n.js" defer></script>
   <script src="/assets/js/common.js" defer></script>
   <script src="/assets/js/login.js" defer></script>
+  <link rel="modulepreload" href="/assets/vue/vue.js">
+  <link rel="modulepreload" href="/assets/vue/shared.js">
+  <script type="module" src="/assets/vue/front.js"></script>
 </head>
 <body class="login-page">
   <div class="backdrop"><div class="grid-lines"></div></div>
+  <div id="front">
   <main class="landing">
     <div class="landing-in">
       <!-- left: what the system is -->
@@ -59,5 +63,6 @@
     </div>
   </main>
   <footer class="login-footer" id="login-footer"></footer>
+  </div>
 </body>
 </html>

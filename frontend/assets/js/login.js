@@ -14,9 +14,12 @@
     btn.disabled = true;
   });
   btn.disabled = false;
+  // the page made with Vue (ui/src/front/Login.vue) goes on with what was typed meanwhile
+  if (await TT.vueFront?.('login', () => ({ typed: { username: $('username').value, password: $('password').value, at: form.contains(document.activeElement) ? document.activeElement.id : '', sent: waiting } }))) return;
   const { api, el, tile, svg } = TT;
   const nextUrl = (() => {                     // same-origin paths only (no //host, /\host, javascript:)
-    const n = new URLSearchParams(location.search).get('next') || '/';
+    let n = new URLSearchParams(location.search).get('next') || '/';
+    if (!n.includes('#')) n += location.hash;    // opened with a link such as /#/card/12: the server sends here without that part, the browser keeps it
     try {
       const u = new URL(n, location.origin);
       return /^\/(?![\/\\])/.test(n) && u.origin === location.origin ? u.pathname + u.search + u.hash : '/';
@@ -146,7 +149,7 @@
   }
 
   const err = $('login-error');
-  setTimeout(() => { if (!form.contains(document.activeElement)) $('username').focus(); }, 50);      // not away from the password being typed
+  setTimeout(() => { if (!form.contains(document.activeElement)) $('username')?.focus(); }, 50);      // not away from the password being typed
   async function signIn() {
     err.hidden = true;
     const username = suffix && bare() ? `${bare()}@${suffix}` : $('username').value.trim();
@@ -163,7 +166,7 @@
       err.hidden = false;
       $('password').select();
       btn.disabled = false;
-      btn.textContent = _t('登入');
+      btn.textContent = admin ? _t('登入後台') : _t('登入');
     }
   }
   ready = true;
