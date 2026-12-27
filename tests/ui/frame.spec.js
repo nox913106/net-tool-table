@@ -319,13 +319,13 @@ bothVersions(vue => {
     const person = page => page.locator('#user-menu .user-btn'), pop = page => page.locator('.user-pop');
 
     test('who one is, and where one can go', async ({ page }) => {
-      await open(page);
+      await open(page, '#/favorites');
       await person(page).click();
       await expect(pop(page).locator('.role-badge')).toHaveText('看板總管理者（RW）＋系統管理');
       await expect(pop(page).locator('.menu-item')).toHaveText(['管理後台', '公開進度看板', '登出']);
       const r = await pop(page).boundingBox();
       expect(r.x + r.width).toBeLessThanOrEqual(1440);
-      await page.locator('#view').click({ position: { x: 5, y: 5 } });
+      await page.locator('#view h1').click();
       await expect(pop(page)).toHaveCount(0);
       await person(page).click();
       await person(page).click();
