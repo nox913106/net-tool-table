@@ -15,7 +15,7 @@ function key(e) {
 /** not when only the browser window is left; and not before what is being pressed was pressed: the line would move */
 function left(e) {
   const box = e.target;
-  kit.afterPress(() => { if (titleEditing.value === id && document.hasFocus() && document.activeElement !== box) nav.commitTitle(false); });
+  kit.afterPress(() => { if (box.isConnected && titleEditing.value === id && document.hasFocus() && document.activeElement !== box) nav.commitTitle(false); });      // gone: Esc, and maybe opened again since
 }
 </script>
 

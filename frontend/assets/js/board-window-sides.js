@@ -28,7 +28,7 @@ export function windowSides(nav) {
         const mine = nav.timing = { cid: c.id, at: 0 };
         try {
           const r = await api(`${base}/${c.id}/timer`, { method: 'POST', body: { action: running ? 'stop' : 'start', work_date: isoDay(now()) } });
-          if (running && r?.entry) { nav.prompt = { cid: c.id, entry: r.entry }; nav.focusNext = `tn:${c.id}`; } else nav.focusNext = `timer:${c.id}`;
+          if (running && r?.entry) { nav.prompt = { cid: c.id, entry: r.entry }; if (nav.cur === c.id) nav.focusNext = `tn:${c.id}`; } else if (nav.cur === c.id) nav.focusNext = `timer:${c.id}`;      // not when the person went on
           flash(running ? _t('已停止計時：{0}', code) : _t('開始計時：{0}', code));
         } catch (e) { toast(e.message, true); }
         mine.at = Date.now();

@@ -196,7 +196,7 @@ export function windowDetail(nav) {
   function titleNode(c) {
     const s = c.task, can = !!s.can_edit && !hist(), text = titleOf(c);
     if (nav.titleEditing === c.id && can) {
-      const k = `title:${c.id}`;
+      const k = `title:${c.id}`, turn = nav.titleTurn;
       const inp = el('input', { class: 'input kb-nav-title-in', maxlength: '200', 'aria-label': _t('子任務名稱'), dataset: { k }, value: drafts.get(k) ?? text });
       inp.addEventListener('input', () => drafts.set(k, inp.value));
       inp.addEventListener('keydown', e => {
@@ -205,7 +205,8 @@ export function windowDetail(nav) {
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); drafts.delete(k); nav.titleEditing = null; nav.focusNext = 'h1'; paintAll(true); }
       });
       inp.addEventListener('blur', () => afterPress(() => {
-        if (nav.titleEditing === c.id && document.hasFocus() && !inp.contains(document.activeElement) && wrap.isConnected) commitTitle(false);
+        // not when it was only drawn anew, or opened again meanwhile
+        if (nav.titleEditing === c.id && nav.titleTurn === turn && document.hasFocus() && !document.activeElement?.matches('.kb-nav-title-in') && wrap.isConnected) commitTitle(false);
       }));
       return inp;
     }
@@ -213,7 +214,7 @@ export function windowDetail(nav) {
     if (can) {
       h.setAttribute('role', 'button');
       h.title = _t('點一下編輯');
-      const start = () => { nav.titleEditing = c.id; nav.focusNext = `title:${c.id}`; paintAll(true); detail.querySelector('.kb-nav-title-in')?.select(); };
+      const start = () => { nav.titleEditing = c.id; nav.titleTurn = (nav.titleTurn || 0) + 1; nav.focusNext = `title:${c.id}`; paintAll(true); detail.querySelector('.kb-nav-title-in')?.select(); };
       h.addEventListener('click', start);
       h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); } });
     }

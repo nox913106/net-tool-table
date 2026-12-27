@@ -519,8 +519,11 @@ test.describe('time', () => {
       await expect(at(win, `timer:${a}`)).toBeDisabled();                    // it was pressed already
       await at(win, `row:${b}`).click();
       await at(win, `add:detail:${b}`).fill('打字');
+      const read = page.waitForResponse(r => r.url().endsWith(`/api/tasks/${c}/comments`));
       wait.go();
       await expect(toast(win)).toHaveText('開始計時：A');
+      await read;                                                             // the items after it are read and drawn: only then does it show whether the focus stays
+      await page.waitForTimeout(200);
       await expect(at(win, `timer:${b}`)).toHaveText('▶ 計時');
       await expect(at(win, `add:detail:${b}`)).toBeFocused();
       await expect(at(win, `add:detail:${b}`)).toHaveValue('打字');

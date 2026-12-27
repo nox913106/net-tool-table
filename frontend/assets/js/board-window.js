@@ -157,15 +157,14 @@ export function openNavigator(card, startPath = []) {
     const top = pane.scrollTop;
     pane.replaceChildren(...build().filter(Boolean));
     pane.scrollTop = top;
-    const want = nav.focusNext || key || landing;
-    if (want) {
-      const n = pane.querySelector(`[data-k="${CSS.escape(want)}"]`);
+    for (const want of [nav.focusNext, key, landing]) {     // the next one when it is not here, or off: the timer's button is until the items have been read, and gets the focus with the painting after that
+      const n = want && pane.querySelector(`[data-k="${CSS.escape(want)}"]`);
       const f = n && (n.matches('button, input, select, textarea, [tabindex]') ? n : n.querySelector('textarea, input, select, button'));
-      if (f && !f.disabled) {                              // the timer's button is off until the items have been read: the focus comes with the next painting
-        if (nav.focusNext === want) nav.focusNext = null;
-        if (f.tagName === 'TEXTAREA') { landing = want; setTimeout(() => f.isConnected && f.focus(), 0); }      // a rich box is put in place first
-        else f.focus({ preventScroll: true });
-      }
+      if (!f || f.disabled) continue;
+      if (nav.focusNext === want) nav.focusNext = null;
+      if (f.tagName === 'TEXTAREA') { landing = want; setTimeout(() => f.isConnected && f.focus(), 0); }      // a rich box is put in place first
+      else f.focus({ preventScroll: true });
+      break;
     }
     return true;
   }

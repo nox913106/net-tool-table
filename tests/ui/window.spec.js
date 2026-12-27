@@ -212,6 +212,22 @@ bothVersions(vue => {
     expect(sent.map(([, x]) => x)).toEqual([{ title: '新名', if_match: { title: '原名' } }, { title: '再改', if_match: { title: '新名' } }, { title: '換地方', if_match: { title: '再改' } }]);
   });
 
+  test('a name opened again right after Esc stays open', async ({ page, api, name }) => {
+    const c = await api.card(name), s = await api.sub(c, '原名'), win = await openWindow(page, c, s), box = win.getByRole('textbox', { name: '子任務名稱' });
+    await h1(win).click();
+    await expect(box).toBeFocused();
+    await page.evaluate(async () => {                                        // before anything put off for a moment has been done
+      const key = (sel, k) => document.querySelector(sel).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+      key('.kb-nav-title-in', 'Escape');
+      for (let i = 0; i < 50 && !document.querySelector('.kb-nav [data-k="h1"]'); i++) await null;
+      key('.kb-nav [data-k="h1"]', 'Enter');
+    });
+    await page.waitForTimeout(200);
+    await expect(box).toBeFocused();
+    await page.locator('.kb-nav-label').click();                             // left with the mouse: closed
+    await expect(h1(win)).toHaveText('原名');
+  });
+
   test('the status: from the list at the top; closing an item asks about what is still open below it', async ({ page, api, name }) => {
     const c = await api.card(name), { a, b, a1 } = await tree(api, c);
     const win = await openWindow(page, c, b), st = async id => (await api.subs(c))[id].status, asked = [];
