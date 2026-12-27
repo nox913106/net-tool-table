@@ -412,6 +412,29 @@ bothVersions(vue => {
     await expect.poll(kept).toBe(240);
   });
 
+  test('重試 of a value typed while the items were read again after the one before it was saved', async ({ page, api, name }) => {
+    const c = await api.card(name), s = await api.sub(c, '甲');
+    const win = await openWindow(page, c, s), est = at(win, `est:${s}`), wait = [], err = win.locator('.kb-sf > .kb-ed-err');
+    let hold = true;
+    await page.route(new RegExp(`/api/tasks/${c}/comments(\\?|$)`), async r => { if (hold && r.request().method() === 'GET') await new Promise(ok => { wait.push(ok); }); return r.fallback(); });
+    await est.fill('3');
+    await est.press('Enter');
+    await expect.poll(() => wait.length).toBeGreaterThan(0);                       // saved; the answer with it is on its way
+    await nextSave(page, 'none', PUT(c));
+    await est.fill('4');
+    await est.press('Enter');
+    await expect(err).toContainText('沒有存到');
+    hold = false;
+    const read = page.waitForResponse(r => /comments(\?|$)/.test(r.url()) && r.request().method() === 'GET');
+    wait.forEach(ok => ok());
+    await read;
+    await page.waitForTimeout(300);
+    await status(win).getByRole('button', { name: '重試' }).click();
+    await expect(err).toHaveCount(0);
+    await expect.poll(async () => (await api.subs(c))[s].estimate_minutes).toBe(240);
+    await expect(win.locator('.kb-ed-conflict')).toHaveCount(0);
+  });
+
   test('the description: added, changed, put back, saved on leaving and on going elsewhere', async ({ page, api, name }) => {
     const c = await api.card(name), s = await api.sub(c, '甲'), other = await api.sub(c, '別的');
     const kept = async () => (await api.comments(c)).find(x => x.id === s).body, win = await openWindow(page, c, s);

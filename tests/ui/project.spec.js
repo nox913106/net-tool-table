@@ -104,7 +104,7 @@ for (const vue of [true, false]) {
       await expect.poll(async () => { b = await x.boundingBox(); return !!b; }).toBe(true);
       return [b.x + b.width / 2, b.y + Math.min(b.height / 2, 40)];
     };
-    const take = async (page, x) => { await x.scrollIntoViewIfNeeded(); await page.mouse.move(...await mid(page, x)); await page.mouse.down(); };
+    const take = async (page, x) => { await expect(() => x.scrollIntoViewIfNeeded({ timeout: 1000 })).toPass(); await page.mouse.move(...await mid(page, x)); await page.mouse.down(); };
     const over = async (page, k) => { const at = await mid(page, col(page, k)); await page.mouse.move(...at, { steps: 8 }); await page.mouse.move(at[0] + 2, at[1] + 2); await expect(col(page, k)).toHaveClass(/drop-over/); };
     const drag = async (page, x, k) => { await take(page, x); await over(page, k); await page.mouse.up(); await expect(page.locator('body')).not.toHaveClass(/kb-is-dragging/); };
 
@@ -613,15 +613,17 @@ for (const vue of [true, false]) {
         const wait = later();
         s.on['GET /api/tasks/gantt'] = () => wait.promise;
         await changed(page, s);
-        const at = await tabOf(page, '專案看板').evaluate(x => { scrollBy(0, x.getBoundingClientRect().top - 160); return scrollY; });
-        expect(at).toBeGreaterThan(100);
+        await page.evaluate(() => Promise.all([document.fonts.ready, ...document.querySelector('.view').getAnimations({ subtree: true }).filter(x => x.effect.getComputedTiming().endTime < 5000).map(x => x.finished)]));       // the page moves up a little as it opens
+        expect(await tabOf(page, '專案看板').evaluate(x => { scrollBy(0, x.getBoundingClientRect().top - 160); return scrollY; })).toBeGreaterThan(100);
+        const at = await tabOf(page, '專案看板').evaluate(x => Math.round(x.getBoundingClientRect().top));
+        const place = () => tabOf(page, '專案看板').evaluate(x => [Math.round(x.getBoundingClientRect().top), window.said]);              // on the screen: not how far the page is scrolled, which changes with what is above
         await page.evaluate(() => { window.said = []; new MutationObserver(() => { const t = document.querySelector('.pj-pane').innerText; if (t.includes('載入中')) said.push(t); }).observe(document.querySelector('.pj-pane'), { childList: true, subtree: true }); });
         await tabOf(page, '專案看板').evaluate(x => x.click());                              // not a click of the test: that one scrolls by itself when it likes
         await page.evaluate(() => new Promise(r => { setTimeout(r, 200); }));
-        expect(await page.evaluate(() => [scrollY, window.said])).toEqual([at, []]);
+        expect(await place()).toEqual([at, []]);
         wait.now(ROWS.map(r => r.id === 5 ? { ...r, title: '貼標示' } : r));
         await expect(item(page, '貼標示')).toBeAttached();
-        expect(await page.evaluate(() => [scrollY, window.said])).toEqual([at, []]);
+        expect(await place()).toEqual([at, []]);
       });
 
       test('the items cannot be read: it says so, and keeps those it had', async ({ page }) => {

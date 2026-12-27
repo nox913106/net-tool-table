@@ -27,7 +27,9 @@ export const subValue = (f, v) => (f === 'assignee' ? (v ? TT.nameOf(v) : _t('�
  */
 export function subtaskSaver(cardId, { after = () => {}, onState = () => {}, row = () => null } = {}) {
   // cid → saver; "cid:field" → { v (as shown: a person for 負責), at (ms) } saved last / the value on its way
-  const savers = new Map(), base = new Map(), sent = new Map();
+  // mine: "cid:field" → { v, n } the value saved here last, and when (n: the number of saves until then)
+  const savers = new Map(), base = new Map(), sent = new Map(), mine = new Map();
+  let saves = 0;
   const k = (cid, f) => `${cid}:${f}`;
   const matchOf = (s, f) => (f === 'assignee' ? s.assignee?.username || null : s[f] ?? null);
   const toMatch = (f, v) => (f === 'assignee' ? (v && typeof v === 'object' ? v.username : v) || null : v);
@@ -42,12 +44,15 @@ export function subtaskSaver(cardId, { after = () => {}, onState = () => {}, row
   return {
     /** save body (one field) of subtask c; view: what to show meanwhile (a person for 負責); done(): saved */
     put(c, body, view = body, done = null) {
-      const fields = Object.keys(body), key = fields.join('+'), s = (row(c.id) || c).task;
+      const fields = Object.keys(body), key = fields.join('+'), s = (row(c.id) || c).task, asked = saves;
+      // what the change was made to: the value then, or the one saved here since; also when it is sent again much later (重試)
+      const seen = Object.fromEntries(fields.map(f => [f, base.has(k(c.id, f)) ? toMatch(f, base.get(k(c.id, f)).v) : matchOf(s, f)]));
+      const now = f => { const m = mine.get(k(c.id, f)); return m && m.n > asked ? toMatch(f, m.v) : seen[f]; };
       fields.forEach(f => sent.set(k(c.id, f), view[f]));
       const clear = () => fields.forEach(f => { if (sent.get(k(c.id, f)) === view[f]) sent.delete(k(c.id, f)); });
       of(c.id).put(key, { body, view,
-        match: () => Object.fromEntries(fields.map(f => [f, base.has(k(c.id, f)) ? toMatch(f, base.get(k(c.id, f)).v) : matchOf(s, f)])),
-        onOk: () => { const at = Date.now(); fields.forEach(f => base.set(k(c.id, f), { v: view[f], at })); clear(); after(c, true); done?.(); },
+        match: () => Object.fromEntries(fields.map(f => [f, now(f)])),
+        onOk: () => { const at = Date.now(), n = ++saves; fields.forEach(f => { base.set(k(c.id, f), { v: view[f], at }); mine.set(k(c.id, f), { v: view[f], n }); }); clear(); after(c, true); done?.(); },
         onFail: () => { clear(); after(c, false); },
         onDrop: () => { clear(); after(c, false); } });
     },
