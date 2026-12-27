@@ -399,9 +399,12 @@ for (const vue of [true, false]) {
       expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'pending', ids: [2, 5] }]]);
       await expect(page.locator('.drop-over')).toHaveCount(0);
       await take(page, item(page, '換機櫃'));                                                 // further down in its own column
-      const c = await col(page, 'ongoing').locator('.kb-card.is-project').boundingBox();
-      await page.mouse.move(c.x + c.width / 2, c.y + c.height - 6, { steps: 8 });
-      await page.mouse.move(c.x + c.width / 2, c.y + c.height - 4);
+      await expect(async () => {                                                             // the place shown moves the cards below it down: aimed at again until it is the last
+        const c = await col(page, 'ongoing').locator('.kb-card.is-project').boundingBox();
+        await page.mouse.move(c.x + c.width / 2, c.y + c.height - 6, { steps: 3 });
+        await page.mouse.move(c.x + c.width / 2, c.y + c.height - 4);
+        await expect(col(page, 'ongoing').locator('.kb-list > :not([hidden])').last()).toHaveClass(/kb-placeholder/, { timeout: 300 });
+      }).toPass();
       await drop(page);
       await expect(names(page, 'ongoing')).toHaveText(['機房搬遷', '換機櫃']);
       expect(s.sent[1]).toEqual(['POST /api/tasks/reorder', { status: 'ongoing', ids: [4, 1] }]);
