@@ -12,10 +12,8 @@ const groups = Object.entries(props.data.groups).map(([g, name]) => [name, Objec
 const preset = ref(groups.flatMap(([, l]) => l)[0]?.[0]);
 const editing = shallowRef(null);                 // { p } a service, { preset } a new one
 const edited = reactive({});                      // id → how often: what a test of it said is from before
-async function saved() {
-  const id = editing.value.p?.id;
+async function saved(id) {
   if (id) edited[id] = (edited[id] || 0) + 1;
-  editing.value = null;
   toast(_t('已儲存'));
   await props.reload();
 }

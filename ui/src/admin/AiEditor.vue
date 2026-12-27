@@ -9,8 +9,8 @@ import TextArea from '../parts/TextArea.vue';
 import TextBox from '../parts/TextBox.vue';
 import Toggle from '../parts/Toggle.vue';
 
-const props = defineProps({ p: Object, preset: String, data: Object, auth: Boolean });
-const emit = defineEmits(['close', 'saved']);
+const props = defineProps({ p: Object, preset: String, data: Object, auth: Boolean, onSaved: Function });      // onSaved: also when this was closed meanwhile
+const emit = defineEmits(['close']);
 const pre = props.p ? {} : props.data.presets[props.preset] || {};
 const start = props.p || {
   name: pre.label, kind: pre.kind, location: pre.location || 'cloud', billing: pre.billing || (pre.location === 'onprem' ? 'self_hosted' : 'token'), base_url: pre.base_url, model: pre.model,
@@ -34,7 +34,8 @@ async function save() {
   busy.value = true;
   try {
     await api(props.p ? `/api/ai/providers/${props.p.id}` : '/api/ai/providers', { method: props.p ? 'PUT' : 'POST', body: { values, api_key: key.value || (props.p && !forget.value ? null : '') } });     // null: as it is
-    emit('saved');
+    emit('close');
+    props.onSaved(props.p?.id);
   } catch (e) { toast(e.message, true); }
   busy.value = false;
 }

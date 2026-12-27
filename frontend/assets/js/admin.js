@@ -82,7 +82,23 @@
     TT.applyAppearance(state.settings);
     state.me = await TT.me();
     paintBrand();
-    buildRail();
+    const shown = PANELS.filter(p => !p.auth || state.me.auth), vue = window.TTVue?.has?.('frame') && TTProfile.vuePages && TTVue.place;
+    frame = vue && TTVue.place(document.querySelector('.shell'), 'frame', { settings: { ...state.settings }, me: state.me, groups: Object.keys(GROUPS).map(g => ({ title: GROUPS[g], pages: shown.filter(p => groupOf(p) === g) })), page: null, turn: 0, health: null });
+    if (!frame) buildRail();
+    healthBanner();
+    if (!frame) setupRail();
+
+    await Promise.all([loadTree(), loadIcons()]);
+    setupLinkDrop();
+    window.addEventListener('hashchange', route);
+    window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+    route();
+  });
+
+  let frame = false;                                            // the menu and the head of the page, made with Vue (ui/src/admin/frame)
+  const groupOf = p => PANELS.slice(0, PANELS.indexOf(p) + 1).findLast(x => x.group).group;
+  /** The rest of the menu before Vue: who is signed in, and the buttons at the bottom. */
+  function setupRail() {
     if (state.me.auth) {
       const host = el('div', { class: 'rail-user', id: 'rail-user' });
       $('rail').querySelector('.rail-foot').before(host);
@@ -92,7 +108,6 @@
         document.body.append(bar);
       }
     }
-    healthBanner();
 
     const themeBtn = $('theme-btn');
     themeBtn.before(TT.langButton());
@@ -110,13 +125,7 @@
       docs.innerHTML = svg('file');
       fetch('/docs', { method: 'HEAD', credentials: 'same-origin', redirect: 'manual' }).then(r => { docs.hidden = !r.ok; }).catch(() => {});
     }
-
-    await Promise.all([loadTree(), loadIcons()]);
-    setupLinkDrop();
-    window.addEventListener('hashchange', route);
-    window.addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
-    route();
-  });
+  }
 
   // ======================================================================
   // Drag a link from the browser (address bar / page / bookmark) to add it
@@ -217,8 +226,11 @@
 
   function paintBrand() {
     const s = state.settings;
-    $('rail-title').textContent = s.site_title || 'IPMS';
-    $('rail-mark').replaceChildren(tile({ icon: s.favicon, name: s.site_title || 'T', size: 34 }));
+    if (frame) frame.set({ settings: { ...s } });
+    else {
+      $('rail-title').textContent = s.site_title || 'IPMS';
+      $('rail-mark').replaceChildren(tile({ icon: s.favicon, name: s.site_title || 'T', size: 34 }));
+    }
     document.title = _t("{0} · 管理後台", s.site_title || 'IPMS');
     if (s.favicon) TT.setFavicon(s.favicon);
   }
@@ -280,9 +292,23 @@
     }
     state.dirty = false;
     currentPanel = panel.id;
-    document.querySelectorAll('.rail-item').forEach(a => a.classList.toggle('active', a.dataset.panel === panel.id));
-
     window.TTVue?.leave();                         // a page made with Vue ends here
+    if (frame) await frame.set({ page: panel, turn: ++turn }); else drawStage(panel);
+    const body = $('stage-body');
+    void body.offsetWidth;                         // empty, so the browser goes to the top: the page starts there
+
+    if (window.TTVue && TTProfile.vuePages && panel.id in VUE_PAGES && TTVue.show(body, panel.id, VUE_PAGES[panel.id]) !== false) return;      // false: it cannot be drawn, so the one below
+    ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
+       org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
+       reports: renderReports, tutorials: renderTutorials,
+       status: renderStatus, auth: () => renderSystem('auth'), tls: () => renderSystem('tls'), delivery: () => renderSystem('delivery'),
+       audit: renderAudit, sysinfo: renderSysinfo, versions: renderVersions, ai: renderAI })[panel.id]();
+  }
+  let turn = 0;
+
+  /** The head of a page, and room for the page, before Vue. */
+  function drawStage(panel) {
+    document.querySelectorAll('.rail-item').forEach(a => a.classList.toggle('active', a.dataset.panel === panel.id));
     const stage = $('stage');
     const head = el('header', { class: 'stage-head' },
       el('div', {},
@@ -293,13 +319,6 @@
     stage.replaceChildren(head, body);
     paintHealthBar();
     stage.classList.remove('enter'); void stage.offsetWidth; stage.classList.add('enter');
-
-    if (window.TTVue && TTProfile.vuePages && panel.id in VUE_PAGES && TTVue.show(body, panel.id, VUE_PAGES[panel.id]) !== false) return;      // false: it cannot be drawn, so the one below
-    ({ content: renderContent, home: renderHome, quick: renderQuick, icons: renderIcons, settings: renderSettings, backup: renderBackup, users: renderUsers,
-       org: () => TTOrg.render($('stage-body'), $('stage-actions'), { confirmDialog }),
-       reports: renderReports, tutorials: renderTutorials,
-       status: renderStatus, auth: () => renderSystem('auth'), tls: () => renderSystem('tls'), delivery: () => renderSystem('delivery'),
-       audit: renderAudit, sysinfo: renderSysinfo, versions: renderVersions, ai: renderAI })[panel.id]();
   }
 
   // ======================================================================
@@ -1357,7 +1376,7 @@
       { key: 'background', label: _t('背景'), type: 'seg', options: [['aurora', _t('戰術方格')], ['gradient', _t('方格（中央淡出）')], ['plain', _t('純色')]] },
       { key: 'density', label: _t('卡片密度'), type: 'seg', options: [['comfortable', _t('舒適')], ['compact', _t('緊湊')]] },
       { key: 'default_view', label: _t('預設顯示方式'), type: 'seg', options: [['grid', _t('格狀'), 'grid'], ['list', _t('清單'), 'list']] },
-      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('入口網站的側欄、頁首與搜尋面板、首頁、資料夾、「我的最愛」、「最近使用」、搜尋結果、「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」、卡片編輯視窗、任務視窗、選取、匯出與匯入、通知鈴、到期與過期提醒、日報、任務雷達、甘特圖的工具列與詳情面板、賈維斯、「AI 助理」、登入頁、戰情室與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
+      { key: 'vue_pages', label: _t('使用 Vue 新版頁面（試用）'), type: 'switch', hint: _t('入口網站的所有頁面與視窗、登入頁、戰情室與整個後台都已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效') },
     ] },
     { title: _t('頁首'), icon: 'monitor', fields: [
       { key: 'show_clock', label: _t('顯示時鐘'), type: 'switch' },
@@ -2373,6 +2392,7 @@
     paintHealthBar();
   }
   function paintHealthBar() {
+    if (frame) { frame.set({ health: state.health }); return; }
     document.querySelector('.health-bar')?.remove();
     const h = state.health;
     if (!h || !h.bad.length) return;

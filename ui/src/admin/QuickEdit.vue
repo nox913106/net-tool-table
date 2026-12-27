@@ -7,8 +7,8 @@ import Field from '../parts/Field.vue';
 import Switch from '../parts/Switch.vue';
 import TextBox from '../parts/TextBox.vue';
 
-const props = defineProps({ link: Object, given: Object, word: String, names: Array });       // given: { url, title } that was dropped; word: what a group is called here
-const emit = defineEmits(['close', 'saved']);
+const props = defineProps({ link: Object, given: Object, word: String, names: Array, onSaved: Function });       // given: { url, title } that was dropped; word: what a group is called here
+const emit = defineEmits(['close']);
 const l = props.link, form = reactive({ name: l?.name || props.given?.title || '', url: l?.url || props.given?.url || '', region: l?.region || '', sort: String(l?.sort_order ?? 0), active: l ? !!l.is_active : true });
 const box = ref(null), busy = ref(false);
 onMounted(() => box.value.$el.focus());
@@ -21,7 +21,7 @@ async function save() {
     await api(l ? `/api/auth-links/${l.id}` : '/api/auth-links', { method: l ? 'PUT' : 'POST', body: { region: form.region.trim(), name, url, sort_order: parseInt(form.sort, 10) || 0, is_active: form.active } });
     emit('close');
     toast(_t('已儲存'));
-    emit('saved');
+    props.onSaved();                               // also when this was closed meanwhile
   } catch (e) { toast(e.message, true); }
   finally { busy.value = false; }
 }

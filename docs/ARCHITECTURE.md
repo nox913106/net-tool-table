@@ -100,9 +100,9 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 
 ### 3.2 前端（部署時不需要建置）
 
-**Vue 試用中：**入口網站的所有頁面與視窗、側欄、頁首、搜尋面板、登入頁、戰情室與後台的每一頁改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
+**Vue 試用中：**入口網站的所有頁面與視窗、側欄、頁首、搜尋面板、同步狀態、登入頁、戰情室與整個後台（含左側選單）都改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。仍由 `frontend/assets/js` 畫的只有甘特圖的長條、頁首的時鐘與 IP。
 
-其餘前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
+讀取與儲存資料、換頁、拖曳新增等共用程式，以及舊版的頁面，是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
 
 第三方套件「一次性」打包，輸出物提交進 repo，伺服器與單機版都不需要 Node：
 
@@ -554,7 +554,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `common.js` | `TT` | api、el、esc、svg、toast、store、外觀／主題、PWA、me/userMenu/avatar/langButton、confirmDanger、topModal、richInput…；註冊 service worker | 可重用 |
 | `clock.js` | `TTClock` | 伺服器校時時鐘、ISO 週、netinfo | 選用 |
 | `help.js` + `help-zh.js` / `help-en.js` | `TTHelp` | 說明頁（6.8） | 架構可重用 |
-| `../vue/pages.js`、`admin.js`、`front.js`（登入頁、戰情室、連結單機版）、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`；`route()` 每次換頁先呼叫 `leave()`。`open(名稱, props)` 開一個疊在頁面上、換頁也留著的視窗（卡片編輯視窗、任務視窗、賈維斯、「AI 建議」、選取卡片的那一列、匯出與匯入、通知鈴、提醒、日報、任務雷達、搜尋面板）。`place(元素, 名稱, props)` 把一直都在的東西（側欄、頁首、訪客的提示、拖曳網址時的提示）畫進頁面上的一個元素，之後用傳回的 `set({ … })` 換內容。甘特圖的外框也是（`ui/src/gantt`），長條由 `gantt.js` 的 `TTGantt.chart()` 畫 | 可重用 |
+| `../vue/pages.js`、`admin.js`、`front.js`（登入頁、戰情室、連結單機版）、`shared.js`（原始碼 `ui/src`） | `TTVue` | 用 Vue 做的頁面：`show(view, 名稱, props)`、`leave()`；`route()` 每次換頁先呼叫 `leave()`。`open(名稱, props)` 開一個疊在頁面上、換頁也留著的視窗（卡片編輯視窗、任務視窗、賈維斯、「AI 建議」、選取卡片的那一列、匯出與匯入、通知鈴、提醒、日報、任務雷達、搜尋面板）。`place(元素, 名稱, props)` 把一直都在的東西（側欄、頁首、同步狀態、訪客的提示、拖曳網址時的提示；後台的選單與頁首）畫進頁面上的一個元素，之後用傳回的 `set({ … })` 換內容。甘特圖的外框也是（`ui/src/gantt`），長條由 `gantt.js` 的 `TTGantt.chart()` 畫 | 可重用 |
 | `login.js`、`link.js`、`apidocs.js` | — | 登入、連結核准、API 文件 | 可重用 |
 | `admin.js`、`admin-org.js` | `TTOrg` | 後台（6.10）、組織圖 | 可重用 |
 | `sync.js` | `TTSync` | 長輪詢即時更新；單機版同步狀態與衝突處理 | 設計可重用 |

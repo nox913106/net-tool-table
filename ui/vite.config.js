@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
@@ -23,11 +23,18 @@ const licences = () => ({
   },
 });
 
+/** A component is called after its file (BtnVue) instead of _sfc_main, which would be numbered anew by every build: see minifyInternalExports. */
+const names = () => ({
+  name: 'names',
+  enforce: 'post',
+  transform: (code, id) => (id.endsWith('.vue') ? { code: code.replaceAll('_sfc_main', `${basename(id, '.vue')}Vue`), map: null } : null),
+});
+
 export default defineConfig({
   root,
   publicDir: false,
   // pictures stay where the server has them (/assets/…)
-  plugins: [vue({ template: { transformAssetUrls: false } }), licences()],
+  plugins: [vue({ template: { transformAssetUrls: false } }), names(), licences()],
   // the pages use <script setup> only
   define: { __VUE_OPTIONS_API__: 'false', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
   build: {
@@ -39,7 +46,9 @@ export default defineConfig({
     rolldownOptions: {
       input: { pages: join(root, 'src/main.js'), admin: join(root, 'src/admin.js'), front: join(root, 'src/front.js') },
       // fixed names: the server sends no-cache, and sw.js lists them
-      output: { entryFileNames: '[name].js', chunkFileNames: '[name].js', codeSplitting: { groups: [{ name: 'vue', test: /node_modules/ }, { name: 'shared', test: /src/, minShareCount: 2 }] } },
+      // the files name what they take from each other in full: with short names, which are given anew by every build, a browser that has one file of another version
+      // would take one thing for another. Now it either fits, or the file does not run and the pages before Vue are shown.
+      output: { minifyInternalExports: false, entryFileNames: '[name].js', chunkFileNames: '[name].js', codeSplitting: { groups: [{ name: 'vue', test: /node_modules/ }, { name: 'shared', test: /src/, minShareCount: 2 }] } },
     },
   },
 });

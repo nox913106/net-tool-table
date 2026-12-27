@@ -13,6 +13,10 @@
   let st = null;
   let pill = null;
   let panel = null;
+  let vue = null;                                 // the button and all that opens from it, made with Vue (ui/src/sync/Sync.vue)
+  let asked = 0, shown = 0;                       // a state that was asked for before the one on screen does not replace it
+  const put = (s, turn = ++asked) => { if (turn < shown) return false; shown = turn; st = s; return true; };
+  const panelOpen = () => (vue ? vue.open : !!panel?.isConnected);
 
   // --------------------------------------------------------------- live board refresh
   async function watch() {
@@ -29,7 +33,7 @@
             if (window.TTBoard && TTBoard.refresh) TTBoard.refresh();
             if (window.TTPortal) TTPortal.reloadTree('live');
           }, Math.min(600, Math.max(0, first + 2000 - Date.now())));
-          if (panel && panel.isConnected) refreshStatus();
+          if (panelOpen()) refreshStatus();
         }
         since = r.seq;
       } catch {
@@ -80,6 +84,7 @@
   function pendingFile(item, open) {
     const id = item.id;
     if (!id) return;
+    if (vue) { vue.set({ file: { item, open, key: ++vue.files } }); return; }
     const msg = el('p', {});
     const bar = el('div', { class: 'sync-bar', hidden: true }, el('span', {}));
     const note = el('p', { class: 'hint' });
@@ -90,7 +95,7 @@
       el('div', { class: 'modal-body' }, el('div', { class: 'sync-file-name', text: item.name || '' }), msg, bar, note),
       el('div', { class: 'modal-foot' }, el('span', { class: 'spacer' }), closeB, now));
     const wrap = el('div', { class: 'modal sync-file' }, card);
-    let timer = null, gone = false;
+    let timer = null, gone = false, asking = false;
     const close = () => {
       gone = true; clearTimeout(timer); wrap.remove(); document.removeEventListener('keydown', onKey, true);
       if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open');
@@ -100,6 +105,7 @@
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
     closeB.addEventListener('click', close);
     const paint = r => {
+      if (gone) return;                                    // closed, or opened, while it was asked
       if (r.state === 'done') {
         if (window.TTBoard && TTBoard.refresh) TTBoard.refresh();
         if (!open || open() !== false) { close(); return; }
@@ -124,7 +130,7 @@
       note.textContent = r.linked && r.online === false ? _t('目前連不到伺服器，恢復連線後會自動下載。')
         : r.state === 'bad' ? '' : _t('下載完成後會自動開啟。');
       now.hidden = !r.linked || r.state === 'active';
-      now.disabled = false;
+      now.disabled = asking;
     };
     const poll = async () => {
       if (gone) return;
@@ -132,8 +138,9 @@
       if (!gone) timer = setTimeout(poll, 1000);
     };
     now.addEventListener('click', async () => {
-      now.disabled = true;
-      try { paint(await api(`/api/sync/client/file/${id}/now`, { method: 'POST' })); } catch (ex) { toast(ex.message, true); now.disabled = false; }
+      now.disabled = asking = true;
+      try { paint(await api(`/api/sync/client/file/${id}/now`, { method: 'POST' })); } catch (ex) { toast(ex.message, true); }
+      now.disabled = asking = false;
     });
     document.body.append(wrap);
     document.body.classList.add('modal-open');
@@ -151,12 +158,14 @@
   }
 
   async function refreshStatus() {
+    const turn = ++asked;
     try {
-      st = await api('/api/sync/client');
+      if (!put(await api('/api/sync/client'), turn)) return;
     } catch { return; }
+    if (vue) { vue.set({ st }); return; }
     paintPill();
     paintUpdate();
-    if (panel && panel.isConnected) panel.paint();
+    if (panel && panel.isConnected) TTBoard.afterPress(() => panel?.isConnected && panel.paint());         // a button that is held down stays until its click
   }
 
   // --------------------------------------------------------------- forced update (standalone copy)
@@ -186,7 +195,7 @@
       const again = el('button', { class: 'btn btn-primary', type: 'button', html: svg('refresh') + (state === 'failed' ? _t('重試更新') : _t('重新檢查')) });
       again.addEventListener('click', async () => {
         again.disabled = true;
-        try { st = await api('/api/sync/client/update', { method: 'POST' }); paintPill(); upKey = ''; paintUpdate(); }
+        try { put(await api('/api/sync/client/update', { method: 'POST' })); paintPill(); upKey = ''; paintUpdate(); }
         catch (ex) { toast(ex.message, true); again.disabled = false; }
       });
       if (state === 'installer' && u.installer) foot.append(el('a', { class: 'btn btn-ghost', href: u.installer, target: '_blank', rel: 'noopener', text: _t('下載完整安裝程式') }));
@@ -228,21 +237,37 @@
     if (!st.available) return;
     const right = document.querySelector('.topbar-right');
     if (!right) return;
+    mountVue(right);
+    if (!vue) drawPill(right);
+    let n = 0;
+    setInterval(() => {
+      n += 1;
+      const busy = st && (st.syncing || st.pending || (st.files && st.files.active && panelOpen()));
+      if (st && (busy || n % 3 === 0) && !document.hidden) refreshStatus();
+    }, 2000);
+  }
+
+  function mountVue(right) {
+    if (!window.TTProfile?.vuePages || !window.TTVue?.has?.('sync')) return;
+    const box = el('span', { class: 'vue-page sync-place' });
+    right.prepend(box);
+    const show = open => { vue.open = open; vue.set({ open }); if (open) refreshStatus(); };
+    const part = TTVue.place(box, 'sync', { st, open: false, file: null, kit: { take(s) { put(s); vue.set({ st }); }, refresh: refreshStatus, show, noFile: () => vue.set({ file: null }), awaitRestart } });
+    if (part) vue = { set: part.set, show, open: false, files: 0 };
+    else box.remove();
+  }
+
+  function drawPill(right) {
     pill = el('button', { class: 'sync-pill', type: 'button', 'aria-label': _t('同步狀態') });
     right.prepend(pill);
     pill.addEventListener('click', openPanel);
     paintPill();
     paintUpdate();
-    let n = 0;
-    setInterval(() => {
-      n += 1;
-      const busy = st && (st.syncing || st.pending || (st.files && st.files.active && panel && panel.isConnected));
-      if (st && (busy || n % 3 === 0) && !document.hidden) refreshStatus();
-    }, 2000);
   }
 
   // --------------------------------------------------------------- panel
   function openPanel() {
+    if (vue) { vue.show(true); return; }
     if (panel && panel.isConnected) return;
     const body = el('div', { class: 'modal-body sync-body' });
     const foot = el('div', { class: 'modal-foot' });
@@ -250,13 +275,14 @@
       el('div', { class: 'modal-card sync-card', role: 'dialog', 'aria-modal': 'true', 'aria-label': _t('伺服器同步') },
         el('div', { class: 'modal-head' }, el('h3', { html: svg('refresh') + _t('伺服器同步') })), body, foot));
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); if (!document.querySelector('.modal:not([hidden])')) document.body.classList.remove('modal-open'); };
-    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    const onKey = e => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.stopPropagation(); close(); } };          // not the Esc of an input method
     document.addEventListener('keydown', onKey, true);
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
     document.body.append(wrap);
     document.body.classList.add('modal-open');
     panel = wrap;
-    let logRows = null, form = null, loading = false;
+    let logRows = null, form = null, loading = false, status = null, rate = null, read = null, syncing = false;
+    const settling = new Set();                                               // conflicts that are being settled: not asked twice
 
     const closeBtn = () => { const b = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('關閉視窗') }); b.addEventListener('click', close); return b; };
 
@@ -300,7 +326,7 @@
                 const p = await api('/api/sync/client/connect/poll', { method: 'POST' });
                 if (p.pending) return;
                 clearInterval(timer);
-                st = p; paintPill(); paint();
+                put(p); paintPill(); paint();
                 toast(st.error ? _t('已連結，但同步失敗：') + st.error : _t('已連線，開始同步'), !!st.error);
                 setTimeout(() => location.reload(), 1200);
               } catch (ex) { clearInterval(timer); btn.disabled = false; err.textContent = ex.message; err.hidden = false; out.hidden = true; }
@@ -314,7 +340,7 @@
         go.disabled = true; err.hidden = true;
         go.innerHTML = svg('refresh') + _t('連線中…');
         try {
-          st = await api('/api/sync/client/connect', { method: 'POST', body: { server: server.value, username: user.value, password: pass.value, verify: verify.checked } });
+          put(await api('/api/sync/client/connect', { method: 'POST', body: { server: server.value, username: user.value, password: pass.value, verify: verify.checked } }));
           paintPill(); paint();
           toast(st.error ? _t('已連結，但同步失敗：') + st.error : _t('已連線，開始同步'), !!st.error);
           setTimeout(() => location.reload(), 1200);       // the board now works as this account (people, assignees, @)
@@ -327,14 +353,14 @@
       });
       go.setAttribute('form', 'sync-connect');
       f.id = 'sync-connect';
-      setTimeout(() => (st.server ? (user.value ? pass : user) : server).focus(), 30);
+      queueMicrotask(() => (st.server ? (user.value ? pass : user) : server).focus());          // as soon as it is in the window
       return { f, go };
     }
 
     function statusRows() {
       const v = look(st);
       const row = (k, val) => el('div', { class: 'sync-kv' }, el('span', { text: k }), val);
-      return el('div', { class: 'sync-status' },
+      const rows = [
         row(_t('狀態'), el('span', { class: 'sync-pill sync-inline ' + v.cls }, el('span', { class: 'sync-dot' }), el('span', { text: v.text }))),
         row(_t('伺服器'), el('span', { text: st.server })),
         row(_t('帳號'), el('span', { text: _t('{0}（{1}）', st.user.display_name || st.user.username, st.user.username) })),
@@ -342,26 +368,31 @@
         st.error ? row(_t('訊息'), el('span', { class: 'sync-err-text', text: st.error })) : null,
         st.files && (st.files.left || st.files.bad) ? row(_t('附件'), el('span', { class: 'sync-files' },
           el('span', { text: filesText(st.files) }),
-          st.files.active ? el('div', { class: 'sync-bar' }, el('span', { style: { width: pct(st.files.active.done, st.files.active.size) + '%' } })) : null)) : null,
-        el('div', { class: 'sync-kv sync-kv-rate' }, el('span', { text: _t('下載速度') }), rateSelect()));
+          st.files.active ? el('div', { class: 'sync-bar' }, el('span', { style: { width: pct(st.files.active.done, st.files.active.size) + '%' } })) : null)) : null].filter(Boolean);
+      // the speed is not made again: its list may be open, or have the focus
+      if (!status) { rate = rateSelect(); status = el('div', { class: 'sync-status' }, el('div', { class: 'sync-kv sync-kv-rate' }, el('span', { text: _t('下載速度') }), rate)); }
+      while (status.children.length > 1) status.firstChild.remove();
+      status.prepend(...rows);
+      rate.paint();
+      return status;
     }
 
     // the attachment speed cap of this copy: 「自動」 has no cap on the office network and keeps a VPN tunnel from
     // filling up (app/netkind.py tells which; help: 單機版與同步)
     function rateSelect() {
-      const sel = el('select', { class: 'select input-sm sync-rate', 'aria-label': _t('附件下載速度'), dataset: { keep: '1' } },
+      const sel = el('select', { class: 'select input-sm sync-rate', 'aria-label': _t('附件下載速度') },
         [['auto', _t('自動（內網不限速、VPN 2 MB/s）')], ['1m', '1 MB/s'], ['512k', '512 KB/s'], ['off', _t('不限速')]]
           .map(([v, l]) => el('option', { value: v, text: l })));
-      sel.value = (st.files && st.files.rate) || 'auto';
-      const now = el('small', { class: 'sync-net', text: netText() });
+      const now = el('small', { class: 'sync-net' });
+      const paint = () => { sel.value = (st.files && st.files.rate) || 'auto'; now.textContent = netText(); };
       sel.addEventListener('change', async () => {
         try {
-          st = await api('/api/sync/client/rate', { method: 'POST', body: { rate: sel.value } });
-          now.textContent = netText();
+          put(await api('/api/sync/client/rate', { method: 'POST', body: { rate: sel.value } }));
           toast(_t('已更新附件下載速度'));
         } catch (ex) { toast(ex.message, true); }
+        paint();
       });
-      return el('span', { class: 'sync-files' }, sel, now, el('small', { class: 'hint', text: _t('附件在背景逐一下載，中斷後從斷點接續。') }));
+      return Object.assign(el('span', { class: 'sync-files' }, sel, now, el('small', { class: 'hint', text: _t('附件在背景逐一下載，中斷後從斷點接續。') })), { paint });
     }
 
     /** 目前：內網，不限速 / VPN，最高 2 MB/s / 無法判斷 … (+ who decided; a manual choice applies as chosen) */
@@ -390,15 +421,18 @@
       if (!open.length) box.append(el('p', { class: 'hint', text: _t('沒有衝突。兩邊改了同一個欄位時，會先套用時間較晚的修改，兩個版本都留在這裡讓你選。') }));
       open.forEach(r => {
         const pick = keep => async () => {
+          settling.add(r.id);
+          mineBtn.disabled = theirsBtn.disabled = true;
           try {
             await api('/api/sync/client/resolve', { method: 'POST', body: { id: r.id, keep } });
             toast(keep === 'mine' ? _t('已改回你的版本，會同步到伺服器') : _t('已保留對方的版本'));
             await loadLog(); refreshStatus();
             window.TTBoard && TTBoard.refresh && TTBoard.refresh();
-          } catch (ex) { toast(ex.message, true); }
+          } catch (ex) { toast(ex.message, true); settling.delete(r.id); paint(); }
         };
         const mineBtn = el('button', { class: 'btn btn-sm', type: 'button', text: _t('用我的') });
         const theirsBtn = el('button', { class: 'btn btn-sm', type: 'button', text: _t('用對方的') });
+        mineBtn.disabled = theirsBtn.disabled = settling.has(r.id);
         mineBtn.addEventListener('click', pick('mine'));
         theirsBtn.addEventListener('click', pick('theirs'));
         const ver = (label, val, who) => el('div', { class: 'sync-ver' + (r.winner === who ? ' is-now' : '') },
@@ -435,27 +469,27 @@
         return;
       }
       form = null;
-      const a = document.activeElement;
-      if (a && a.dataset && a.dataset.keep && body.contains(a)) return;     // an open list would close on a repaint
-      if (logRows === null && !loading) loadLog();
-      const now = el('button', { class: 'btn btn-primary', type: 'button', html: svg('refresh') + _t('立即同步') });
+      if ((logRows === null || read !== st.conflicts) && !loading) { read = st.conflicts; loadLog(); }           // another conflict: it is on the list
+      const now = el('button', { class: 'btn btn-primary', type: 'button', html: svg('refresh') + (syncing ? _t('同步中…') : _t('立即同步')) });
       const off = el('button', { class: 'btn btn-ghost btn-danger', type: 'button', text: _t('中斷連線') });
-      now.disabled = !!st.syncing;
+      now.disabled = syncing || !!st.syncing;
       now.addEventListener('click', async () => {
-        now.disabled = true; now.innerHTML = svg('refresh') + _t('同步中…');
+        now.disabled = syncing = true; now.innerHTML = svg('refresh') + _t('同步中…');
         try {
-          st = await api('/api/sync/client/now', { method: 'POST' });
+          put(await api('/api/sync/client/now', { method: 'POST' }));
+          syncing = false;
           paintPill();
           toast(st.online === false ? _t('連不到伺服器，修改會保留到恢復連線') : st.error ? st.error : _t('同步完成'), st.online === false || !!st.error);
           await loadLog();
-        } catch (ex) { toast(ex.message, true); paint(); }
+        } catch (ex) { syncing = false; toast(ex.message, true); paint(); }
       });
       off.addEventListener('click', async () => {
         if (!confirm(_t('中斷和伺服器的連線？\n這台電腦上的資料會保留，之後可以重新連線。') + (st.pending ? _t("\n注意：還有 {0} 筆修改沒送出，重新連線後才會送出。", st.pending) : ''))) return;
-        st = await api('/api/sync/client/disconnect', { method: 'POST' });
+        try { put(await api('/api/sync/client/disconnect', { method: 'POST' })); } catch (ex) { toast(ex.message, true); return; }
         paintPill(); paint();
       });
-      body.replaceChildren(statusRows(), conflictList());
+      const s = statusRows(), log = conflictList();
+      if (s.parentNode === body) { while (s.nextSibling) s.nextSibling.remove(); body.append(log); } else body.replaceChildren(s, log);
       foot.replaceChildren(off, el('span', { class: 'spacer' }), closeBtn(), now);
     }
     panel.paint = paint;

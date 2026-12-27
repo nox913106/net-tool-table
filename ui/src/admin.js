@@ -6,6 +6,7 @@ import Auth from './admin/Auth.vue';
 import Backup from './admin/Backup.vue';
 import Content from './admin/content/Content.vue';
 import Delivery from './admin/Delivery.vue';
+import Frame from './admin/frame/Frame.vue';
 import Home from './admin/settings/Home.vue';
 import Icons from './admin/Icons.vue';
 import Org from './admin/org/Org.vue';
@@ -21,5 +22,5 @@ import Versions from './admin/Versions.vue';
 
 provide({
   ai: Ai, audit: Audit, auth: Auth, backup: Backup, content: Content, delivery: Delivery, home: Home, icons: Icons, org: Org, quick: Quick, reports: Reports, settings: Settings, status: Status,
-  sysinfo: SysInfo, tls: Tls, tutorials: Tutorials, users: Users, versions: Versions,
+  frame: Frame, sysinfo: SysInfo, tls: Tls, tutorials: Tutorials, users: Users, versions: Versions,
 });

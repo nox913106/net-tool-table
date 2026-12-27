@@ -3,7 +3,7 @@
    false: the page could not be drawn, and the script shows the one before it instead (the switch that goes back to those is on such a page itself).
    Their route() calls TTVue.leave() before every page change: the other pages only replace what is in the view, which would
    leave the Vue page running. */
-import { createApp, h, shallowReactive } from 'vue';
+import { createApp, h, nextTick, shallowReactive } from 'vue';
 
 export default function provide(pages) {
   let app = null;
@@ -45,7 +45,7 @@ export default function provide(pages) {
   }
 
   /** A part around the page (the menu, the bar at the top), in place of what the HTML has in `host`: it stays over all page changes.
-      → { set }, which gives it new values; false: what was there is back, for the script to fill in. */
+      → { set }, which gives it new values (a promise of their being on the page); false: what was there is back, for the script to fill in. */
   function place(host, name, props) {
     if (!Object.hasOwn(pages, name)) return false;
     const was = [...host.childNodes], now = shallowReactive({ ...props });
@@ -53,7 +53,7 @@ export default function provide(pages) {
     let failed = false;
     part.config.errorHandler = e => { failed = true; reportError(e); };
     part.mount(host);
-    if (!failed) return { set(next) { Object.assign(now, next); } };
+    if (!failed) return { set(next) { Object.assign(now, next); return nextTick(); } };
     part.unmount();
     host.replaceChildren(...was);
     return false;

@@ -203,6 +203,22 @@ for (const vue of [true, false]) {
       expect(s.sent.length).toBe(3);
     });
 
+    test('closed while it is being saved: the list shows it all the same, and what was opened meanwhile stays', async ({ page }) => {
+      const wait = later(), s = await open(page, { 'PUT /api/ai/providers/2': () => wait.promise }), d = dialog(page);
+      await start(page, button(row(page, '雲端甲'), '編輯'));
+      await field(d, '名稱').fill('雲端二');
+      await button(d, '儲存').click();
+      await page.keyboard.press('Escape');
+      await expect(d).toHaveCount(0);
+      await start(page, button(page, '新增服務'));
+      await field(d, '名稱').fill('另一個');
+      s.answers['GET /api/ai'] = AI({ providers: SERVICES().map(x => (x.id === 2 ? { ...x, name: '雲端二' } : x)) });
+      wait.now({ ok: true });
+      await toast(page, '已儲存');
+      await expect(row(page, '雲端二')).toBeVisible();
+      await expect(field(d, '名稱')).toHaveValue('另一個');
+    });
+
     test('a new key counts more than removing the old one', async ({ page }) => {
       older();
       const s = await open(page, { 'PUT /api/ai/providers/2': { ok: true } }), d = dialog(page);

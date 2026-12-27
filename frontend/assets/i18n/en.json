@@ -42,6 +42,7 @@
  "<span>返回入口</span>": "<span>Back to portal</span>",
  "<span>連線中…</span>": "<span>Connecting…</span>",
  "<span>還沒有任何 AD 帳號是管理員。請到「帳號管理」至少指定一位 AD 管理員；本機管理員帳號只留作緊急使用。</span>": "<span>No AD account is an administrator yet. Go to “Accounts” and make at least one AD account an administrator; keep the local administrator for emergencies only.</span>",
+ "還沒有任何 AD 帳號是管理員。請到「帳號管理」至少指定一位 AD 管理員；本機管理員帳號只留作緊急使用。": "No AD account is an administrator yet. Go to “Accounts” and make at least one AD account an administrator; keep the local administrator for emergencies only.",
  "<span>首頁</span>": "<span>Home</span>",
  "@協作": "@collaborator",
  "AD 帳號": "AD account",
@@ -2908,5 +2909,5 @@
  "下載失敗": "Download failed",
  "下載沒有完成：{0}": "The download did not finish: {0}",
  "使用 Vue 新版頁面（試用）": "Use the new Vue pages (trial)",
- "入口網站的側欄、頁首與搜尋面板、首頁、資料夾、「我的最愛」、「最近使用」、搜尋結果、「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」、卡片編輯視窗、任務視窗、選取、匯出與匯入、通知鈴、到期與過期提醒、日報、任務雷達、甘特圖的工具列與詳情面板、賈維斯、「AI 助理」、登入頁、戰情室與整個後台已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效": "The menu, the bar at the top and the search panel of the portal, the home page, folders, Favorites, Recent, search results, Help, Tutorial videos, Weekly Review, Projects, My work, the page of one project, History, the task board, the card editor, the task window, selecting, exporting and importing, the bell, the reminders of due and overdue cards, the daily report, the task radar, the toolbar and the details of the Gantt chart, Jarvis, AI assistant, the sign-in page, the progress board and the whole administration are now made with Vue; they look and work the same as before. If a new page has a problem, turn this off to go back to the previous one. Takes effect after reloading the page"
+ "入口網站的所有頁面與視窗、登入頁、戰情室與整個後台都已改用 Vue 重做，外觀和功能與舊版相同。新版有問題時關閉，就會回到舊版；重新整理頁面後生效": "All pages and windows of the portal, the sign-in page, the progress board and the whole administration have been rebuilt with Vue; they look and work as before. If something is wrong with the new ones, switch this off to go back to the previous version. Takes effect after the page is reloaded"
 }

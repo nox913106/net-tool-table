@@ -152,6 +152,22 @@ for (const vue of [true, false]) {
           ['PUT /api/auth-links/3', { region: '', name: '丙', url: 'https://q3.example.com', sort_order: 0, is_active: false }]]);
       });
 
+      test('closed while it is being saved: the list shows it all the same, and what was opened meanwhile stays', async ({ page }) => {
+        const wait = later(), s = await open(page, { 'PUT /api/auth-links/3': () => wait.promise }), d = dialog(page);
+        await row(page, '丙').getByTitle('編輯').click();
+        await field(d, '名稱').fill('丙二');
+        await button(d, '儲存').click();
+        await page.keyboard.press('Escape');
+        await expect(d).toHaveCount(0);
+        await button(page, '新增連結').click();
+        await field(d, '名稱').fill('另一個');
+        s.answers['GET /api/auth-links/all'] = [{ ...LINKS[2], name: '丙二' }];
+        wait.now(OK);
+        await toast(page, '已儲存');
+        await expect(row(page, '丙二')).toBeVisible();
+        await expect(field(d, '名稱')).toHaveValue('另一個');
+      });
+
       test('two clicks make one', async ({ page }) => {
         older();
         const wait = later(), s = await open(page, { 'POST /api/auth-links': () => wait.promise }), d = dialog(page);

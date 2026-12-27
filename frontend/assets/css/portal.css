@@ -1582,10 +1582,10 @@ body.kb-selecting .view { padding-bottom: 140px; }   /* the last cards scroll cl
   .topbar { gap: 6px; padding: 0 10px; }
   .topbar-right { gap: 0; min-width: 0; }
   .menu-btn, .brand, .search-trigger, .topbar-right > :not(.sync-pill) { flex: none; }
-  .topbar-right > .sync-pill { flex: 0 1 auto; min-width: 30px; }
+  .topbar-right .sync-pill { flex: 0 1 auto; min-width: 30px; }
   .topbar .icon-btn { width: 34px; }
   .topbar .user-btn { padding: 0 2px; gap: 0; }
-  .topbar-right > .sync-pill .sync-conf { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-right .sync-pill .sync-conf { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* ---------------------------------------------------------------- server sync (standalone copy) */
@@ -1606,7 +1606,7 @@ body.kb-selecting .view { padding-bottom: 140px; }   /* the last cards scroll cl
 .sync-inline { cursor: default; height: 26px; }
 @keyframes sync-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .sync-pill.is-busy .sync-dot { animation: none; } }
-@media (max-width: 720px) { .topbar-right > .sync-pill .sync-text { display: none; } .topbar-right > .sync-pill { padding: 0 10px; } }
+@media (max-width: 720px) { .topbar-right .sync-pill .sync-text { display: none; } .topbar-right .sync-pill { padding: 0 10px; } }
 
 .modal-card.sync-card { width: min(640px, 100%); }
 .sync-form { display: flex; flex-direction: column; gap: 12px; }

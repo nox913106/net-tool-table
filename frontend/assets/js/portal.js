@@ -130,7 +130,7 @@
 
   const menu = { phone: false, folded: false, open: false, press() {} };       // what the button of the menu shows, and does
   function setupBar() {
-    const s = state.settings, pill = document.querySelector('.sync-pill');       // sync.js may have put it there already
+    const s = state.settings, pill = document.querySelector('.sync-place, .sync-pill');       // sync.js may have put it there already
     topbar = place(document.querySelector('.topbar'), 'topbar', { settings: s, me: state.me, menu: { ...menu }, bell: null, find: openPalette, ring: btn => TTBoard.pressBell(btn) });
     if (!topbar) drawBar();
     else if (pill) document.querySelector('.topbar-right').prepend(pill);
