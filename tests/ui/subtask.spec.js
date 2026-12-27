@@ -159,6 +159,7 @@ for (const vue of [true, false]) {
 
   test(`card editor ${vue ? 'made with Vue' : 'before'}: a status chosen from the opened list shows at once, also where no pointer-up follows`, async ({ page, api, name }) => {
     await startWith(page, { vue_pages: vue });
+    await page.addInitScript(() => { const later = setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 1500 ? 0 : later(f, ms, ...a)); });      // the page would draw 1.5 s after a press that never ends (board-core.js): it must not need that
     const c = await api.card(name);
     const s = await api.sub(c, '甲');
     const ed = await openEditor(page, name);
@@ -167,7 +168,7 @@ for (const vue of [true, false]) {
     await page.mouse.move(q.x + 9, q.y + 9);
     await page.mouse.down();                                            // as some systems leave it once the list is open
     await box.selectOption('ongoing');
-    await expect(ed.locator(`.kb-ed-trow[data-id="${s}"] .kb-ed-tst`)).toHaveText('進行中', { timeout: 1200 });
+    await expect(ed.locator(`.kb-ed-trow[data-id="${s}"] .kb-ed-tst`)).toHaveText('進行中');
     await expect(box).toHaveValue('ongoing');
     await page.mouse.up();
   });

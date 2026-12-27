@@ -258,12 +258,13 @@ export function openNavigator(card, startPath = []) {
   let askedSeq = 0, shownSeq = 0, lastSig = null;
   const sigOf = t => (t ? JSON.stringify([t.comments, t.subtasks || null, t.updated_at || null]) : null);
   async function loadComments(force = false) {
-    const my = ++askedSeq;
+    const my = ++askedSeq, says = sigOf(find(nav.card.id));
     try {
       const at = Date.now();
       const list = await api(base);
       if (my < shownSeq || !wrap.isConnected) return;
       shownSeq = my;
+      lastSig = says;                                                  // as the card was before they were asked for: what came after it is not in them for certain
       nav.threads = list; nav.fetchedAt = Date.now();
       sv.fresh(at);
       for (const [k, b] of descBase) if (b.at < at) descBase.delete(k);
@@ -286,19 +287,20 @@ export function openNavigator(card, startPath = []) {
     try {
       const fresh = await reread(nav.card.id);
       nav.card = fresh;
-      lastSig = sigOf(fresh);
       paintAll();
     } catch { /* the board's reload brings it */ }
   }
+  /** the card first, so that nothing somebody else adds between the two is taken for shown */
+  async function both(force) { await refreshCard(); await loadComments(force); }
   let soonT = null, boardT = null;
   function boardSoon() {
     clearTimeout(boardT);
     boardT = setTimeout(() => load(true).catch(() => {}), 1000);          // onTasks then sees what somebody else changed meanwhile
   }
   /** after a field was saved: the items (150 ms), the card, the board (1 s) */
-  function soon() { clearTimeout(soonT); soonT = setTimeout(() => { loadComments(); refreshCard(); }, 150); boardSoon(); }
+  function soon() { clearTimeout(soonT); soonT = setTimeout(both, 150); boardSoon(); }
   /** after adding, deleting, a comment or the timer: now */
-  async function refreshNow(force = true) { clearTimeout(soonT); await Promise.all([loadComments(force), refreshCard()]); boardSoon(); }
+  async function refreshNow(force = true) { clearTimeout(soonT); await both(force); boardSoon(); }
   Object.assign(nav, { people, base, drafts, sending, uploads, descSent, descBase, cardNow, hist, stText, short, subs, byId, kids, codeOf, parentOf, below, V,
     titleOf, nameOf, lateOf, roll, treeMinutes, canAdd, isField, sv, bodySv, put, kit, full, detail, wrap, flash, paintAll, go, focusCur, soon, refreshNow });
   windowLists(nav);
@@ -474,5 +476,5 @@ export function openNavigator(card, startPath = []) {
   detail.append(el('p', { class: 'kb-nav-empty', text: _t('載入中…') }));
   Object.assign(nav, { requestClose });
   paintHead();
-  loadComments(true).then(() => { lastSig = sigOf(find(nav.card.id)); });
+  loadComments(true);
 }

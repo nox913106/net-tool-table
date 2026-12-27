@@ -81,6 +81,16 @@ function bothVersions(tests) {
   }
 }
 
+/** Somebody else changes the card between the two answers that are read after a save here: its comments as they were before, the card itself as it is after. → a function to await, once that save was made */
+async function betweenReads(page, card, change) {
+  let on, go;
+  const reached = new Promise(r => { on = r; }), until = new Promise(r => { go = r; });
+  await page.route('**/api/sync/wait*', () => {});                          // no word from the server: only what is read after the save can show it
+  await page.route(`**/api/tasks/${card}/comments`, async r => { if (r.request().method() !== 'GET') return r.fallback(); const a = await r.fetch(); on(); await until; await r.fulfill({ response: a }); });
+  await page.route(`**/api/tasks/${card}`, async r => { if (r.request().method() !== 'GET') return r.fallback(); on(); await until; await r.fallback(); });
+  return async () => { await reached; await page.waitForTimeout(300); await change(); go(); };
+}
+
 /** What the page asks the server to change on the cards, from now on: [['PUT /api/tasks/12', body], …] */
 function sentBy(page) {
   const sent = [];
@@ -176,4 +186,4 @@ const focusAfter = button => button.evaluate(async b => {
   return document.activeElement.closest('label')?.querySelector('.field-label')?.textContent ?? document.activeElement.tagName;
 });
 
-module.exports = { VUE_DIALOG, focusAfter, test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, nextSave, chineseInput };
+module.exports = { VUE_DIALOG, focusAfter, test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, betweenReads, nextSave, chineseInput };

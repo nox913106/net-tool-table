@@ -39,21 +39,23 @@ export function makeItems({ kit, id, turn, style, signature, show, onCard, faile
     turn.value++;
   }
   async function load() {
-    const my = ++asked, since = Date.now();
+    const my = ++asked, since = Date.now(), says = signature(kit.find(id));
     try {
       const list = await api(`/api/tasks/${id}/comments`);
       if (stopped || my < shownNo) return;                           // older than what is shown
       shownNo = my;
+      sig = says;                                                    // as the card was before they were asked for: what came after it is not in them for certain
       show(list, since);
     } catch (e) { if (!stopped) failed(e); }
   }
   async function refreshCard() {
     try {
       const x = await kit.reread(id);
-      sig = signature(x);
       if (!stopped) onCard(x);
     } catch { /* the board brings it */ }
   }
+  /** the card first, so that nothing somebody else adds between the two is taken for shown */
+  async function both() { await refreshCard(); await load(); }
   function boardSoon() {
     clearTimeout(boardT);
     boardT = setTimeout(() => kit.load(true).catch(() => {}), 1000);      // sync() then sees what somebody else changed meanwhile
@@ -61,17 +63,17 @@ export function makeItems({ kit, id, turn, style, signature, show, onCard, faile
   /** after a field was saved: the items and the card in a moment, then the board */
   function soon() {
     clearTimeout(soonT);
-    soonT = setTimeout(() => { load(); refreshCard(); }, 150);
+    soonT = setTimeout(both, 150);
     boardSoon();
   }
-  async function refreshNow() { clearTimeout(soonT); await Promise.all([load(), refreshCard()]); boardSoon(); }
-  async function reloadAll() { await Promise.all([load(), kit.load(true).catch(() => {})]); sig = signature(kit.find(id)); }
+  async function refreshNow() { clearTimeout(soonT); await both(); boardSoon(); }
+  async function reloadAll() { await Promise.all([both(), kit.load(true).catch(() => {})]); }
 
   return {
     all, fetchedAt, tree, byId, kidsOf, below, upward, code, saver, view, titleOf, take, load, soon, refreshNow, reloadAll,
     /** the card was changed elsewhere: read its comments if it says that they changed */
     sync(x) { const s = signature(x); if (s !== sig) { sig = s; load(); } },
-    start() { load().then(() => { sig = signature(kit.find(id)); }); },
+    start() { load(); },
     stop() { stopped = true; clearTimeout(soonT); clearTimeout(boardT); },
   };
 }

@@ -1,5 +1,5 @@
 /* The subtasks in the card editor: figures, filters, the tree, adding, renaming, ordering, the open row. One subtask's own fields: subtask.spec.js. */
-const { test, expect, day, openEditor, startWith, bothVersions, sentBy, nextSave } = require('./app');
+const { test, expect, day, openEditor, startWith, bothVersions, sentBy, nextSave, betweenReads } = require('./app');
 
 const rows = ed => ed.locator('.kb-ed-trow');
 const titles = ed => ed.locator('.kb-ed-trow .kb-ed-ttitle').allTextContents();
@@ -214,6 +214,19 @@ bothVersions(vue => {
     await expect(line(ed, a)).toHaveText('甲的留言');
     await ed.locator('.kb-ed-x').click();
     await expect(page.getByRole('alertdialog')).toContainText('有尚未儲存或送出的內容');
+  });
+
+  test('added by somebody else while what a save changed is being read, it shows too', async ({ page, api, name }) => {
+    const c = await api.card(name), a = await api.sub(c, '甲');
+    const win = await openEditor(page, name);
+    await at(win, `title:${a}`).click();
+    await page.waitForTimeout(1500);                         // what is read when it opens is over
+    const meanwhile = await betweenReads(page, c, () => api.sub(c, '別人的'));
+    await win.locator(`[data-k="est:${a}"]`).fill('2');
+    await win.locator(`[data-k="est:${a}"]`).press('Enter');
+    await meanwhile();
+    if (!vue) { await page.waitForTimeout(1500); await win.locator('.kb-ed-label').click(); }              // the one before does not draw while a box has the focus
+    await expect(win.getByText('別人的').first()).toBeVisible();
   });
 
   test('added by somebody else right after a field was saved here, it shows too', async ({ page, api, name }) => {

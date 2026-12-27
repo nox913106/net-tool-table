@@ -82,7 +82,7 @@ export function cardThreads(dlg) {
   const busyTyping = () => !!(th.replyEl?.isConnected || th.editEl?.isConnected || prompt || th.renaming != null || typing()
     || [...drafts.values()].some(v => String(v ?? '').trim()) || cmtList.contains(document.activeElement));
   /** Comments and the board together (the board's answer must not fetch the comments a second time). */
-  const reloadAll = async () => { await Promise.all([loadComments(true), load(true).catch(() => {})]); lastSig = sigOf(find(dlg.task.id)); };
+  const reloadAll = async () => { await Promise.all([both(true), load(true).catch(() => {})]); };
   const subPut = async (c, body) => {
     try { await api(`/api/tasks/${dlg.task.id}/comments/${c.id}/task`, { method: 'PUT', body }); }
     catch (e) { toast(e.message, true); }
@@ -90,6 +90,8 @@ export function cardThreads(dlg) {
   };
 
   // after a subtask save: the rows (150 ms), the card for its status and dates, the board (1 s)
+  /** the card first, so that nothing somebody else adds between the two is taken for shown */
+  async function both(force) { await refreshCard(); await loadComments(force); }
   let soonT = null, boardT = null;
   function boardSoon() {
     clearTimeout(boardT);
@@ -97,18 +99,16 @@ export function cardThreads(dlg) {
   }
   function soon() {
     clearTimeout(soonT);
-    soonT = setTimeout(() => { loadComments(); refreshCard(); }, 150);
+    soonT = setTimeout(both, 150);
     boardSoon();
   }
   async function refreshCard() {
     try {
-      const fresh = await reread(dlg.task.id);
-      lastSig = sigOf(fresh);
-      applyFresh(fresh);
+      applyFresh(await reread(dlg.task.id));
     } catch { /* the board's reload brings it */ }
   }
   /** after adding, ordering, deleting or the timer: the rows and the card now, the board in a moment */
-  async function refreshNow(force = true) { await Promise.all([loadComments(force), refreshCard()]); boardSoon(); }
+  async function refreshNow(force = true) { await both(force); boardSoon(); }
   const subSv = subtaskSaver(dlg.task.id, { after: (c, ok) => (ok ? soon() : paintSubs(true)), onState: () => paintStatus(), row: id => byId(id) });
   const kit = {
     saver: subSv, people: !!meInfo.people, drafts,
@@ -176,12 +176,13 @@ export function cardThreads(dlg) {
 
   let askedSeq = 0, shownSeq = 0;      // an answer older than the one already shown is dropped
   async function loadComments(force = false) {
-    const my = ++askedSeq;
+    const my = ++askedSeq, says = sigOf(find(dlg.task.id));
     try {
       const asked = Date.now();
       const list = await api(`/api/tasks/${dlg.task.id}/comments`);
       if (my < shownSeq) return;
       shownSeq = my;
+      lastSig = says;                                                      // as the card was before they were asked for: what came after it is not in them for certain
       th.allThreads = list;
       threadsList = th.allThreads.filter(c => !c.task_parent_id);          // subtasks of subtasks: under their parent
       fetchedAt = Date.now();
@@ -220,14 +221,16 @@ export function cardThreads(dlg) {
     el('p', { class: 'kb-ed-hint', text: _t('子任務的留言留在各子任務裡，這裡只放整張卡片的討論。') }));
   subsBox.append(el('p', { class: 'kb-ed-muted', text: _t('載入中…') }));
   Object.assign(th, { paint });
-  loadComments().then(() => { lastSig = sigOf(find(dlg.task.id)); });
+  let behind = false;
+  for (const x of [subsBox, cmtBox]) x.addEventListener('focusout', () => setTimeout(() => { if (behind && x.isConnected && !busyTyping()) { behind = false; loadComments(); } }, 0));
+  loadComments();
 
   return {
     subsBox, cmtBox, addFiles: addCommentImages,
     count: () => (th.loaded ? threadsList.filter(c => !c.task).length : null),
     reload: reloadAll,
-    /** a change made elsewhere (another person, portable sync): fetch the comments again */
-    sync(fresh) { const s = sigOf(fresh); if (s !== lastSig && !busyTyping()) { lastSig = s; loadComments(); } },
+    /** a change made elsewhere (another person, portable sync): fetch the comments again, or once the box being typed in is left */
+    sync(fresh) { const s = sigOf(fresh); behind = s !== lastSig && busyTyping(); if (s !== lastSig && !behind) { lastSig = s; loadComments(); } },
     hasDraft: () => !!(input.value.trim() || pending.length || (th.replyEl?.isConnected && th.replyEl.value.trim() && th.replyEl.value.trim() !== (th.replyTo?.mention ? `@${th.replyTo.mention}` : ''))
       || (th.editEl?.isConnected && th.editEl.value !== th.editEl.orig) || prompt
       || [...drafts.entries()].some(([k, v]) => /^(cmt|add|ren):|^newtop$/.test(k) && String(v ?? '').trim())),

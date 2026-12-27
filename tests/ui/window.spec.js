@@ -1,6 +1,6 @@
 /* The task window: the columns, going from item to item, the search, the fields of an item, its description. What is beside them, and the
    comments: window-sides.spec.js. */
-const { test, expect, day, openBoard, openWindow, fits, startWith, bothVersions, rightVersion, sentBy, nextSave, chineseInput } = require('./app');
+const { test, expect, day, openBoard, openWindow, fits, startWith, bothVersions, rightVersion, sentBy, nextSave, chineseInput, betweenReads } = require('./app');
 
 const at = (win, k) => win.locator(`[data-k="${k}"]`);
 const list = (win, col) => win.locator(`.kb-nav-${col} .kb-nav-row .kb-nav-rtitle`);
@@ -829,6 +829,17 @@ bothVersions(vue => {
       expect(out, 'elements sticking out of the box').toEqual([]);
     });
   }
+
+  test('added by somebody else while what a save changed is being read, it shows too', async ({ page, api, name }) => {
+    const c = await api.card(name), a = await api.sub(c, '甲');
+    const win = await openWindow(page, c, a);
+    await page.waitForTimeout(1500);                         // what is read when it opens is over
+    const meanwhile = await betweenReads(page, c, () => api.sub(c, '別人的'));
+    await win.locator(`[data-k="est:${a}"]`).fill('2');
+    await win.locator(`[data-k="est:${a}"]`).press('Enter');
+    await meanwhile();
+    await expect(win.getByText('別人的').first()).toBeVisible();
+  });
 
   test('added by somebody else right after a field was saved here, it shows too', async ({ page, api, name }) => {
     const c = await api.card(name), a = await api.sub(c, '甲');
