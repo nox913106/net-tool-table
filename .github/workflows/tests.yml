@@ -66,9 +66,13 @@ jobs:
         working-directory: ui
 
   ui:
-    name: Browser
+    name: Browser (${{ matrix.part }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]                   # at the same time: all of them in one job took 13 minutes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -87,12 +91,12 @@ jobs:
         working-directory: tests/ui
       - run: npx playwright install --with-deps chromium
         working-directory: tests/ui
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.part }}/3
         working-directory: tests/ui
       - name: Keep the screenshots of what failed
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-test-failures
+          name: browser-test-failures-${{ matrix.part }}
           path: tests/ui/test-results
           retention-days: 7
