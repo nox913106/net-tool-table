@@ -99,7 +99,7 @@ export function editorLog(dlg) {
   /** the newest page, or the next older one (more); a refresh keeps the older pages already shown */
   async function loadLog(older = false) {
     if (!dlg.task) return;
-    if (dlg.log.busy) { if (!older) dlg.log.again = true; return; }   // one at a time: a refresh asked meanwhile runs after it
+    if (dlg.log.busy) { dlg.log[older ? 'further' : 'again'] = true; return; }   // one at a time: what is asked for meanwhile runs after it
     const id = dlg.task.id, my = ++dlg.log.seq, last = older ? dlg.log.items[dlg.log.items.length - 1] : null;
     dlg.log.busy = true;
     paintLog();
@@ -121,6 +121,7 @@ export function editorLog(dlg) {
         dlg.log.busy = false;
         paintLog();
         if (dlg.log.again) { dlg.log.again = false; loadLog(); }
+        else if (dlg.log.further) { dlg.log.further = false; if (dlg.log.more) loadLog(true); }
       }
     }
   }

@@ -6,12 +6,12 @@ import { useEditor } from './card.js';
 
 const ed = useEditor(), { kit, task } = ed;
 const log = reactive({ items: [], more: false, created: null, since: null, loaded: false, busy: false, err: null });
-let again = false, gone = false;
+let again = false, further = false, gone = false;
 onBeforeUnmount(() => { gone = true; });
 
 /** the newest page, or the next older one; a refresh keeps the older pages already shown */
 async function load(older = false) {
-  if (log.busy) { if (!older) again = true; return; }              // one at a time: a refresh asked for meanwhile runs after it
+  if (log.busy) { if (older) further = true; else again = true; return; }              // one at a time: what is asked for meanwhile runs after it
   const last = older ? log.items.at(-1) : null;
   log.busy = true;
   try {
@@ -27,7 +27,8 @@ async function load(older = false) {
     Object.assign(log, { created: r.created, since: r.since, loaded: true, err: null });
   } catch (e) { log.err = e.message; }
   log.busy = false;
-  if (again) { again = false; load(); }
+  if (again) { again = false; await load(); }
+  if (further && !log.busy) { further = false; if (log.more) await load(true); }
 }
 async function older(e) {
   const had = document.activeElement === e.currentTarget;

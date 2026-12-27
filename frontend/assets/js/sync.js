@@ -16,17 +16,19 @@
 
   // --------------------------------------------------------------- live board refresh
   async function watch() {
-    let since = -1, timer = null, fails = 0;
+    let since = -1, timer = null, first = 0, fails = 0;
     for (;;) {
       try {
         const r = await api('/api/sync/wait?since=' + since);
         fails = 0;
         if (since >= 0 && r.seq > since) {
-          clearTimeout(timer);
-          timer = setTimeout(() => {                                                // a burst of changes → one reload
+          clearTimeout(timer);                                                      // a burst of changes → one reload, but not later than 2 s after the first of them:
+          first = first || Date.now();                                              // on a busy server (an import, a standalone copy that syncs) they need not pause at all
+          timer = setTimeout(() => {
+            first = 0;
             if (window.TTBoard && TTBoard.refresh) TTBoard.refresh();
             if (window.TTPortal) TTPortal.reloadTree('live');
-          }, 600);
+          }, Math.min(600, Math.max(0, first + 2000 - Date.now())));
           if (panel && panel.isConnected) refreshStatus();
         }
         since = r.seq;

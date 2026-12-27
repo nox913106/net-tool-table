@@ -84,11 +84,11 @@ bothVersions(() => {
     await expect(lines.last()).toContainText('建立卡片');
     await api.call('PUT', `/api/tasks/${c}`, { due_at: '2030-05-06' });
     await expect(lines.filter({ hasText: '到期' })).toHaveCount(1);
-    for (let i = 0; i < 52; i++) await api.call('PUT', `/api/tasks/${c}`, { title: `${name} ${i}` });
-    await expect(lines.filter({ hasText: `「${name} 51」` })).toHaveCount(1);
+    for (let i = 0; i < 18; i++) await api.call('PUT', `/api/tasks/${c}`, { title: `${name} ${i}`, priority: i % 2 ? 'high' : 'low', due_at: `2030-06-${10 + i}` });       // three lines each
+    await expect(lines.filter({ hasText: `「${name} 17」` })).toHaveCount(1);
     await ed.getByRole('tab', { name: /內容/ }).click();
     await ed.locator('.kb-ed-x').click();
-    const again = await openEditor(page, `${name} 51`);
+    const again = await openEditor(page, `${name} 17`);
     await again.getByRole('tab', { name: /活動/ }).click();
     await expect(lines).toHaveCount(50);
     await ed.getByRole('button', { name: '載入更早的' }).click();
@@ -96,15 +96,34 @@ bothVersions(() => {
     await expect(ed.getByRole('button', { name: '載入更早的' })).toHaveCount(0);
   });
 
+  test('the activity log: older ones asked for while it is being read again are fetched after that', async ({ page, api, name }) => {
+    const c = await api.card(name);
+    for (let i = 0; i < 18; i++) await api.call('PUT', `/api/tasks/${c}`, { title: `${name} ${i}`, priority: i % 2 ? 'high' : 'low', due_at: `2030-06-${10 + i}` });
+    const ed = await openEditor(page, `${name} 17`), lines = ed.locator('.kb-log-row'), more = ed.locator('.kb-log-more');
+    await ed.getByRole('tab', { name: /活動/ }).click();
+    await expect(lines).toHaveCount(50);
+    let go;
+    const held = new Promise(done => { go = done; });
+    await page.route(/\/activity\?limit=\d+$/, async r => { await held; await r.fallback(); });          // the newest ones again
+    await api.call('PUT', `/api/tasks/${c}`, { start_at: '2030-05-01' });
+    await expect(more).toHaveText('載入中…');
+    await more.focus();
+    await page.keyboard.press('Enter');                                                                  // pressed just as the reading began
+    go();
+    await expect(lines.last()).toContainText('建立卡片');
+    await expect(lines.filter({ hasText: '開始' })).toHaveCount(1);
+    await expect(more).toHaveCount(0);
+  });
+
   test('the activity log: no answer is said, and it can be tried again; a card made of a subtask leads to where it came from', async ({ page, api, name }) => {
     const c = await api.card(`${name}-甲`), s = await api.sub(c, '乙');
     const { id } = await api.call('POST', `/api/tasks/${c}/comments/${s}/to-card`);
     const ed = await openEditor(page, `${name}-甲`);
-    let off = true;
-    await page.route(/\/activity\?/, r => (off ? r.abort() : r.fallback()));
+    // The log is also read again by itself when a card changes (other tests do that at the same time): only the press ends the failure.
+    await page.evaluate(() => document.addEventListener('click', e => { if (e.target.closest('button')?.textContent === '重試') window.pressed = true; }, true));
+    await page.route(/\/activity\?/, async r => (await page.evaluate(() => window.pressed) ? r.fallback() : r.abort()));
     await ed.getByRole('tab', { name: /活動/ }).click();
     await expect(ed.locator('.kb-ed-log')).toContainText('活動紀錄載入失敗');
-    off = false;
     await ed.locator('.kb-ed-log').getByRole('button', { name: '重試' }).click();
     await ed.locator('.kb-log-link', { hasText: `#${id}` }).click();
     await expect(ed.locator('h1.kb-ed-title')).toHaveText('乙');

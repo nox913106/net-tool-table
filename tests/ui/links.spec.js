@@ -29,7 +29,7 @@ async function open(page, hash = '#/', { tree = [...TREE, ...MINE], settings = {
 const view = page => page.locator('#view');
 const card = (page, name) => view(page).locator('.card', { has: page.locator('.card-title', { hasText: new RegExp(`^${name}$`) }) });
 const titles = where => where.locator('.card-title').allTextContents();
-const toast = page => page.locator('.toast').last();
+const toast = (page, text) => page.locator('.toast', { hasText: text }).last();           // others may come at the same time, such as a card of another test that is due
 
 bothVersions(vue => {
   test('the right version is shown', async ({ page }) => {
@@ -212,7 +212,7 @@ bothVersions(vue => {
       await expect(prog).toHaveClass(/is-program/);
       await expect(prog.locator('.card-meta')).toHaveText('本機程式 · notes.exe');
       await prog.click();
-      await expect(toast(page)).toContainText('已啟動「Notes」');
+      await expect(toast(page, '已啟動「Notes」')).toBeVisible();
       expect(asked).toEqual(['/api/launch/4']);
       expect(new URL(page.url()).hash).toBe('#/');
     });
@@ -238,7 +238,7 @@ bothVersions(vue => {
       await open(page, '#/f/1');
       const star = card(page, 'Firewall').getByRole('button', { name: '加入或移除最愛' });
       await star.click();
-      await expect(toast(page)).toContainText('已加入最愛');
+      await expect(toast(page, '已加入最愛')).toBeVisible();
       await expect(star).toHaveClass(/\bon\b/);
       await expect(page.locator('#nav-main [data-route="#/favorites"] .badge')).toHaveText('1');
       expect(new URL(page.url()).hash).toBe('#/f/1');                                                    // the link itself is not opened
@@ -246,7 +246,7 @@ bothVersions(vue => {
       await expect(view(page).locator('.page-meta')).toHaveText('1 個項目 · 只存在這個瀏覽器');
       await expect(card(page, 'Firewall').locator('.card-meta')).toHaveText('網路設備');                 // where it is
       await card(page, 'Firewall').getByRole('button', { name: '加入或移除最愛' }).click();
-      await expect(toast(page)).toContainText('已從最愛移除');
+      await expect(toast(page, '已從最愛移除')).toBeVisible();
       await expect(view(page).locator('.empty')).toContainText('還沒有最愛');
     });
 
@@ -278,6 +278,7 @@ bothVersions(vue => {
 
   test.describe('looked for', () => {
     test('by name first, then what only mentions it', async ({ page }) => {
+      await page.route('**/api/tasks/search?*', r => r.fulfill({ json: [] }));                  // other tests have cards that mention it
       await open(page, '#/search/' + encodeURIComponent('網路設備'));
       await expect(view(page).locator('h1')).toHaveText('「網路設備」');
       expect(await titles(view(page))).toEqual(['網路設備', 'Alpha', 'Core', 'Edge', 'Firewall', '交換器']);

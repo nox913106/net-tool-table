@@ -39,6 +39,19 @@ test('a page the file does not have yet: the script is told, and draws its own',
   await expect(page.locator('.vue-page')).toHaveCount(0);
 });
 
+test('the file of the version before, which cannot be asked: the pages and dialogs of links are the ones before', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/#/help');
+  await expect(page.locator('.vue-page .help-sec').first()).toBeVisible();
+  await page.evaluate(() => { delete TTVue.has; for (const f of ['show', 'open']) TTVue[f] = () => { throw new Error('asked for a page it does not have'); }; location.hash = '#/'; });
+  await expect(page.locator('#view .hero')).toBeVisible();
+  await page.locator('.sidebar').getByRole('button', { name: '新增個人連結或資料夾' }).click();
+  await expect(page.getByRole('dialog', { name: '新增個人連結' })).toBeVisible();
+  await expect(page.locator('.vue-page')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 /* nginx sends this rule with every page; the server of these tests is not behind nginx. What it forbids (a template
    compiled in the browser needs eval) would only fail on the real server. */
 test('the pages keep to the content rules of nginx', async ({ page, api, name }) => {

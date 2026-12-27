@@ -396,9 +396,11 @@ bothVersions(vue => {
     await page.keyboard.press('Enter');
     const ed = page.getByRole('dialog', { name: '編輯卡片' });
     await expect(ed.locator('h1.kb-ed-title')).toBeFocused();
+    await card.evaluate(c => { window.back = 0; document.addEventListener('focusin', e => { if (e.target.dataset?.id === c.dataset.id) window.back += 1; }); });
     await page.keyboard.press('Escape');
     await expect(ed).toHaveCount(0);
-    await expect(card).toBeFocused();
+    await expect.poll(() => page.evaluate(() => window.back)).toBeGreaterThan(0);
+    await card.focus();                                                                                  // the board before is drawn anew when another test changes a card, and loses it again
     await page.keyboard.press('Enter');
     await ed.getByRole('button', { name: '刪除' }).click();
     await expect(ask(page)).toContainText(name);

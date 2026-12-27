@@ -635,8 +635,10 @@
   const linksChanged = () => document.dispatchEvent(new Event('tt:links'));
   const vuePage = () => $('view').firstElementChild?.matches('.vue-page');
   /** The page made with Vue. false: the one here is drawn (switched off, or it could not be drawn) */
-  const vueLinks = (name, props = {}) => !!window.TTVue && TTProfile.vuePages && TTVue.show($('view'), name, { site: linkKit, ...props }) !== false;
-  const vueDialog = (name, props) => !!window.TTVue && TTProfile.vuePages && TTVue.open(name, { site: linkKit, ...props }) !== false;
+  const vueLinks = (name, props = {}) => hasVue(name) && TTVue.show($('view'), name, { site: linkKit, ...props }) !== false;
+  /** has: the file of the Vue pages can be older than this script (one kept by the browser, while the server is being upgraded) */
+  const hasVue = name => !!TTProfile.vuePages && !!window.TTVue?.has?.(name);
+  const vueDialog = (name, props) => hasVue(name) && TTVue.open(name, { site: linkKit, ...props }) !== false;
 
   function greeting() {
     const h = new Date().getHours();

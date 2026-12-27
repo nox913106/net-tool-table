@@ -4,7 +4,7 @@ const { test, expect, bothVersions, chineseInput } = require('./app');
 
 const view = page => page.locator('#view');
 const card = (page, name) => view(page).locator('.card', { has: page.locator('.card-title', { hasText: name }) });
-const toast = page => page.locator('.toast').last();
+const toast = (page, text) => page.locator('.toast', { hasText: text }).last();
 const dialog = page => page.locator('.modal:not([hidden]) [role="dialog"]');
 /** A folder of my own with a link in it, open. The links lead nowhere, and no site is asked for its icon. */
 async function folder(page, api, name) {
@@ -32,7 +32,7 @@ bothVersions(vue => {
       await d.getByLabel('網址').fill('https://b.example.com/x');
       await d.getByLabel('說明').fill('  說明乙 ');
       await page.keyboard.press('Enter');
-      await expect(toast(page)).toContainText(`已新增「${name}-乙」`);
+      await expect(toast(page, `已新增「${name}-乙」`)).toBeVisible();
       await expect(d).toHaveCount(0);
       await expect(card(page, name + '-乙')).toContainText('說明乙');
 
@@ -43,7 +43,7 @@ bothVersions(vue => {
       await d.getByLabel('說明').fill('');
       await d.getByLabel('放到資料夾').selectOption({ value: 'me:' + other.id });
       await d.getByRole('button', { name: '儲存' }).click();
-      await expect(toast(page)).toContainText('已儲存');
+      await expect(toast(page, '已儲存')).toBeVisible();
       await expect(card(page, name + '-乙')).toHaveCount(0);
       await page.evaluate(id => { location.hash = '#/f/' + id; }, other.id);
       await expect(card(page, name + '-丙')).toBeVisible();
@@ -53,7 +53,7 @@ bothVersions(vue => {
       page.once('dialog', q => { expect(q.message()).toBe(`刪除「${name}-丙」？`); q.accept(); });
       await card(page, name + '-丙').getByRole('button', { name: `編輯「${name}-丙」` }).click();
       await d.getByRole('button', { name: '刪除' }).click();
-      await expect(toast(page)).toContainText('已刪除');
+      await expect(toast(page, '已刪除')).toBeVisible();
       await expect(view(page).locator('.empty')).toBeVisible();
     });
 
@@ -87,15 +87,15 @@ bothVersions(vue => {
       await view(page).getByRole('button', { name: '新增連結' }).click();
       const d = dialog(page), ok = d.locator('.btn-primary');
       await ok.click();
-      await expect(toast(page)).toContainText('請輸入名稱');
+      await expect(toast(page, '請輸入名稱')).toBeVisible();
       await d.getByLabel('名稱').fill(name + '-乙');
       await d.getByLabel('網址').fill('b.example.com');
       await ok.click();
-      await expect(toast(page)).toContainText('請輸入完整網址');
+      await expect(toast(page, '請輸入完整網址')).toBeVisible();
       await d.getByLabel('網址').fill('https://b.example.com');
       await page.route('**/api/my/nodes', r => r.fulfill({ status: 500, json: { detail: '伺服器說不行' } }));
       await ok.click();
-      await expect(toast(page)).toContainText('伺服器說不行');
+      await expect(toast(page, '伺服器說不行')).toBeVisible();
       await expect(d.getByLabel('名稱')).toHaveValue(name + '-乙');
       await expect(ok).toBeEnabled();
     });
@@ -161,7 +161,7 @@ bothVersions(vue => {
       await expect(d.locator('.btn-primary')).toHaveText('取得圖示中…');                       // not without its icon
       await expect(d.locator('.btn-primary')).toBeDisabled();
       answer();
-      await expect(toast(page)).toContainText(`已新增「${name}-維基」`);
+      await expect(toast(page, `已新增「${name}-維基」`)).toBeVisible();
       await expect(d).toHaveCount(0);
       await expect(view(page).locator('h1')).toHaveText(name);                                // the page of the folder
       await expect(card(page, name + '-維基')).toHaveClass(/just-added/);
@@ -176,11 +176,11 @@ bothVersions(vue => {
       expect(await d.getByLabel('放到資料夾').locator('optgroup').evaluateAll(l => l.map(x => x.label))).toEqual(['公用區', '個人區']);
       await d.getByLabel('名稱').fill('');
       await d.locator('.btn-primary').click();
-      await expect(toast(page)).toContainText('請輸入名稱');
+      await expect(toast(page, '請輸入名稱')).toBeVisible();
       await d.getByLabel('名稱').fill(name + '-維基');
       await d.getByLabel('網址').fill('wiki');
       await page.keyboard.press('Enter');
-      await expect(toast(page)).toContainText('請輸入完整網址');
+      await expect(toast(page, '請輸入完整網址')).toBeVisible();
       await d.getByRole('button', { name: '關閉視窗' }).click();
       await expect(d).toHaveCount(0);
       await drop(page, '.sidebar', LINK);
@@ -201,7 +201,7 @@ bothVersions(vue => {
       await expect(d.getByLabel('程式路徑')).toBeFocused();
       await expect(d).toContainText('在電腦上找不到「Tool」的位置');
       await d.locator('.btn-primary').click();
-      await expect(toast(page)).toContainText('請輸入完整路徑');
+      await expect(toast(page, '請輸入完整路徑')).toBeVisible();
       await d.getByLabel('程式路徑').fill('C:\\Tools\\other.exe');
       await d.getByLabel('啟動參數').fill('--profile work');
       await expect(d.getByLabel('名稱')).toHaveValue('Inspected');
@@ -211,7 +211,7 @@ bothVersions(vue => {
       let sent;
       await page.route('**/api/my/nodes', r => { sent = r.request().postDataJSON(); return r.fulfill({ json: { id: 999999, name: 'Inspected' } }); });
       await d.locator('.btn-primary').click();
-      await expect(toast(page)).toContainText('已新增「Inspected」');
+      await expect(toast(page, '已新增「Inspected」')).toBeVisible();
       expect(sent).toEqual({ parent_id: box.id, name: 'Inspected', node_type: 'link', url: 'C:\\Tools\\other.exe', icon: '🛠️', launch_args: '--profile work', launch_cwd: null });
     });
   });
