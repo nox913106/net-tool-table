@@ -134,7 +134,7 @@ export function editorHead(dlg) {
       ok.addEventListener('click', go);
       reason.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); go(); }
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); paintBlock(); }
+        if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); paintBlock(); }
       });
       no.addEventListener('click', () => paintBlock());
       blockBox.replaceChildren(el('div', { class: 'kb-ed-bar is-block' }, el('span', { class: 'kb-ed-bar-lead', text: '⛔' }), reason, ok, no));

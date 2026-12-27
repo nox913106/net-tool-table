@@ -33,7 +33,8 @@ async function set(on) {
   busy.value = false;
 }
 function key(e) {
-  if (e.key === 'Enter' && !kit.ime(e)) { e.preventDefault(); set(true); }
+  if (kit.ime(e)) return;
+  if (e.key === 'Enter') { e.preventDefault(); set(true); }
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editing.value = false; }
 }
 defineExpose({ edit });

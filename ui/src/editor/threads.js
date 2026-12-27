@@ -75,7 +75,7 @@ export function makeThreads(ed) {
   }
   function boardSoon() {
     clearTimeout(boardT);
-    boardT = setTimeout(() => kit.load(true).then(() => { sig = signature(kit.find(id)); }).catch(() => {}), 1000);
+    boardT = setTimeout(() => kit.load(true).catch(() => {}), 1000);      // sync() then sees what somebody else changed meanwhile
   }
   /** after a field was saved: the items and the card in a moment, then the board */
   function soon() {

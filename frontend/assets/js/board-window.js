@@ -294,7 +294,7 @@ export function openNavigator(card, startPath = []) {
   let soonT = null, boardT = null;
   function boardSoon() {
     clearTimeout(boardT);
-    boardT = setTimeout(() => load(true).then(() => { lastSig = sigOf(find(nav.card.id)); }).catch(() => {}), 1000);
+    boardT = setTimeout(() => load(true).catch(() => {}), 1000);          // onTasks then sees what somebody else changed meanwhile
   }
   /** after a field was saved: the items (150 ms), the card, the board (1 s) */
   function soon() { clearTimeout(soonT); soonT = setTimeout(() => { loadComments(); refreshCard(); }, 150); boardSoon(); }

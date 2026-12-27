@@ -93,7 +93,7 @@ export function cardThreads(dlg) {
   let soonT = null, boardT = null;
   function boardSoon() {
     clearTimeout(boardT);
-    boardT = setTimeout(() => load(true).then(() => { lastSig = sigOf(find(dlg.task.id)); }).catch(() => {}), 1000);
+    boardT = setTimeout(() => load(true).catch(() => {}), 1000);          // sync() then sees what somebody else changed meanwhile
   }
   function soon() {
     clearTimeout(soonT);

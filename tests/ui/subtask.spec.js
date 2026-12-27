@@ -1,5 +1,5 @@
 /* One subtask has the same fields and the same ⋯ actions in the card editor and in the task window. */
-const { test, expect, day, openEditor, openWindow, startWith } = require('./app');
+const { test, expect, day, openEditor, openWindow, startWith, onlyVue } = require('./app');
 
 // One after the other: a person has one running timer, and starting it in one test would stop the one of another (they share the account).
 test.describe.configure({ mode: 'default' });
@@ -168,7 +168,7 @@ for (const vue of [true, false]) {
     await page.mouse.up();
   });
 
-  test(`card editor ${vue ? 'made with Vue' : 'before'}: after a stop the time is asked about, and what is filled in stays while other fields are saved`, async ({ page, api, name }) => {
+  test(`card editor ${vue ? 'made with Vue' : 'before'}: after a stop the time is asked about, and stored`, async ({ page, api, name }) => {
     await startWith(page, { vue_pages: vue });
     const c = await api.card(name);
     const s = await api.sub(c, '甲');
@@ -187,19 +187,34 @@ for (const vue of [true, false]) {
     await form.getByLabel('做了什麼').fill('接線');
     await form.getByLabel('小時').fill('1');
     await form.getByLabel('分鐘').fill('30');
-    if (vue) {                                                          // the one before keeps only the note when it is drawn again
-      await at('est').fill('4');
-      await at('est').press('Tab');
-      await expect.poll(async () => (await api.subs(c))[s].estimate_minutes).toBe(240);
-      await ed.locator('.kb-ed-label').click();
-      await page.waitForTimeout(500);
-      await expect(form.getByLabel('小時')).toHaveValue('1');
-      await expect(form.getByLabel('分鐘')).toHaveValue('30');
-    }
-    await expect(form.getByLabel('做了什麼')).toHaveValue('接線');
     await form.getByRole('button', { name: '儲存' }).click();
     await expect(form).toHaveCount(0);
     await expect.poll(log).toEqual([[90, '接線']]);
     await expect(ed.locator('.kb-ed-tile', { hasText: '工時' })).toContainText('1h 30m');
+  });
+
+  test(`card editor ${vue ? 'made with Vue' : 'before'}: the time being filled in stays while another field is saved`, async ({ page, api, name }) => {
+    onlyVue(vue, 'the one before draws the row anew, and only the note is put back');
+    await startWith(page, { vue_pages: vue });
+    const c = await api.card(name);
+    const s = await api.sub(c, '甲');
+    const ed = await openEditor(page, name);
+    const at = k => ed.locator(`[data-k="${k}:${s}"]`), form = ed.locator('.kb-time-form');
+    await at('title').click();
+    await at('timer').click();
+    await expect(at('timer')).toContainText('停止');
+    await at('timer').click();
+    await expect(form.getByLabel('做了什麼')).toBeFocused();
+    await form.getByLabel('做了什麼').fill('接線');
+    await form.getByLabel('小時').fill('1');
+    await form.getByLabel('分鐘').fill('30');
+    await at('est').fill('4');
+    await at('est').press('Tab');
+    await expect.poll(async () => (await api.subs(c))[s].estimate_minutes).toBe(240);
+    await ed.locator('.kb-ed-label').click();
+    await page.waitForTimeout(500);
+    await expect(form.getByLabel('做了什麼')).toHaveValue('接線');
+    await expect(form.getByLabel('小時')).toHaveValue('1');
+    await expect(form.getByLabel('分鐘')).toHaveValue('30');
   });
 }

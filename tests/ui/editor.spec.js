@@ -222,6 +222,81 @@ bothEditors(vue => {
     await expect(ed.locator('.kb-ed-tile', { hasText: '完成' })).toContainText('2 / 2');                 // the subtasks follow on screen
   });
 
+  test('Chinese input: the Enter and Esc of the input method are its own, in every box', async ({ page, api, name }) => {
+    test.setTimeout(60000);
+    const c = await api.card(name, { description: '原文' }), a = await api.sub(c, '甲');
+    await api.call('POST', `/api/tasks/${c}/comments`, { body: '一則留言' });
+    const ime = await page.context().newCDPSession(page);
+    const composing = async (what, box, { esc = true } = {}) => {
+      await expect(box, what).toBeFocused();
+      const mark = sent.length;
+      await ime.send('Input.imeSetComposition', { text: 'ㄓㄨ', selectionStart: 2, selectionEnd: 2 });
+      await box.evaluate((x, keys) => {
+        for (const key of keys) {                                             // Chrome says isComposing, Safari only 229
+          x.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: 229, isComposing: true, bubbles: true, cancelable: true }));
+          x.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, keyCode: 229, bubbles: true, cancelable: true }));
+        }
+      }, ['Enter', 'Escape']);
+      await page.waitForTimeout(120);
+      await expect(box, what).toBeFocused();
+      await ime.send('Input.insertText', { text: '注' });
+      expect(await box.evaluate(x => x.value ?? x.textContent), what).toContain('注');
+      expect(sent.slice(mark), what).toEqual([]);
+      if (esc) await page.keyboard.press('Escape');
+    };
+    const sent = sentBy(page);
+    const ed = await openEditor(page, name), k = x => ed.locator(`[data-k="${x}"]`);
+    const row = async (label, box) => {
+      await ed.locator('.kb-ed-prop').filter({ has: page.locator('.kb-ed-pl > span').filter({ hasText: new RegExp(`^${label}$`) }) }).locator('.kb-ed-pv').click();
+      await composing(label, box);
+    };
+    const text = x => ed.getByRole('textbox', { name: x });
+
+    await ed.locator('h1.kb-ed-title').click();
+    await composing('標題', ed.locator('.kb-ed-title-in'));
+    await ed.locator('.kb-ed-desc-view').click();
+    await composing('說明', ed.locator('.kb-ed-sec .ProseMirror'));
+    await row('負責人', text('指派負責人'));
+    await row('標籤', ed.locator('.kb-tag-input'));
+    await ed.getByRole('button', { name: '更多' }).first().click();
+    await page.locator('.kb-menu').getByRole('menuitem', { name: /標記卡住/ }).click();
+    await composing('卡住', text('卡住的原因'));
+    await k('addtop').click();
+    await composing('新增子任務', k('newtop'));
+    await k(`title:${a}`).click();
+    await k(`add:${a}`).click();
+    await composing('下層子任務', k(`add:${a}`));
+    await k(`cmt:${a}`).click();
+    await composing('子任務的留言', ed.locator('.kb-ed-tedit .ProseMirror'), { esc: false });
+    await k(`title:${a}`).click();
+    await composing('改名', k(`ren:${a}`));
+    await ed.getByRole('tab', { name: /留言/ }).click();
+    await ed.getByRole('button', { name: '編輯' }).first().click();
+    await composing('修改留言', text('修改留言'));
+    await ed.getByRole('button', { name: '回覆' }).first().click();
+    await composing('回覆', ed.locator('.kb-reply-new .ProseMirror'));
+    await ed.locator('.kb-comment-new .ProseMirror').click();
+    await composing('留言', ed.locator('.kb-comment-new .ProseMirror'), { esc: false });
+    expect(sent).toEqual([]);
+  });
+
+  test('Chinese input: a new card is made by an Enter that is not one of the input method', async ({ page, name }) => {
+    await openBoard(page);
+    await page.locator('.page-head').getByRole('button', { name: '新增卡片' }).click();
+    const ed = page.getByRole('dialog', { name: '新增卡片' }), box = ed.locator('.kb-ed-title-in');
+    await expect(box).toBeFocused();
+    await page.keyboard.type(name);
+    const ime = await page.context().newCDPSession(page);
+    await ime.send('Input.imeSetComposition', { text: 'ㄓㄨ', selectionStart: 2, selectionEnd: 2 });
+    for (const key of ['Enter', 'Escape']) await box.evaluate((x, q) => x.dispatchEvent(new KeyboardEvent('keydown', { key: q, code: q, keyCode: 229, bubbles: true, cancelable: true })), key);
+    await ime.send('Input.insertText', { text: '注' });
+    await page.waitForTimeout(150);
+    await expect(ed).toBeVisible();
+    await expect(box).toHaveValue(`${name}注`);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: '編輯卡片' })).toBeVisible();
+  });
+
   test('卡住 is marked with a reason, changed and taken back', async ({ page, api, name }) => {
     const c = await api.card(name);
     const ed = await openEditor(page, name);
