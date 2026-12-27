@@ -156,6 +156,7 @@ function mount(root, opts = {}) {
     const anyEmpty = !lanes && cols.some(empty);
     root.style.gridTemplateColumns = anyEmpty ? cols.map(s => empty(s) ? '52px' : 'minmax(var(--kb-col-min), 1fr)').join(' ') : '';
     root.classList.toggle('kb-has-folded', anyEmpty);
+    const at = document.activeElement, chosen = at?.matches('.kb-card') && root.contains(at) ? at.dataset.id : null;      // the card the keyboard is on
     if (lanes) renderLanes(cols);
     else root.replaceChildren(...cols.map(s => {
       const c = column(s);
@@ -173,6 +174,7 @@ function mount(root, opts = {}) {
       }
       return c;
     }));
+    if (chosen) root.querySelector(`.kb-card[data-id="${chosen}"]`)?.focus({ preventScroll: true });
     paintPeople();
     paintTagBar();
     root.classList.toggle('is-selecting', selecting);

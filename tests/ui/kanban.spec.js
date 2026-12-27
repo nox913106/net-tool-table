@@ -768,13 +768,19 @@ for (const vue of [true, false]) {
       expect(await board.evaluate(x => x.scrollLeft)).toBe(was);
     });
 
-    test('read again: the keyboard stays on the card, on the person, on the folded column', async ({ page }) => {
-      older();
+    test('read again: the keyboard stays on the card', async ({ page }) => {
       const s = await open(page);
       await item(page, '印標籤').focus();
       await again(page, s, { cards: s.cards.map(c => (c.id === 5 ? { ...c, status: 'ongoing' } : c)) });
       await expect(names(page, 'ongoing').last()).toHaveText('印標籤');
       await expect(item(page, '印標籤')).toBeFocused();                                       // also when it is in another column now
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('dialog', { name: '編輯卡片' })).toBeVisible();
+    });
+
+    test('read again: the keyboard stays on the person, on the folded column', async ({ page }) => {
+      older();
+      const s = await open(page);
       await pill(page, '測試甲').focus();
       await page.keyboard.press('Enter');
       await expect(pill(page, '測試甲')).toHaveClass(/\bon\b/);

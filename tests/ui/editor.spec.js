@@ -400,7 +400,7 @@ bothVersions(vue => {
     await page.keyboard.press('Escape');
     await expect(ed).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.back)).toBeGreaterThan(0);
-    await card.focus();                                                                                  // the board before is drawn anew when another test changes a card, and loses it again
+    await card.focus();
     await page.keyboard.press('Enter');
     await ed.getByRole('button', { name: '刪除' }).click();
     await expect(ask(page)).toContainText(name);
