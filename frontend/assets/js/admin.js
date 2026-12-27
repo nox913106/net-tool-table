@@ -318,7 +318,7 @@
     wrap.addEventListener('mousedown', e => { if (e.target === wrap) close(); });
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);
-    setTimeout(() => card.querySelector('input, textarea, select')?.focus(), 30);
+    card.querySelector('input, textarea, select')?.focus();            // at once: a moment later it would be taken from the field somebody is in already
     return close;
   }
 
@@ -1029,7 +1029,7 @@
       body: el('div', { class: 'stack' }, el('div', { class: 'field' }, el('span', { class: 'field-label', text: _t('類型') }), type), field(_t('名稱'), name), urlField, field(_t('說明'), desc), el('div', { class: 'field' }, el('span', { class: 'field-label', text: _t('圖示') }), iconField)),
       actions: [cancel, ok],
     });
-    if (app && prefill.found === false) setTimeout(() => url.focus(), 60);
+    if (app && prefill.found === false) url.focus();
     cancel.addEventListener('click', () => close());
     const submit = async () => {
       const target = url.value.trim();

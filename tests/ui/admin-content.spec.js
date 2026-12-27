@@ -1,5 +1,5 @@
 /* 後台 內容: the same tests for the page made with Vue and for the one before it. */
-const { test, expect, fits, onlyVue } = require('./app');
+const { test, expect, fits, onlyVue, focusAfter } = require('./app');
 const { openAdmin, go, later, toast, drawn, dropOn, picture } = require('./admin');
 
 test.use({ viewport: { width: 1440, height: 1400 } });      // everything a drag goes to is in sight in every font
@@ -418,7 +418,7 @@ for (const vue of [true, false]) {
 
     test('something new', async ({ page }) => {
       const s = await open(page, { 'POST /api/nodes': { refuse: '名稱重複' } }), d = dialog(page), add = button(page.locator('#stage-actions'), '新增');
-      await add.click();
+      expect(await focusAfter(add)).toBe('名稱');
       await expect(d.getByRole('heading')).toHaveText('新增到「最上層」');
       await expect(field(d, '名稱')).toBeFocused();
       await button(d, '建立').click();

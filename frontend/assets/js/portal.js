@@ -1277,7 +1277,7 @@
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);
     document.body.classList.add('modal-open');
-    setTimeout(() => { (app && !target.value ? target : name).focus(); }, 30);
+    (app && !target.value ? target : name).focus();
 
     const submit = async () => {
       const t = target.value.trim();
@@ -1400,7 +1400,7 @@
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);
     document.body.classList.add('modal-open');
-    setTimeout(() => name.focus(), 30);
+    name.focus();                                        // at once: a moment later it would be taken from the field somebody is in already
 
     async function save() {
       const n = name.value.trim();

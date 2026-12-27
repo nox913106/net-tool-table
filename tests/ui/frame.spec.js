@@ -1,6 +1,6 @@
 /* What is around every page of the portal: the menu on the left, the bar at the top, the search over the page (Ctrl+K) and the menu of the person.
    Made with Vue (ui/src/frame) and the ones before (portal.js, common.js). */
-const { test, expect, startWith, onlyVue, bothVersions, chineseInput, fits, day } = require('./app');
+const { test, expect, startWith, onlyVue, bothVersions, chineseInput, fits, day, focusAfter } = require('./app');
 const { TREE, MINE, link, dir, open } = require('./site');
 
 const side = page => page.locator('#sidebar'), menu = page => page.locator('#nav-main');
@@ -353,7 +353,7 @@ bothVersions(vue => {
       });
       await open(page);
       await person(page).click();
-      await pop(page).getByText('修改密碼').click();
+      expect(await focusAfter(pop(page).getByText('修改密碼'))).toBe('目前的密碼');
       const d = page.getByRole('dialog'), f = d.locator('input'), ok = d.getByRole('button', { name: '變更密碼' });
       await expect(d.locator('h3')).toHaveText('修改本機管理員密碼');
       await expect(f.first()).toBeFocused();

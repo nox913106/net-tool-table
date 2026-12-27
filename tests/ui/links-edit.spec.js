@@ -1,6 +1,6 @@
 /* The dialogs that add and change links: my own (個人連結, 個人資料夾), and a link or a program that is dropped on the page.
    Made with Vue (ui/src/pages/links) and the ones before (portal.js). */
-const { test, expect, bothVersions, chineseInput } = require('./app');
+const { test, expect, bothVersions, chineseInput, focusAfter } = require('./app');
 
 const view = page => page.locator('#view');
 const card = (page, name) => view(page).locator('.card', { has: page.locator('.card-title', { hasText: name }) });
@@ -111,6 +111,14 @@ bothVersions(vue => {
         await expect(d).toHaveCount(0);
         await expect(page.locator('body')).not.toHaveClass(/modal-open/);
       }
+    });
+
+    test('the first field has the focus at once', async ({ page, api, name }) => {
+      await folder(page, api, name);
+      expect(await focusAfter(view(page).getByRole('button', { name: '新增連結' }))).toBe('名稱');
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toHaveCount(0);
+      expect(await focusAfter(card(page, name + '-甲').getByRole('button', { name: `編輯「${name}-甲」` }))).toBe('名稱');
     });
 
     test('Chinese input: its Enter does not save, its Esc does not close', async ({ page, api, name }) => {

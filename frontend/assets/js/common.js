@@ -526,7 +526,7 @@ const TT = (() => {
       catch (err) { toast(err.message, true); ok.disabled = false; }
     });
     document.body.append(wrap);
-    setTimeout(() => cur.focus(), 30);
+    cur.focus();
   }
 
   // ---------------------------------------------------------------- @mentions

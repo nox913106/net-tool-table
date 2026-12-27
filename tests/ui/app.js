@@ -168,4 +168,12 @@ const onlyVue = (vue, why) => (process.env.IPMS_TEST_OLDER ? test.fail : test.sk
 /** The box of a dialog made with Vue (the hint for a dragged link is there all the time, without a data-page; so is the radar) */
 const VUE_DIALOG = 'body > .vue-page[data-page]:not([data-page="radar"])';
 
-module.exports = { VUE_DIALOG, test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, nextSave, chineseInput };
+/** The name of the field that has the focus as soon as the button is pressed. A window that sets the focus a moment later takes it
+    away from the field somebody has gone to by then: on a slow computer that happened to these tests too. */
+const focusAfter = button => button.evaluate(async b => {
+  b.click();
+  await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });       // what was started by the click has run, no timer yet
+  return document.activeElement.closest('label')?.querySelector('.field-label')?.textContent ?? document.activeElement.tagName;
+});
+
+module.exports = { VUE_DIALOG, focusAfter, test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, nextSave, chineseInput };
