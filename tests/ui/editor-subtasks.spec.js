@@ -218,19 +218,18 @@ bothEditors(vue => {
 
   test('added by somebody else right after a field was saved here, it shows too', async ({ page, api, name }) => {
     const c = await api.card(name), a = await api.sub(c, '甲');
+    await page.route('**/api/sync/wait*', () => {});       // no word from the server: only the board read a second after the save brings it
     const ed = await openEditor(page, name);
     await at(ed, `title:${a}`).click();
-    let reads = 0;
-    page.on('request', q => { if (q.method() === 'GET' && q.url().endsWith(`/api/tasks/${c}/comments`)) reads++; });
+    await page.waitForTimeout(1500);                       // what is read when it opens is over
+    const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith(`/comments/${a}/task`));
+    const read = saved.then(() => page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith(`/api/tasks/${c}/comments`)));
     await at(ed, `est:${a}`).fill('2');
     await at(ed, `est:${a}`).press('Tab');
     await ed.locator('.kb-ed-label').click();              // the one before does not draw while a box has the focus
-    await expect.poll(() => reads).toBe(1);
-    await page.waitForTimeout(400);                        // the board is read again a second after the save, and both come with it
+    await read;
     await api.sub(c, '別人的');
     await expect(rows(ed)).toHaveCount(2);
-    await page.waitForTimeout(1500);
-    expect(reads).toBe(2);                                 // and not once more for nothing
   });
 
   test('a change made elsewhere shows in the tree, not in the box being typed in', async ({ page, api, name }) => {

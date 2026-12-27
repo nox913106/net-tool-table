@@ -64,6 +64,7 @@ for (const width of [1920, 1440, 1100, 820, 390, 360]) {
 
 test('added by somebody else right after a field was saved here, it shows too', async ({ page, api, name }) => {
   const c = await api.card(name), a = await api.sub(c, '甲');
+  await page.route('**/api/sync/wait*', () => {});         // no word from the server: only the board read a second after the save brings it
   const win = await openWindow(page, c, a);
   await page.waitForTimeout(1500);                         // what is read when it opens is over
   const saved = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith(`/comments/${a}/task`));
@@ -71,7 +72,6 @@ test('added by somebody else right after a field was saved here, it shows too', 
   await win.locator(`[data-k="est:${a}"]`).fill('2');
   await win.locator(`[data-k="est:${a}"]`).press('Enter');
   await read;
-  await page.waitForTimeout(400);                          // the board is read again a second after the save, and both come with it
   await api.sub(c, '別人的');
   await expect(win.getByText('別人的').first()).toBeVisible();
 });
