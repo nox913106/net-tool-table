@@ -692,7 +692,8 @@ class _Guard:
                 self.card_start[rid] = changes["started_at"]
             self.strip("tasks", uid, changes, ("started_at",))
         if "sort_order" in changes and "status" not in changes and not editor:
-            self.made_room[rid] = changes["sort_order"] or 0
+            if self.hint("t", local["uid"], "status") is None:      # (else it went to another column and came back: nobody put it there)
+                self.made_room[rid] = changes["sort_order"] or 0
             self.strip("tasks", uid, changes, ("sort_order",))
         swept = "status" in changes and self._swept(local, changes)
         if swept:

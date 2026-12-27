@@ -131,3 +131,35 @@ def test_dropped_on_a_copy_out_of_reach(linked, name, seed):  # noqa: F811
     assert column(copy.me, only=seen) == want
     assert [e for e in copy.me.get("/api/sync/client/log")[log:] if e["kind"] in ("refused", "conflict", "deleted")] == []
     until(lambda: [copy.find(t)["sort_order"] for t in seen] == [next(c for c in boss.cards().values() if c["title"] == t)["sort_order"] for t in seen], "both have the same numbers")
+
+
+@pytest.mark.parametrize("drops", [False, True])
+def test_work_done_and_opened_again_on_a_copy_is_no_drop(linked, name, drops):  # noqa: F811
+    """amy finishes her subtask of R out of reach and opens it again: on her copy R is then the last of the column.
+    She did not put it there, so on the server nothing moves but the card she drops (X)."""
+    server, _, copy = linked
+    boss, amy = server.user("boss"), server.user("amy")
+    r = for_amy(boss, name + "R")
+    for x in "ASBX":
+        boss.card(name + x, **({} if x == "S" else {"assignees": ["amy"]}))
+    everything = {name + x for x in "RASBX"}
+    assert column(boss, only=everything) == [name + x for x in "RASBX"]
+    until(lambda: all(copy.find(name + x) for x in "RABX"), "the copy has the cards")
+    with server.away():
+        here = copy.find(name + "R")["id"]
+        sub = next(iter(copy.me.subs(here)))
+        copy.me.set_sub(here, sub, status="complete")
+        copy.me.set_sub(here, sub, status="ongoing")
+        assert column(copy.me, only=everything)[-1] == name + "R"
+        if drops:
+            drop(copy.me, copy.find(name + "X")["id"], copy.find(name + "B")["id"])
+    copy.sync()
+    until(lambda: all(t["status"] == "ongoing" for t in amy.subs(r).values()) and not copy.me.get("/api/sync/client")["pending"], "all of it is sent")
+    now, x = column(boss, only=everything), name + "X"
+    if drops:                                            # (S, which she cannot see, may be on either side of it)
+        assert [t for t in now if t != name + "S"] == [name + x for x in "RAXB"]
+        assert [t for t in now if t != x] == [name + x for x in "RASB"]
+    else:
+        assert now == [name + x for x in "RASBX"]
+    copy.sync()
+    until(lambda: column(copy.me, only=everything) == [t for t in now if t != name + "S"], "the copy has the server's order")

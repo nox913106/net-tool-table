@@ -106,7 +106,7 @@ export async function deleteSelected() {
   changed(); paintSelBar();
   toast(_t('已刪除 {0} 張卡片', done));
 }
-let moves = 0;
+const moves = {};                                       // column → how many cards were dropped there: only the answer to the last one counts
 /** A card was dropped: into this column, before the card `before`, or after the last of `shown` (null). shown: the cards the
  *  page shows there, without the one that was dropped. A filter may leave some of the column out: those keep their places. */
 export async function moveTo(id, status, before, shown) {
@@ -123,10 +123,10 @@ export async function moveTo(id, status, before, shown) {
   t.status = status;
   col.forEach((x, i) => { x.sort_order = i; });
   changed();                                            // optimistic
-  const move = ++moves;
+  const move = moves[status] = (moves[status] || 0) + 1;
   try {
     const r = await api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id), moved: id } });
-    if (move === moves && r.order) {                    // the numbers as they are kept: it knows of cards this page does not
+    if (move === moves[status] && r.order) {                    // the numbers as they are kept: it knows of cards this page does not
       const n = new Map(r.order), order = () => byStatus(status).map(x => x.id).join(), before = order();
       tasks.forEach(x => { if (n.has(x.id) && x.status === status) x.sort_order = n.get(x.id); });
       if (order() !== before) changed();

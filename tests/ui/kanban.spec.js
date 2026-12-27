@@ -408,6 +408,23 @@ for (const vue of [true, false]) {
       expect(s.sent).toHaveLength(1);
     });
 
+    test('two cards dropped in two columns, one right after the other: both columns get their numbers', async ({ page }) => {
+      const answer = {}, wait = { ongoing: later(), new: later() };
+      const s = await open(page, { cards: CARDS.filter(c => c.id !== 7), on: { 'POST /api/tasks/reorder': async b => { await wait[b.status].promise; return { created: [], order: answer[b.status] }; } } });
+      answer.ongoing = [[2, 1], [4, 2], [5, 3], [1, 8]];
+      answer.new = [[3, 40], [6, 41]];
+      await take(page, item(page, '印標籤'));
+      await overCol(page, 'ongoing');
+      await drop(page);
+      await take(page, item(page, '每週備份'));
+      await overCol(page, 'new');
+      await drop(page);
+      wait.new.now();
+      wait.ongoing.now();
+      await expect(names(page, 'ongoing')).toHaveText(['盤點交換器', '機房搬遷', '印標籤', '換機櫃']);
+      expect(s.sent.map(x => x[1].moved)).toEqual([5, 6]);
+    });
+
     test('by person: a card moves within its row, not into the row of somebody else', async ({ page }) => {
       const s = await open(page);
       await layout(page, '依人員');
