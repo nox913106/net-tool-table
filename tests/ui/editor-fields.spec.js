@@ -17,11 +17,11 @@ bothEditors(() => {
     const sent = sentBy(page);
     await box.pressSequentially('amy');
     await page.locator('.mention-pop').getByText('amy').first().click();
+    await expect(box).toBeFocused();
+    await box.pressSequentially('ben');                    // at once: the search is not dropped by the box having been left for a moment
+    await expect(page.locator('.mention-pop').getByText('ben').first()).toBeVisible();
     await expect(r.locator('.kb-person')).toHaveCount(1);
     await expect.poll(async () => (await api.get(c)).assignees.map(p => p.username)).toEqual(['amy']);
-    await expect(box).toBeFocused();
-    await box.pressSequentially('ben');
-    await expect(page.locator('.mention-pop').getByText('ben').first()).toBeVisible();
     await page.keyboard.press('Enter');
     await expect.poll(async () => (await api.get(c)).assignees.map(p => p.username).sort()).toEqual(['amy', 'ben']);
     await r.locator('.kb-person', { hasText: (await api.get(c)).assignees.find(p => p.username === 'amy').name }).getByRole('button').click();

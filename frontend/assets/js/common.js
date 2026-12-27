@@ -1209,7 +1209,9 @@ const TT = (() => {
       else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); e.stopPropagation(); pick(index); }
       else if (e.key === 'Escape') { e.stopImmediatePropagation(); e.stopPropagation(); hide(); }
     }, true);
-    target.addEventListener(ed?.rich ? 'focusout' : 'blur', () => setTimeout(hide, 120));
+    let leaving = null;                                                        // back in the box within that moment (a person picked): the next search goes on
+    target.addEventListener(ed?.rich ? 'focusout' : 'blur', () => { clearTimeout(leaving); leaving = setTimeout(hide, 120); });
+    target.addEventListener(ed?.rich ? 'focusin' : 'focus', () => clearTimeout(leaving));
     if (ed) { attachBox(input, ed, () => box.remove()); return input; }       // keep the editor right where the textarea is
     const obs = new MutationObserver(() => { if (!input.isConnected) { box.remove(); obs.disconnect(); } });
     obs.observe(document.body, { childList: true, subtree: true });
