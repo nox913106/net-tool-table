@@ -13,11 +13,19 @@
 
 頁面第一次就畫不出來時，`TTVue.show()` 會回傳 `false`，由原本的程式改畫舊版；切回舊版的開關在「外觀與設定」，所以這一頁壞掉時也一定要打得開。
 
-`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`ValueBox`（輸入的文字和存的值不同時用，例如數字）、`HelpTip`（說明的驚嘆號）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）、`Tile`（圖示）、`IconField`（圖示欄位，會開 `IconPicker`）、`ColorPick`（顏色）。
+`src/parts` 是各頁共用的元件：`Btn`、`PageHead`、`IconBtn`、`SearchBox`、`TextBox`（文字、數字、日期）、`TextArea`、`Toggle`（表單裡的開關）、`Choice`（下拉選單）、`Segmented`（並排的選項）、`SaveBox`（離開就儲存的文字）、`ValueBox`（輸入的文字和存的值不同時用，例如數字）、`HelpTip`（說明的驚嘆號）、`PickFile`（選檔案）、`Field`（欄位名稱與說明）、`Switch`（開關）、`Dialog`（視窗）、`PersonSearch`（搜尋同事）、`DirSync`（從 AD 更新）、`Made`（放進一個由其他程式建立、更新的元素）。`src/admin/parts` 是後台專用的：`Card`、`Table`、`Facts`（名稱與值）、`Level`（正常／注意／失敗）、`VersionType`、`ActionCard`（說明加按鈕）、`SysCard`（設定的方框）、`Steps`（測試或套用的結果，搭配 `steps.js` 的 `useTest`、`useApply`）、`Tile`（圖示）、`IconField`（圖示欄位，會開 `IconPicker`）、`ColorPick`（顏色）。
 
 入口的資料夾、連結與圖示由 `admin.js` 讀取，新舊頁面共用：Vue 頁面用 `src/admin/site.js` 的 `useSite(props.site)`，裡面的元件用 `theSite()`。整頁一起儲存的頁面用 `src/admin/settings/form.js` 的 `useSettings()` 和 `SaveBar`；設定的項目和首頁的區塊種類仍列在 `admin.js`（`SETTINGS_GROUPS`、`SECTION_INFO`），新舊頁面共用。
 
 「每週回顧」的折疊規則、信件內容、Excel 與信件檔仍在 `frontend/assets/js/weekly.js`，新舊頁面共用（`kit`）；這些函式都拿當週的資料當參數，不讀頁面的狀態。「專案總覽」的基準線視窗與日期計算在 `projects.js`（`kit`），單一專案頁也用同一份；「我的工作」的清單（`kit.myItems`）也在那裡，側欄的數字和單一專案頁共用。單一專案頁的甘特圖仍由 `gantt.js` 畫：`project/Gantt.vue` 只給它一個空的框，別在那個框加任何會變動的屬性。歷史區的案件只讀一次（不會再變動）；看板有變動時，只重新取得專案名稱（見 `History.vue` 的 `projectOf`）。
+
+「待辦看板」（`Board.vue` 與 `pages/board/`）的卡片仍由 `board-*.js` 讀取、儲存與通知，編輯視窗、任務視窗、時段搜尋、選取列與甘特圖也還是原本的程式。寫這一頁時要注意：
+
+- **不要 import `board-*.js`**：那會多載入一份，兩份的卡片各走各的。要用的函式都在 `TTBoard.kit`；會變動的值（`tagFilter`、`selecting`、`range`…）每次用到再讀，不要先存起來。
+- **卡片是直接修改的**（`moveTo`），Vue 看不出來。`kit.boards` 通知有變動時加一次 `turn`，`model.js` 再把每張卡片整理成新的純資料。
+- **甘特圖與時段清單聽 `.kb` 上的 `kb:view`**，再用 `cards()` 問目前顯示哪些卡片，所以 `.kb` 從頭到尾是同一個元素，`cards()` 直接算、不等畫面更新。
+- **拖曳時的樣子都是狀態**（`lifted`、`over`），不直接改元素。`dragenter` 也要接受：欄位展開後指標下的東西換了，這時立刻放開，瀏覽器只看 `dragenter` 的回答。
+- **首頁的小看板仍是 `board.js` 的 `mount()`**，改看板的外觀或規則時兩邊都要改。
 
 ## 改完要做的事
 

@@ -100,7 +100,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 
 ### 3.2 前端（部署時不需要建置）
 
-**Vue 試用中：**「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」與整個後台改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
+**Vue 試用中：**「使用說明」、「教學影片」、「每週回顧」、「專案總覽」、「我的工作」、單一專案頁、「歷史區」、「待辦看板」（不含編輯視窗與任務視窗）與整個後台改用 Vue 3（`ui/src`，見 [ui/README.md](../ui/README.md)），編譯後的檔案提交在 `frontend/assets/vue/`，所以伺服器與單機版仍不需要 Node。舊版保留一版，由設定 `vue_pages`（後台「外觀與設定」）切換，單機版跟著伺服器。其餘頁面如下。
 
 其餘前端是純 vanilla JS + CSS：沒有框架、沒有 bundler、沒有 transpile。頁面用 `<script defer>` 依固定順序載入，每個模組是一個 IIFE，對外通常只暴露一個全域變數（`TT`、`TTProfile`、`TTBoard`…；`i18n.js` 例外，另外提供 `_t`、`_tc`、`TT_LANG`）。沒有 ES modules、沒有 `eval`、沒有 inline script，所以嚴格 CSP 可以成立。
 
@@ -564,6 +564,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 **看板（`board.js`）是唯一拆成多個檔案的模組**，用瀏覽器原生的 ES modules，不需要編譯：
 
 - `board.js` 是入口（`<script type="module">`，和其他 `defer` 腳本依同一順序執行），對外仍只有 `window.TTBoard`。
+- 「待辦看板」頁面有 Vue 版（`ui/src/pages/Board.vue`），用 `TTBoard.kit` 取得同一份資料與函式；`board.js` 的 `mount()` 是舊版，首頁的看板區塊仍使用它。
 - `board-core.js` 放固定清單與共用狀態（`tasks`、`settings`、`meInfo`…），**不 import 任何看板檔**，所以其他檔案載入時就能用它。
 - `board-schedule.js`（排程區塊）、`board-subtask.js`（子任務欄位與計時）、`board-controls.js`（選單、移動、轉卡片、刪除）由編輯視窗和任務視窗共用：改一處，兩邊一起變。
 - 編輯視窗（`board-editor*.js`）與任務視窗（`board-window*.js`）各由一個主檔加幾個部分組成。主檔建立一個共用物件（編輯視窗是 `dlg`、其中的留言與子任務是 `th`、任務視窗是 `nav`），依序呼叫各部分；每個部分在結尾用 `Object.assign` 交出別人要用的東西。

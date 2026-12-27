@@ -71,7 +71,7 @@ export function setTagFilter(name) {
   boards.forEach(fn => fn());
 }
 /** an administrator's colour for this tag (後台 → 設定 → 待辦看板), else none: automatic */
-const tagColor = name => ((settings && settings.board_tag_colors) || {})[name.toLowerCase()] || null;
+export const tagColor = name => ((settings && settings.board_tag_colors) || {})[name.toLowerCase()] || null;
 export function tagChip(name, { onClick, onRemove } = {}) {
   const on = tagFilter && tagFilter.toLowerCase() === name.toLowerCase();
   const custom = tagColor(name);

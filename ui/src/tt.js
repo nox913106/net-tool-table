@@ -3,7 +3,7 @@
 import { h } from 'vue';
 
 export const { api, store, svg, esc, toast, nameOf, utcLocalFull } = TT;
-export const { topModal, wbs, dragGhost, utcLocalDay } = TT;
+export const { topModal, wbs, dragGhost, utcLocalDay, richText } = TT;
 export const { isIconFile, iconUrl, initials, isProgram, programPath, looksLikePath, isLinkDrag, isFileDrag, guessIcon, fetchSiteIcon, tagHue } = TT;
 export const { _t, _tc, TT_LANG: lang } = window;
 

@@ -127,11 +127,15 @@ function rangeWhyNodes(m) {
     ...g.ks.map(k => el('span', { class: `kb-rg-why why-${k}`, text: RANGE_WHY[k] }))));
 }
 /** The chip on a card face: why the card itself matches, and how many of its items do. */
-export function rangeChip(e) {
+export function rangeWhy(e) {
   const parts = [e.self ? e.self.why.map(w => RANGE_WHY[w.k]).join(DOT) : null, e.subs.length ? _t('{0} 項符合', e.subs.length) : null].filter(Boolean);
   const tip = [_t('時段 {0}', rangeText()), e.self ? _t('卡片：{0}', e.self.why.map(w => `${RANGE_WHY[w.k]} ${w.k === 'period' ? _t('{0}～{1}', rangeDay(w.d), rangeDay(w.d2)) : rangeDay(w.d)}`).join(SEP)) : null,
     ...e.subs.slice(0, 8).map(s => `· ${s.row.title}（${s.m.why.map(w => RANGE_WHY[w.k]).join(SEP)}）`), e.subs.length > 8 ? _t('…還有 {0} 項', e.subs.length - 8) : null].filter(Boolean).join('\n');
-  return el('span', { class: 'kb-chip kb-chip-range', title: tip, html: svg('calendar') + `<span>${TT.esc(parts.join(DOT))}</span>` });
+  return { title: tip, text: parts.join(DOT) };
+}
+export function rangeChip(e) {
+  const { title, text } = rangeWhy(e);
+  return el('span', { class: 'kb-chip kb-chip-range', title, html: svg('calendar') + `<span>${TT.esc(text)}</span>` });
 }
 
 /** The export request's 時段 part: the range and what the board was showing. */

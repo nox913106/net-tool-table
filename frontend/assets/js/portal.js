@@ -742,6 +742,7 @@
 
   /** params (links from the war room, /dashboard): user=<id> | dept=<name>, kind=ops|project, status=<column> */
   function renderBoard(params = new URLSearchParams()) {
+    if (window.TTVue && TTProfile.vuePages && TTVue.show($('view'), 'board', { board: TTBoard, kit: TTBoard.kit, me: state.me, asked: Object.fromEntries(params), gantt: window.TTGantt?.mount }) !== false) return;
     const frag = document.createDocumentFragment();
     let hideClosed = !!store.get('board-hide-closed', false);
     const toggle = el('label', { class: 'switch' },

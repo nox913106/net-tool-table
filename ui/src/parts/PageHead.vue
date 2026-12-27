@@ -1,7 +1,7 @@
 <script setup>
 import { Icon } from '../tt.js';
 
-defineProps({ icon: String, title: String, desc: String });
+defineProps({ icon: String, title: String, desc: String, meta: String });
 </script>
 
 <!-- The title of a page. Buttons on the right: in the slot; a row of them under it: in the slot "tools". -->
@@ -12,6 +12,7 @@ defineProps({ icon: String, title: String, desc: String });
       <div class="page-title-text">
         <h1 class="page-title">{{ title }}</h1>
         <p class="page-desc">{{ desc }}</p>
+        <div v-if="meta" class="page-meta">{{ meta }}</div>
       </div>
       <slot />
     </div>
