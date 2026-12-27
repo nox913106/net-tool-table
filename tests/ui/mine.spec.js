@@ -1,6 +1,6 @@
 /* 我的工作 (#/mine) with cards and subtasks made up here, on the page made with Vue (ui/src/pages/Mine.vue) and on the one
    before it. The dates count from today: the page sorts by them. */
-const { test, expect, day, fits, startWith, onlyVue } = require('./app');
+const { test, expect, day, fits, startWith, onlyVue, undisturbed } = require('./app');
 
 const md = n => { const [, m, d] = day(n).split('-'); return `${+m}/${+d}`; };
 const ME = { id: 2, username: 'boss', display_name: '測試主管' }, AMY = { id: 3, username: 'amy', display_name: '測試甲' };
@@ -34,6 +34,7 @@ for (const vue of [true, false]) {
     const open = async (page, { cards = clone(CARDS), rows = clone(ROWS), lang, me } = {}) => {
       const s = { on: { cards, rows }, asked: 0 };
       await startWith(page, { vue_pages: vue, lang, prefs: { 'radar-open': false } });                       // the radar would lie over the lower part
+      await undisturbed(page);
       const answer = async (r, what) => { const a = s.on[what], got = await (typeof a === 'function' ? a() : a); return got ? r.fulfill({ json: got }) : r.fulfill({ status: 503, json: { detail: '資料庫忙碌' } }); };
       await page.route('**/api/tasks', r => r.request().method() === 'GET' ? answer(r, 'cards') : r.fallback());
       await page.route('**/api/tasks/gantt', r => { s.asked += 1; return answer(r, 'rows'); });

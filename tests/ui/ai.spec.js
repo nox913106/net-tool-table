@@ -1,5 +1,5 @@
 /* AI 助理 (#/ai) and the window 「AI 建議」, with answers made up here: made with Vue (ui/src/pages/Assistant.vue, ui/src/ai/Suggest.vue) and the ones before (frontend/assets/js/aiassist.js). */
-const { test, expect, fits, startWith, onlyVue, day, VUE_DIALOG } = require('./app');
+const { test, expect, fits, startWith, onlyVue, day, VUE_DIALOG, undisturbed } = require('./app');
 
 const said = (name, text, f = {}) => ({ ok: true, name, text, model: 'model-' + name, location: 'onprem', latency_ms: 1240, input_tokens: 10, output_tokens: 20, ...f });
 const failed = (name, error) => ({ ok: false, name, error, model: 'model-' + name, location: 'cloud', latency_ms: 300 });
@@ -22,6 +22,7 @@ for (const vue of [true, false]) {
     const start = async (page, { lang, enabled = true, cards = CARDS, inbox = { enabled: false } } = {}) => {
       const s = { on: {}, sent: [] };
       await startWith(page, { vue_pages: vue, lang });
+      await undisturbed(page);
       await page.route('**/api/ai/status', r => r.fulfill({ json: { enabled, mode: 'fallback', usable: 1 } }));
       await page.route(u => u.pathname === '/api/tasks', r => (r.request().method() === 'GET' ? r.fulfill({ json: cards }) : r.fallback()));
       await page.route(/\/api\/(ai|aipm|aipm-my)(\/|$)/, async r => {

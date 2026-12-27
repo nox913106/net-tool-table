@@ -1,5 +1,5 @@
 /* 我的賈維斯 (#/aipm) with answers made up here: made with Vue (ui/src/pages/MyJarvis.vue) and the one before it (frontend/assets/js/aipm-my.js). */
-const { test, expect, fits, startWith, onlyVue, day } = require('./app');
+const { test, expect, fits, startWith, onlyVue, day, undisturbed } = require('./app');
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const TARGETS = [{ ref: 'A', title: '機房搬遷', project: '機房搬遷', level: 1, status: 'ongoing', mine: true, card: 10 }, { ref: 'A1', title: '下單', project: '機房搬遷', level: 2, status: 'ongoing', mine: true, card: 10 },
@@ -33,6 +33,7 @@ for (const vue of [true, false]) {
     const open = async (page, at = '', { lang, state = {}, cards, load } = {}) => {
       const s = { state: { ...clone(STATE), ...state }, on: {}, sent: [], read: 0 };
       await startWith(page, { vue_pages: vue, lang });
+      await undisturbed(page);
       await page.route('**/api/ai/status', r => r.fulfill({ json: { enabled: true, mode: 'fallback', usable: 1 } }));
       if (cards) await page.route(u => u.pathname === '/api/tasks', r => r.fulfill({ json: cards }));
       await page.route(/\/api\/aipm-my/, async r => {

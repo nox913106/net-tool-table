@@ -1,6 +1,6 @@
 /* The page of one project (#/project/ID) with a project made up here, on the page made with Vue (ui/src/pages/Project.vue)
    and on the one before it. The dates count from today. The Gantt itself has its own tests (gantt.spec.js). */
-const { test, expect, day, fits, startWith, onlyVue, withoutJarvis } = require('./app');
+const { test, expect, day, fits, startWith, onlyVue, withoutJarvis, undisturbed } = require('./app');
 
 const md = n => { const [, m, d] = day(n).split('-'); return `${+m}/${+d}`; };
 const who = (id, display_name) => ({ id, username: 'u' + id, display_name });
@@ -56,6 +56,7 @@ for (const vue of [true, false]) {
       const s = { sent: [], asked: [], cards, rows, on: { 'GET /api/tasks/projects/analysis': analysis(), 'GET /api/tasks/10/watch': { mode: 'all', default: true, lead: true }, 'GET /api/tasks/20/watch': { mode: 'mine', default: true, lead: false },
         'GET /api/tasks/30/watch': { mode: 'off', default: false, lead: false }, 'GET /api/tasks?history=1&project=90': PAST, 'GET /api/tasks/gantt?project=90': PAST_ROWS, ...on } };
       await startWith(page, { vue_pages: vue, lang, prefs: { 'radar-open': false } });       // the radar would lie over the lower part
+      await undisturbed(page);
       await page.route('**/api/ai/status', r => r.fulfill({ json: { enabled: ai } }));
       await page.route('**/api/reports/daily/config', r => r.fulfill({ json: { available: !!report, tags: report || [] } }));
       await page.route(u => /^\/api\/tasks(\/gantt|\/projects\/analysis|\/\d+(\/watch|\/baseline|\/comments\/\d+\/task)?)?$/.test(u.pathname), async r => {

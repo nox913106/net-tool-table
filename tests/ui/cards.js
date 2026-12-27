@@ -1,5 +1,5 @@
 /* Cards made up here, and a server that answers with them: for the tests of the board and of what belongs to it. The dates count from today. */
-const { expect, day, startWith } = require('./app');
+const { expect, day, startWith, undisturbed } = require('./app');
 
 const person = (id, name, department) => ({ id, username: 'u' + id, name, display_name: name, department });
 const ME = person(2, '測試主管', '工程部'), AMY = person(3, '測試甲', '工程部'), BEN = person(4, '測試乙', '業務部'), CAI = person(5, '測試丙', '財務部');
@@ -32,6 +32,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 /** The server's answers to the board come from s: { cards, rows, analysis, on: { 'POST /api/tasks/reorder': value or function, … } }.
     An answer { refuse: 'why' } is an error, { raw } goes to route.fulfill as it is. What is asked other than GET is added to s.sent; what is stored for the account, to s.kept. */
 async function fakeCards(page, s, { me = who, settings = {} } = {}) {
+  await undisturbed(page);
   page.on('request', q => { if (q.method() === 'PUT' && /\/api\/profile$/.test(q.url())) Object.assign(s.kept, q.postDataJSON().values); });
   if (Object.keys(settings).length) await page.route('**/api/settings', async r => { const a = await r.fetch(); return r.fulfill({ response: a, json: { ...await a.json(), ...settings } }); });
   await page.route('**/api/auth/me', r => r.fulfill({ json: me }));

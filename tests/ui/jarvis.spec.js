@@ -1,6 +1,6 @@
 /* 賈維斯, the window of one project (window.TTAIPM), with answers made up here: made with Vue (ui/src/ai/Panel.vue) and the one before it (frontend/assets/js/aipm.js).
    No AI service is asked: the tests look at what is shown and at what is sent. */
-const { test, expect, fits, startWith, onlyVue } = require('./app');
+const { test, expect, fits, startWith, onlyVue, undisturbed } = require('./app');
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const item = (id, kind, title, f = {}) => ({ id, kind, title, card_id: 10, code: null, detail: null, status: 'pending', assignee_id: null, assignee: null, options: null, action: null, undo: null, risk: 'low',
@@ -34,6 +34,7 @@ for (const vue of [true, false]) {
     const start = async (page, { lang, other = {}, load } = {}) => {
       const s = { state: clone(STATE), on: {}, sent: [] };
       await startWith(page, { vue_pages: vue, lang });
+      await undisturbed(page);
       await page.route('**/api/ai/status', r => r.fulfill({ json: { enabled: true, mode: 'fallback', usable: 1 } }));
       await page.route('**/api/tasks/*/images/*', r => r.fulfill({ contentType: 'image/png', body: PIXEL }));
       await page.route(/\/api\/(aipm|tasks\/\d+\/images$)/, async r => {

@@ -69,7 +69,7 @@ bothVersions(vue => {
       const n = (label, sel = '.badge') => menu(page).locator('.nav-item', { hasText: label }).locator(sel);
       await expect(n('我的最愛')).toHaveText('2');                          // not the one that is gone
       await expect(n('待辦看板', '.badge-alert')).toBeVisible();
-      await expect(n('待辦看板', '.badge-alert')).toHaveText(await page.locator('#bell-btn .bell-badge').textContent());
+      await expect.poll(() => page.evaluate(() => document.querySelector('[data-board-badge]').textContent === document.querySelector('#bell-btn .bell-badge').textContent)).toBe(true);     // read together: other tests add cards that are due
       await expect(n('我的工作', '.badge-alert')).toBeVisible();
       await expect(n('我的工作', '.badge-alert')).toHaveAttribute('title', /^\d+ 項逾期、\d+ 項今天到期$/);
     });
@@ -135,13 +135,13 @@ bothVersions(vue => {
       await expect(row(page, '交換器')).toBeVisible();
       await row(page, '網路設備').locator('.tree-caret').click();             // folded by hand, though the open folder is in it
       await side(page).evaluate(x => { x.scrollTop = x.scrollHeight; });
-      const at = await side(page).evaluate(x => x.scrollTop);
-      expect(at).toBeGreaterThan(200);
+      expect(await side(page).evaluate(x => x.scrollTop)).toBeGreaterThan(200);
+      const at = await row(page, 'F38').boundingBox();
       await changed(page, [...TREE, ...many.slice(0, 39), dir(139, 'renamed')]);
       await live(page);
       await expect(row(page, 'renamed')).toBeVisible();
       await expect(row(page, '交換器')).toBeHidden();
-      expect(await side(page).evaluate(x => x.scrollTop)).toBe(at);
+      expect((await row(page, 'F38').boundingBox()).y).toBeCloseTo(at.y, 0);        // not scrollTop: when a page is added to the menu above, the browser scrolls to keep this where it is
     });
 
     test('changed elsewhere: the focus stays', async ({ page }) => {

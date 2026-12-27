@@ -1,6 +1,6 @@
 /* 專案總覽 (#/projects) with projects made up here, on the page made with Vue (ui/src/pages/Projects.vue) and on the one
    before it. The dates count from today: the page draws them on a line around today. */
-const { test, expect, day, fits, startWith, onlyVue } = require('./app');
+const { test, expect, day, fits, startWith, onlyVue, undisturbed } = require('./app');
 
 const md = n => { const [, m, d] = day(n).split('-'); return `${+m}/${+d}`; };
 const none = { overdue: 0, blocked: 0, conflict: 0, xdep: 0, window: 0, overload: 0 };
@@ -46,6 +46,7 @@ for (const vue of [true, false]) {
     const open = async (page, { on = {}, prefs = {}, lang, cards = CARDS } = {}) => {
       const s = { sent: [], asked: [], cards, on: { 'GET /api/tasks/projects/analysis': DATA, 'GET /api/tasks/projects/suspected': [], ...on } };
       await startWith(page, { vue_pages: vue, lang, prefs: { 'radar-open': false } });       // the radar would lie over the lower part
+      await undisturbed(page);
       await page.route('**/api/tasks', r => r.request().method() === 'GET' ? r.fulfill({ json: s.cards }) : r.fallback());
       await page.route(/\/api\/tasks\/(projects\/|\d+(\/baseline)?$)/, async r => {
         const q = r.request(), what = `${q.method()} ${new URL(q.url()).pathname}`;

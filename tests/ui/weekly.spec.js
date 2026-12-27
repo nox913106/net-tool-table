@@ -1,7 +1,7 @@
 /* 每週回顧 (#/weekly): the same tests for the page made with Vue and for the one before it.
    The week is made up here: which one the server opens with depends on the day, and its lists on everything else in the database. */
 const { readFileSync } = require('fs');
-const { test, expect, fits, startWith, openBoard, onlyVue } = require('./app');
+const { test, expect, fits, startWith, openBoard, onlyVue, undisturbed } = require('./app');
 const { later, toast } = require('./admin');
 
 const W51 = { no: 51, year: 2026, from: '2026-12-14', to: '2026-12-20', next_no: 52, next_from: '2026-12-21', next_to: '2026-12-27', prev: '2026-12-07', current: true };
@@ -57,6 +57,7 @@ for (const vue of [true, false]) {
     const open = async (page, data = DATA, { on = {}, prefs = {}, lang, tasks = [], late = false } = {}) => {
       const s = { sent: [], asked: [], tasks, on: { 'GET /api/weekly': data, 'GET /api/weekly/mailbook': [], ...on } };
       await startWith(page, { vue_pages: vue, lang });
+      await undisturbed(page);
       await page.route('**/api/tasks', r => r.request().method() === 'GET' ? r.fulfill({ json: s.tasks }) : r.fallback());
       await page.route(/\/api\/(weekly|tasks\/\d+\/comments)/, async r => {
         const q = r.request(), url = new URL(q.url()), what = `${q.method()} ${url.pathname}`;

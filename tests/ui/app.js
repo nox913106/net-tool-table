@@ -52,6 +52,9 @@ const test = base.test.extend({
 /** The date n days from today, in Taipei. Never a fixed date: it would be overdue one day. */
 const day = n => new Date(Date.now() + (n * 24 + 8) * 3600e3).toISOString().slice(0, 10);
 
+/** All tests share one server, and a page reads its cards again when another test has changed one: not in a test whose answers are made up. */
+const undisturbed = page => page.route('**/api/sync/wait*', () => {});
+
 async function openBoard(page) {
   await page.goto('/#/board');
   await expect(page.locator('.kb-col').first()).toBeAttached();
@@ -186,4 +189,4 @@ const focusAfter = button => button.evaluate(async b => {
   return document.activeElement.closest('label')?.querySelector('.field-label')?.textContent ?? document.activeElement.tagName;
 });
 
-module.exports = { VUE_DIALOG, focusAfter, test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, betweenReads, nextSave, chineseInput };
+module.exports = { VUE_DIALOG, focusAfter, test, expect, day, openBoard, openEditor, openWindow, fits, startWith, withoutJarvis, onlyVue, bothVersions, rightVersion, sentBy, betweenReads, nextSave, chineseInput, undisturbed };

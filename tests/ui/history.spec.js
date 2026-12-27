@@ -1,6 +1,6 @@
 /* 歷史區 (#/history) with cases made up here, on the page made with Vue (ui/src/pages/History.vue) and on the one before it.
    The dates are fixed: these cases were closed long ago, and the list of years comes from them. */
-const { test, expect, fits, startWith, onlyVue } = require('./app');
+const { test, expect, fits, startWith, onlyVue, undisturbed } = require('./app');
 
 const ME = { id: 2, username: 'boss', display_name: '測試主管' }, AMY = { id: 3, username: 'amy', display_name: '測試甲' };
 const card = (id, title, f = {}) => ({ id, title, kind: 'ops', status: 'complete', history: true, closed_at: '2025-03-01 01:00:00', updated_at: 'a', comments: 0, description: '', tags: [],
@@ -24,6 +24,7 @@ for (const vue of [true, false]) {
     const open = async (page, { cases = clone(CASES), cards = clone(BOARD), prefs = {}, hours, lang } = {}) => {
       const s = { on: { cases, cards }, asked: 0 };
       await startWith(page, { vue_pages: vue, lang, prefs: { 'radar-open': false, ...prefs } });   // the radar would lie over the lower part
+      await undisturbed(page);
       await page.route(u => u.pathname === '/api/tasks', async r => {
         if (r.request().method() !== 'GET') return r.fallback();
         const hist = new URL(r.request().url()).searchParams.get('history') === '1';
