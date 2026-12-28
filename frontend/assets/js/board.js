@@ -18,7 +18,7 @@ import { all, byStatus, deleteCard, find, historyHours, historyText, isProject, 
 import { baselineText, ganttRows, PROBLEM_ZH, projectBlock, TIPS } from './board-schedule.js';
 import { alerts, mountBell, pressBell, refreshAlerts, watchBell } from './board-alerts.js';
 import { range, rangeChip, rangeKit, rangeOf, rangeText, rangeTools, rangeWhy, setRange } from './board-period.js';
-import { exportByPeople, exportReport, exportXlsx, importXlsx, paintColCheck, selecting, selection, setSelecting, toggleSelect } from './board-export.js';
+import { exportByPeople, exportReport, exportXlsx, importXlsx, intoProject, paintColCheck, selecting, selection, setSelecting, toggleSelect } from './board-export.js';
 import { openEditor } from './board-editor.js';
 import { openNavigator, openTaskWindow } from './board-window.js';
 
@@ -637,7 +637,7 @@ function refresh() {
 /** For the board page made with Vue (ui/src/pages/Board.vue): the same pieces mount() uses. What changes is read when it is used:
  *  a value taken once would stay as it was. */
 const kit = { STATUS, STATUSES, CLOSED, SEP, boards, selection, ime, stName, wipLevel, involvement, isBlocked, isSummary, leadOf, progressOf, tagPass, tagColor, setTagFilter,
-  blockedText, fmt, fmtMin, fmtMoment, remindMoment, repeatText, timing, byStatus, isProject, moveTo, projHealth, PROBLEM_ZH, rangeOf, rangeWhy, toggleSelect,
+  blockedText, fmt, fmtMin, fmtMoment, remindMoment, repeatText, timing, byStatus, isProject, moveTo, projHealth, PROBLEM_ZH, rangeOf, rangeWhy, toggleSelect, intoProject,
   period: rangeKit, get tagFilter() { return tagFilter; } };
 
 window.TTBoard = { kit, afterPress, confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, pressBell, watchBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, hitText, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };

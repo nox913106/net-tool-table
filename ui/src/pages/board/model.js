@@ -1,5 +1,5 @@
 /* What the board draws, worked out from the cards as they are now, as plain values: a card is changed in place, so the page could not see it.
-   k: the pieces of board.js (kit), board: TTBoard, f: what is chosen on the page { who, kind, lanes, hideClosed, focus }; ranged: the 時段 counts */
+   k: the pieces of board.js (kit), board: TTBoard, f: what is chosen on the page { who, kind, project, lanes, hideClosed, focus }; ranged: the 時段 counts */
 import { _t, nameOf } from '../../tt.js';
 
 export default function model(k, board, f, { ranged = true } = {}) {
@@ -17,8 +17,10 @@ export default function model(k, board, f, { ranged = true } = {}) {
     if (what === 'user') return people(t).some(p => String(p.id) === id);
     return what !== 'dept' || (t.departments || []).includes(id);
   }
+  /** project: 'all' | 'none' (cards of no project) | the id of one: its card and those that belong to it */
+  const ofProject = t => !f.project || f.project === 'all' || (f.project === 'none' ? !isProject(t) && !t.project_id : [t.id, t.project_id].includes(Number(f.project)));
   // the filters without the 時段: the 時段工作報告 looks at every card shown for its 下期預定
-  const passes = (t, range = true) => k.tagPass(t) && (f.kind === 'all' || (t.kind || 'ops') === f.kind) && isWhose(t) && !(ranged && range && board.range && !k.rangeOf(t.id));
+  const passes = (t, range = true) => k.tagPass(t) && (f.kind === 'all' || (t.kind || 'ops') === f.kind) && ofProject(t) && isWhose(t) && !(ranged && range && board.range && !k.rangeOf(t.id));
   const inFocus = t => f.focus == null || involvement(t).some(x => x.p.id === f.focus);
   const open = s => !(f.hideClosed && CLOSED.has(s.key));
 
@@ -32,6 +34,7 @@ export default function model(k, board, f, { ranged = true } = {}) {
     const all = board.tasks.flatMap(t => [...people(t), ...involvement(t).map(x => x.p)]).filter(Boolean);
     const name = id => { const p = all.find(x => String(x.id) === String(id)); return p ? nameOf(p) : `#${id}`; };
     return [f.who === 'mine' ? _t('只看我的') : f.who === 'team' ? _t('我和下級') : f.who.startsWith('user:') ? _t('人員：{0}', name(f.who.slice(5))) : f.who.startsWith('dept:') ? _t('部門：{0}', f.who.slice(5)) : null,
+      f.project === 'none' ? _t('未歸屬專案') : f.project && f.project !== 'all' ? _t('專案：{0}', board.find(Number(f.project))?.title || `#${f.project}`) : null,
       f.kind === 'project' ? _t('類型：專案') : f.kind === 'ops' ? _t('類型：一般') : null, k.tagFilter ? _t('標籤：#{0}', k.tagFilter) : null,
       f.focus != null ? _t('專注：{0}', name(f.focus)) : null, f.hideClosed ? _t('隱藏完成／取消') : null].filter(Boolean).join(SEP) || _t('看板上的全部卡片');
   }
@@ -49,7 +52,7 @@ export default function model(k, board, f, { ranged = true } = {}) {
       const st = x.kind === 'collab' && x.done ? 'complete' : x.status;
       e.n[st] = (e.n[st] || 0) + 1;
     }));
-    if (f.who !== 'mine' && !k.tagFilter) team().forEach(of);          // everyone below me, also those with nothing on the board yet
+    if (f.who !== 'mine' && !k.tagFilter && (f.project || 'all') === 'all') team().forEach(of);          // everyone below me, also those with nothing on the board yet
     const rank = x => (x.me ? 0 : x.team ? 1 : 2);
     return [...by.values()].sort((a, b) => rank(a) - rank(b) || byName(a.p, b.p));
   }

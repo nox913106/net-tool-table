@@ -104,7 +104,7 @@ REMINDS = (0, 15, 60, 1440, 2880, 10080)       # minutes before due; None = no r
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
 REPEAT_RE = re.compile(r"^(daily|weekdays|weekly(:[1-7](,[1-7]){0,6})?|monthly(:\d{1,2})?|yearly)$")
 COLUMNS = ("id, title, description, status, priority, start_at, due_at, remind, repeat, repeat_every, next_id, "
-           "overdue_from, overdue_ack, owner_id, sort_order, created_at, updated_at, completed_at, closed_at, "
+           "uid, overdue_from, overdue_ack, owner_id, sort_order, created_at, updated_at, completed_at, closed_at, "
            "blocked_at, blocked_reason, blocked_by, tags, milestone, deps, base_start, base_due, started_at, win, kind, project_id, rank, outline_style")
 
 
@@ -2007,6 +2007,59 @@ async def order_projects(body: OrderIds, request: Request):
             await db.execute("UPDATE tasks SET rank = ? WHERE id = ? AND COALESCE(rank, -1) != ?", (n, i, n))
         await db.commit()
         return {"order": order}
+    finally:
+        await db.close()
+
+
+class ProjectMove(BaseModel):
+    id: int                                        # the card
+    project_id: Optional[int] = None               # the project it goes to (0 / null: to none)
+    was: Optional[int] = None                      # sent (also as null): only when it is still in that project, e.g. to undo
+
+
+class ProjectMoves(BaseModel):
+    cards: List[ProjectMove] = Field(min_length=1, max_length=2000)
+
+
+@router.post("/projects/assign")
+async def assign_projects(body: ProjectMoves, request: Request):
+    """Puts many cards into a project (or takes them out) at once. A card that cannot go there is left out and named with
+    the reason; the others go. → {moved: [{id, was}], skipped: [{id, why}]}"""
+    user = current_user(request)
+    db = await get_db()
+    try:
+        await _hold(db)                                # what is checked here is what is changed
+        for pid in {m.project_id for m in body.cards if m.project_id}:
+            await check_project(db, None, pid, user)
+            if await is_history(db, pid):
+                raise HTTPException(status_code=403, detail="這個專案已移到歷史區，不能再加入卡片")
+        ids, seen, may = list({m.id for m in body.cards}), {}, set()
+        view, vargs = _visible_sql(user)
+        edit, eargs = _scope_sql(user, "edit")
+        for i in range(0, len(ids), 400):
+            part = ids[i:i + 400]
+            marks = ",".join("?" * len(part))
+            cur = await db.execute(f"""SELECT t.id, t.kind, t.project_id, {hist_sql()} AS hist FROM tasks t
+                                       WHERE t.id IN ({marks}) AND {view}""", (*part, *vargs))
+            seen.update({r["id"]: r for r in await cur.fetchall()})
+            cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.id IN ({marks}) AND {edit}", (*part, *eargs))
+            may.update(r[0] for r in await cur.fetchall())
+        moved, skipped, done = [], [], set()
+        for m in body.cards:
+            t, to = seen.get(m.id), m.project_id or None
+            if m.id in done:
+                continue
+            done.add(m.id)
+            why = ("gone" if t is None else "history" if t["hist"] else "readonly" if m.id not in may
+                   else "project" if (t["kind"] or "ops") == "project" else "same" if t["project_id"] == to
+                   else "changed" if "was" in m.model_fields_set and t["project_id"] != (m.was or None) else None)
+            if why:
+                skipped.append({"id": m.id, "why": why})
+                continue
+            await db.execute("UPDATE tasks SET project_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (to, m.id))
+            moved.append({"id": m.id, "was": t["project_id"]})
+        await db.commit()
+        return {"moved": moved, "skipped": skipped}
     finally:
         await db.close()
 

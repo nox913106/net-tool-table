@@ -1,5 +1,5 @@
 <script setup>
-/* The board: columns by status, or one row per person (依人員). f: what is chosen on the page { who, kind, lanes, hideClosed, focus }.
+/* The board: columns by status, or one row per person (依人員). f: what is chosen on the page { who, kind, project, lanes, hideClosed, focus }.
    The Gantt and the 時段 list follow it: they are told (`kb:view`) and ask what it shows (`cards`). */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { _t, Avatar, dragGhost, Icon, nameOf } from '../../tt.js';
@@ -50,11 +50,13 @@ const unfold = c => { if (folded(c)) opened.add(c.key); };
 const grid = computed(() => (!f.lanes && cols.value.some(folded) ? cols.value.map(c => (folded(c) ? '52px' : 'minmax(var(--kb-col-min), 1fr)')).join(' ') : ''));
 const wip = c => (CLOSED.has(c.key) || c.key === 'recurring' ? null : kit.wipLevel(c.cards.length));
 
+/** Only one project is shown: a new card belongs to it, else it would be gone as soon as it is there. */
+const into = () => (Number(f.project) ? { project_id: Number(f.project) } : {});
 function add(c) {
-  if (c.key === 'recurring') board.openEditor(null, { status: 'recurring', repeat: 'weekly' }); else adding.add(c.key);
+  if (c.key === 'recurring') board.openEditor(null, { status: 'recurring', repeat: 'weekly', ...into() }); else adding.add(c.key);
 }
-function more(c, title) { adding.delete(c.key); board.openEditor(null, { status: c.key, title }); }
-const addFor = r => board.openEditor(null, { status: 'new', assignees: r.me ? [] : [{ id: r.p.id, username: r.p.username, name: nameOf(r.p), department: r.p.department }] });
+function more(c, title) { adding.delete(c.key); board.openEditor(null, { status: c.key, title, ...into() }); }
+const addFor = r => board.openEditor(null, { status: 'new', ...into(), assignees: r.me ? [] : [{ id: r.p.id, username: r.p.username, name: nameOf(r.p), department: r.p.department }] });
 
 // ------------------------------------------------------------------ dragging
 const lifted = shallowRef(null), over = shallowRef(null), height = ref('');       // lifted: `drag`, once the browser has its picture; over: { key, row, before: card id | null = at the end }
@@ -137,6 +139,8 @@ const here = (key, row, before) => { const o = over.value; return !!o && o.key =
 // ------------------------------------------------------------------ what can be done with a card
 const openCard = x => { if (x.isProject && !props.small) location.hash = `#/project/${x.id}`; else board.openEditor(x.t); };
 const act = { open: openCard, window: x => board.openNavigator(x.t), tag: kit.setTagFilter, pick: kit.toggleSelect, begin: id => { board.setSelecting(true); kit.toggleSelect(id, true); }, take, end };
+/** Every card with the tag, also those another filter leaves out */
+const tagged = () => kit.intoProject(board.tasks.filter(kit.tagPass).map(t => t.id), kit.tagFilter);
 const ticked = c => { const n = c.cards.filter(x => picked.value.has(x.id)).length; return { all: n > 0 && n === c.cards.length, some: n > 0 && n < c.cards.length }; };
 const pickAll = (c, on) => c.cards.forEach(x => kit.toggleSelect(x.id, on));
 
@@ -186,6 +190,7 @@ keepFocus(root);
   <div v-if="tag" class="kb-tagbar">
     <span class="kb-tagbar-label">{{ _t('篩選標籤') }}</span><TagChip :tag="tag" @click="kit.setTagFilter(null)" />
     <span class="hint">{{ _t('{0} 張卡片', tag.n) }}</span><span class="spacer" />
+    <button v-if="!small" type="button" class="btn btn-sm btn-ghost" :title="_t('把有這個標籤的卡片一次放進專案')" @click="tagged"><Icon name="folder" />{{ _t('歸到專案…') }}</button>
     <button type="button" class="btn btn-sm btn-ghost" @click="kit.setTagFilter(null)"><Icon name="x" />{{ _t('清除') }}</button>
   </div>
   <p v-if="failed" class="hint">{{ _t('無法讀取資料') }}</p>
@@ -211,7 +216,7 @@ keepFocus(root);
           <div v-if="here(c.key, null, null)" class="kb-placeholder" :style="{ height }"><span>{{ _t('放在這裡') }}</span></div>
         </div>
         <template v-if="!CLOSED.has(c.key) && c.key !== 'overdue'">
-          <QuickAdd v-if="adding.has(c.key)" :ime="kit.ime" :add="title => board.save(null, { title, status: c.key })" @close="adding.delete(c.key)" @more="more(c, $event)" />
+          <QuickAdd v-if="adding.has(c.key)" :ime="kit.ime" :add="title => board.save(null, { title, status: c.key, ...into() })" @close="adding.delete(c.key)" @more="more(c, $event)" />
           <button v-else type="button" class="kb-add" @click.stop="add(c)"><Icon name="plus" /><span>{{ _t('新增卡片') }}</span></button>
         </template>
       </section>

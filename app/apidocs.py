@@ -136,6 +136,7 @@ SUMMARY = {
     # 專案與甘特圖
     "GET /api/tasks/projects/analysis": "專案分析：健康度、問題、人員負載、共用時段",
     "POST /api/tasks/projects/order": "專案排序（看板管理員、部門管理員）",
+    "POST /api/tasks/projects/assign": "一次把多張卡片放進（或移出）專案：cards [{id, project_id, was?}]，was 有給時只處理仍在那個專案的卡片（復原用）；不能移的略過並回傳原因",
     "GET /api/tasks/projects/suspected": "看起來像專案的一般卡",
     "POST /api/tasks/projects/events/run": "立刻送出今天的專案通知（管理員）",
     "GET /api/tasks/{task_id}/watch": "我在這個專案的通知模式",

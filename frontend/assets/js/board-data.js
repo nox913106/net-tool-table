@@ -132,6 +132,16 @@ export async function deleteSelected() {
   changed(); paintSelBar();
   toast(_t('已刪除 {0} 張卡片', done));
 }
+/** Many cards into a project (project_id null: into none) at once: [{ id, project_id, was? }]; was: only those still in that project.
+ *  → { moved: [{ id, was }], skipped: [{ id, why }] } */
+export async function assignProjects(cards) {
+  const r = await api('/api/tasks/projects/assign', { method: 'POST', body: { cards } });
+  saved();
+  const to = new Map(cards.map(c => [c.id, c.project_id || null]));
+  r.moved.forEach(m => { const t = tasks.find(x => x.id === m.id); if (t) t.project_id = to.get(m.id); });
+  changed();
+  return r;
+}
 const moves = {};                                       // column → how many cards were dropped there: only the answer to the last one counts
 /** A card was dropped: into this column, before the card `before`, or after the last of `shown` (null). shown: the cards the
  *  page shows there, without the one that was dropped. A filter may leave some of the column out: those keep their places. */

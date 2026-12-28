@@ -34,6 +34,7 @@ onBeforeUnmount(() => { document.removeEventListener('tt:selection', look); docu
     <span class="spacer" />
     <label v-if="period" class="kb-selbar-rg" :title="_t('時段工作報告（「時段內的工作」的匯出報表，和這裡「匯出報告」勾「只含時段」時）要用勾選的卡片做什麼')"><span>{{ _t('時段報表') }}</span><!--
    --><select class="input input-sm" :aria-label="_t('時段工作報告：勾選的卡片')" :value="period.mode" @change="setMode($event.target.value)"><option value="only">{{ _t('只匯出勾選的') }}</option><option value="exclude">{{ _t('排除勾選的') }}</option></select></label>
+    <Btn class="btn-sm" icon="folder" :title="_t('把選取的卡片一次放進專案，或移出專案')" @click="bar.intoProject()">{{ _t('歸到專案…') }}</Btn>
     <Btn class="btn-sm" kind="danger" icon="trash" :title="_t('刪除選取的卡片（有刪除權限的）')" @click="bar.deleteSelected()">{{ _t('刪除') }}</Btn>
     <Btn class="btn-sm" kind="ghost" icon="upload" :title="_t('把匯出的報告（可在 Excel 修改、新增列）匯回看板，先預覽再套用')" @click="bar.importXlsx()">{{ _t('匯入報告…') }}</Btn>
     <Btn class="btn-sm" icon="users" :title="_t('選人員或部門，匯出他們參與的所有卡片')" @click="bar.exportByPeople()">{{ _t('依人員匯出…') }}</Btn>

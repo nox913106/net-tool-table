@@ -1,7 +1,7 @@
 /* IPMS — task board: selecting cards, exporting them (Excel, Gantt, MS Project) and importing a report. */
 
 import { STATUSES, SEP, tasks, boards, meInfo, vue } from './board-core.js';
-import { load, deleteSelected, find } from './board-data.js';
+import { load, deleteSelected, find, save, assignProjects, isProject } from './board-data.js';
 import { range, putRangeSelMode, rangeSelMode, rangeLive, rangeText, periodBody, rangeItems } from './board-period.js';
 
 const { el, svg, toast } = TT;
@@ -45,8 +45,15 @@ function dailyOfSelected() {
   if (ok.length < selection.size) toast(_t('只有 {0} 張有標籤 {1}，其他略過', ok.length, TTDaily.tagText()));
   TTDaily.open({ scope: 'cards', ids: ok });
 }
+/** 歸到專案…: these cards into a project, all at once (ui/src/report/IntoProject.vue). tag: they were found by it. */
+export function intoProject(ids, tag = null) {
+  const cards = ids.map(find).filter(Boolean);
+  if (!cards.length) { toast(_t('先勾選卡片'), true); return; }
+  vue('intoProject', { cards: cards.map(t => ({ ...t })), tag, projects: () => tasks.filter(t => isProject(t) && !t.history).map(t => ({ ...t })), save, assign: assignProjects,
+    done: () => { if (selecting) setSelecting(false); } });
+}
 /** What the bar made with Vue works with. */
-const barKit = { get daily() { return !!window.TTDaily; }, selection, setSelecting, selectShown, selectNone, deleteSelected, dailyOfSelected, exportByPeople: () => exportByPeople(), importXlsx: () => importXlsx(),
+const barKit = { get daily() { return !!window.TTDaily; }, selection, setSelecting, selectShown, selectNone, deleteSelected, intoProject: () => intoProject([...selection]), dailyOfSelected, exportByPeople: () => exportByPeople(), importXlsx: () => importXlsx(),
   report: () => exportReport([...selection], { sel: true }), periodHere: () => periodHere(), get mode() { return rangeSelMode; }, set mode(v) { putRangeSelMode(v); noteSelection(); } };
 const periodHere = () => !!range && !!document.querySelector('.kb-rg-tool');          // only where the 時段 tool is (the board page)
 /** A card that was selected is gone (deleted by somebody else): it does not count any more. */

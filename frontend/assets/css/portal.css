@@ -774,6 +774,11 @@ body.kb-is-dragging .kb-col.kb-col-empty.drop-over::after { content: "⬇"; disp
 .kb-ed-chip:disabled { opacity: 1; cursor: default; }
 .kb-ed-chip svg { width: 14px; height: 14px; }
 .kb-ed-chip.is-high svg { color: var(--danger); }
+.kb-ed-projline { flex: 1 0 100%; display: flex; min-width: 0; margin-top: -4px; }
+.kb-ed-proj { max-width: 100%; }
+.kb-ed-proj > span { overflow: hidden; text-overflow: ellipsis; }
+.kb-ed-proj svg { flex: none; }
+.kb-ed-proj.is-none { border-style: dashed; color: var(--text-2); }
 .kb-ed-chip-dot { width: 8px; height: 8px; flex: none; background: var(--c); }
 .kb-ed-hbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 10px; background: transparent; border: 1px solid var(--border); color: var(--text-2); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .kb-ed-hbtn:hover { border-color: var(--reticle); color: var(--text); }
@@ -1264,7 +1269,7 @@ span.kb-ed-file-name { cursor: default; }
 .bell-kind.kind-note svg { width: 14px; height: 14px; }
 .bell-notes { border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .bell-note .bell-text strong { white-space: normal; font-weight: 600; font-size: 13px; }
-.board-who { width: auto; min-width: 150px; max-width: min(360px, calc(100vw - 32px)); height: 38px; }   /* a long "name (department)" option must not widen the board on a phone */
+.board-who, .board-project { width: auto; min-width: 150px; max-width: min(360px, calc(100vw - 32px)); height: 38px; }   /* a long "name (department)" option must not widen the board on a phone */
 
 .kb-readonly { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; font-size: 13px; font-weight: 600;
   background: color-mix(in srgb, var(--warning) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent); }
@@ -2394,6 +2399,26 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .kb-exp .modal-head h3 { display: flex; align-items: center; gap: 8px; }
 .kb-exp .modal-head h3 svg { width: 18px; height: 18px; color: var(--accent-text); flex: none; }
 .kb-exp .modal-body { display: flex; flex-direction: column; gap: 14px; }
+/* 歸到專案… */
+.kb-into fieldset { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.kb-into legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 700; color: var(--text-2); }
+.kb-into-list, .kb-into-rows, .kb-into-left { display: flex; flex-direction: column; margin: 0; padding: 4px; overflow: auto; list-style: none; border: 1px solid var(--border); border-radius: 10px; }
+.kb-into-list { max-height: min(240px, 32vh); }
+.kb-into-rows { max-height: min(260px, 32vh); }
+.kb-into-left { max-height: min(200px, 30vh); }
+.kb-into-p, .kb-into-rows label, .kb-into-left li { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border-radius: 8px; font-size: 13.5px; }
+.kb-into-p, .kb-into-rows label { cursor: pointer; }
+.kb-into-p:hover, .kb-into-rows li:not(.is-off) label:hover { background: var(--surface-hover); }
+.kb-into-list input, .kb-into-rows input { flex: none; margin: 0; accent-color: var(--accent); }
+.kb-into-p span, .kb-into-rows span, .kb-into-left span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.kb-into-p small, .kb-into-rows small, .kb-into-left small { flex: 0 1 auto; max-width: 50%; text-align: right; font-size: 12px; color: var(--text-3); overflow-wrap: anywhere; }
+.kb-into-new { padding: 2px 8px 8px 30px; }
+.kb-into-rows .is-off { opacity: .65; }
+.kb-into-rows .is-off label { cursor: default; }
+.kb-into-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 13px; color: var(--text-2); }
+.kb-into .hint { margin: 0; }
+.kb-into-made { display: flex; flex-direction: column; gap: 10px; }
+.kb-into-made p { margin: 0; }
 .kb-exp-people { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
 .kb-exp-dept { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .kb-exp-names { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 0 2px 24px; }

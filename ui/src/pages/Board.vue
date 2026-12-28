@@ -29,10 +29,20 @@ const { user, dept, kind, status } = props.asked;
 const f = reactive({
   who: !people ? 'all' : user ? `user:${user}` : dept ? `dept:${dept}` : linked ? 'all' : store.get('board-filter', 'all'),
   kind: known(KINDS, kind, linked ? 'all' : known(KINDS, store.get('board-kind', 'all'), 'all')),
+  project: 'all',                                                                     // 'all' | 'none' | the id of one
   lanes: mode.value === 'lanes', hideClosed: !status && !!store.get('board-hide-closed', false), focus: null,
 });
 const setKind = v => { f.kind = v; store.set('board-kind', v); };
 const setWho = v => { f.who = v; store.set('board-filter', v); };
+// kept as its uid: a standalone copy has the choices of the account too, and there the project has another id
+let keptProject = linked ? 'all' : store.get('board-project', 'all');
+function openProject() {
+  if (!keptProject) return;
+  const it = keptProject === 'none' ? 'none' : board.tasks.find(t => t.uid === keptProject && t.kind === 'project')?.id;
+  if (it) { f.project = String(it); keptProject = null; }
+}
+openProject();
+const setProject = v => { keptProject = null; f.project = v; store.set('board-project', board.find(Number(v))?.uid || v); };
 const setClosed = v => { f.hideClosed = v; store.set('board-hide-closed', v); };
 async function setMode(v) {
   mode.value = v;
@@ -58,6 +68,16 @@ const whose = computed(() => {
   return out.some(([v]) => v === f.who) || !names.has(f.who) ? out : [...out, [f.who, names.get(f.who)]];
 });
 
+// ------------------------------------------------------------------ which project
+const titles = new Map();                          // as `names`
+const projects = computed(() => {
+  void turn.value;
+  const out = board.tasks.filter(kit.isProject).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || a.title.localeCompare(b.title, 'zh-Hant')).map(t => [String(t.id), t.title]);
+  out.forEach(([v, text]) => titles.set(v, text));
+  return ['all', 'none', ...out.map(([v]) => v)].includes(f.project) || !titles.has(f.project) ? out : [...out, [f.project, titles.get(f.project)]];
+});
+const addCard = () => board.openEditor(null, Number(f.project) ? { project_id: Number(f.project) } : {});
+
 // ------------------------------------------------------------------ opened from the war room: what is filtered
 const from = computed(() => {
   void turn.value;
@@ -80,6 +100,7 @@ function openGantt() {
 // ------------------------------------------------------------------ the cards
 const failed = ref(false), meta = ref(' ');
 function changed() {
+  openProject();
   turn.value++;
   meta.value = board.summary();
 }
@@ -105,13 +126,15 @@ onBeforeUnmount(() => { gone = true; kit.boards.delete(changed); document.remove
       <div class="page-tools">
         <div class="board-tools">
           <select v-if="people" class="select board-who" :title="_t('顯示誰的卡片')" :value="f.who" @change="setWho($event.target.value)"><option v-for="[v, text] in whose" :key="v" :value="v">{{ text }}</option></select>
+          <select class="select board-project" :aria-label="_t('專案')" :title="_t('只看一個專案的全部工作，或還沒歸到專案的卡片')" :value="f.project" @change="setProject($event.target.value)"><!--
+         --><option value="all">{{ _t('全部專案') }}</option><option value="none">{{ _t('未歸屬專案的卡片') }}</option><option v-for="[v, text] in projects" :key="v" :value="v">{{ _t('專案：{0}', text) }}</option></select>
           <Segmented class="board-kind" :title="_t('卡片類型')" :options="KINDS" :model-value="f.kind" @update:model-value="setKind" />
           <Period :period="period" />
           <Segmented class="board-layout" :title="_t('看板版面')" :options="LAYOUTS" :model-value="mode" @update:model-value="setMode" />
           <Switch :on="f.hideClosed" @set="setClosed"><span>{{ _t('隱藏完成／取消') }}</span></Switch>
           <Btn icon="check" :title="_t('多選卡片後匯出 Excel 工作進度報告，或匯入報告（也可以 Ctrl／⌘＋點卡片）')" :hidden="mode === 'gantt'" @click="board.setSelecting(!board.selecting)">{{ _t('選取／匯出') }}</Btn>
           <Btn icon="upload" :title="_t('匯入 Excel 工作進度報告（看板或專案匯出的格式，可新增或更新卡片、專案與子任務），先預覽再套用')" @click="board.importXlsx()">{{ _t('匯入 Excel') }}</Btn>
-          <Btn icon="plus" kind="primary" @click="board.openEditor(null)">{{ _t('新增卡片') }}</Btn>
+          <Btn icon="plus" kind="primary" @click="addCard">{{ _t('新增卡片') }}</Btn>
         </div>
       </div>
     </PageHead>

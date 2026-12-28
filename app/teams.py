@@ -200,7 +200,9 @@ WORDS = {
     "by": ("（{0}）", " ({0})"), "system": ("系統", "system"), "empty": ("（空白）", "(empty)"),
     "unblock": ("解除卡住", "Unblocked"), "blocked": ("⛔ 卡住：{0}", "⛔ Blocked: {0}"),
     "head_card": ("【變更】{0}", "[Changed] {0}"), "head_proj": ("【專案】{0} › {1}", "[Project] {0} › {1}"),
-    "head_proj_self": ("【專案】{0}", "[Project] {0}"), "open": ("開啟卡片", "Open card"), "yes": ("是", "yes"), "no": ("否", "no"),
+    "head_proj_self": ("【專案】{0}", "[Project] {0}"), "into": ("加入 {0} 張卡片：{1}", "{0} cards added: {1}"),
+    "out_of": ("【變更】{0} 張卡片移出專案", "[Changed] {0} cards taken out of their project"), "more": ("…等", " …"), "open_project": ("開啟專案", "Open project"),
+    "open": ("開啟卡片", "Open card"), "yes": ("是", "yes"), "no": ("否", "no"),
     "project": ("專案", "Project"), "ops": ("一般", "Everyday"),
 }
 
@@ -240,7 +242,8 @@ async def _fmt(db, field: str, v, L: str) -> str:
 
 
 async def digest(now: Optional[float] = None) -> int:
-    """Turn the changes of cards nobody has touched for a minute into one message per card and channel."""
+    """Turn the changes of cards nobody has touched for a minute into one message per card and channel.
+    Cards that were only put into a project (or taken out) together are one message: it may be dozens at once."""
     c = cfg()
     chans = active_channels("changes", c)
     db = await get_db()
@@ -256,13 +259,18 @@ async def digest(now: Optional[float] = None) -> int:
         L = await sysconfig.off_loop(lang, c)
         base = site_url(c)
         sent = 0
-        for card_id in cards:
-            cur = await db.execute("SELECT * FROM change_log WHERE card_id = ? ORDER BY id", (card_id,))
-            rows = [dict(r) for r in await cur.fetchall()]
-            await db.execute("DELETE FROM change_log WHERE card_id = ? AND id <= ?", (card_id, rows[-1]["id"]))
+
+        async def send(project, payload):
+            nonlocal sent
+            for ch in chans:
+                if await _in_scope(db, ch, project):
+                    await enqueue(db, ch["id"], "changes", payload)
+                    sent += 1
+
+        async def tell(card_id, rows):
             lines = await _lines(db, rows, L)
             if not lines:
-                continue
+                return
             cur = await db.execute("SELECT title, kind, project_id FROM tasks WHERE id = ?", (card_id,))
             t = await cur.fetchone()
             title = t[0] if t else next((r["old"] for r in rows if r["field"] == "-" and r["tbl"] == "t"), "") or f"#{card_id}"
@@ -273,11 +281,22 @@ async def digest(now: Optional[float] = None) -> int:
                 pr = await cur.fetchone()
                 ptitle = pr[0] if pr else None
             head = w("head_proj", L, ptitle, title) if ptitle else w("head_proj_self", L, title) if project == card_id else w("head_card", L, title)
-            payload = card(head, lines, f"{base}/#/card/{card_id}" if t else None, link_text=w("open", L))
-            for ch in chans:
-                if await _in_scope(db, ch, project):
-                    await enqueue(db, ch["id"], "changes", payload)
-                    sent += 1
+            await send(project, card(head, lines, f"{base}/#/card/{card_id}" if t else None, link_text=w("open", L)))
+
+        moved: Dict[tuple, list] = {}                       # (the project they went to, by whom) → [(card, its rows)]
+        for card_id in cards:
+            cur = await db.execute("SELECT * FROM change_log WHERE card_id = ? ORDER BY id", (card_id,))
+            rows = [dict(r) for r in await cur.fetchall()]
+            await db.execute("DELETE FROM change_log WHERE card_id = ? AND id <= ?", (card_id, rows[-1]["id"]))
+            if all(r["tbl"] == "t" and r["field"] == "project_id" for r in rows) and rows[0]["old"] != rows[-1]["new"]:
+                moved.setdefault((rows[-1]["new"], rows[-1]["actor_id"]), []).append((card_id, rows))
+            else:
+                await tell(card_id, rows)
+        for (to, actor), those in moved.items():
+            if len(those) == 1:
+                await tell(*those[0])
+                continue
+            await send(*await _moved_card(db, to, actor, [c for c, _ in those], base, L))
         await db.execute("DELETE FROM change_log WHERE at < datetime('now', '-2 days')")
         await db.commit()
         return sent
@@ -291,6 +310,21 @@ def _comment_text(body: Optional[str]) -> str:
     if len(body) >= 200:                       # cut there: a link the cut went through keeps only its text
         body = re.sub(r"!?(?<!\\)\[([^\[\]\n]*)(?:\]\([^)\n]*)?$", r"\1", body)
     return richtext.excerpt(body, 120)
+
+
+async def _moved_card(db, to, actor, cards: List[int], base: str, L: str) -> tuple:
+    """Many cards into one project, or out of theirs, at once → (the project, the message)."""
+    async def title(i):
+        cur = await db.execute("SELECT title FROM tasks WHERE id = ?", (i,))
+        r = await cur.fetchone()
+        return r[0] if r else f"#{i}"
+    names = ("、" if L != "en" else ", ").join([await title(i) for i in cards[:10]]) + (w("more", L) if len(cards) > 10 else "")
+    cur = await db.execute("SELECT display_name, username FROM users WHERE id = ?", (actor,))
+    r = await cur.fetchone()
+    by = w("by", L, (r[0] or r[1]) if r else w("system", L))
+    if to is None:
+        return None, card(w("out_of", L, len(cards)), [names + by], None)
+    return int(to), card(w("head_proj_self", L, await title(int(to))), [w("into", L, len(cards), names) + by], f"{base}/#/project/{int(to)}", link_text=w("open_project", L))
 
 
 async def _lines(db, rows: List[dict], L: str) -> List[str]:

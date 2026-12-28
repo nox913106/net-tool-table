@@ -73,6 +73,16 @@ const statuses = () => [
 const priorities = () => kit.PRIORITIES.map(([v, name]) => ({ html: (v === 'high' ? svg('flag') : '') + esc(name), on: priority.value === v,
   run: () => v !== priority.value && commit('priority', { priority: v }) }));
 
+// ---- the project it belongs to (a project belongs to none)
+const projects = () => ed.tasks().filter(x => kit.isProject(x) && x.id !== task.value?.id && !x.history).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9));
+const belongs = computed(() => shown('project_id') || null);
+const projectName = computed(() => (belongs.value ? ed.tasks().find(x => x.id === belongs.value)?.title || _t('其他專案') : ''));
+const setProject = v => v !== belongs.value && commit('project_id', { project_id: v || 0 }, { view: { project_id: v } });
+const choices = () => [
+  { hint: projects().length ? kit.TIPS.project : _t('還沒有專案：先新增一張類型是「專案」的卡片') },
+  { text: _t('不歸屬任何專案'), on: !belongs.value, run: () => setProject(null) },
+  ...projects().map(p => ({ text: p.title, on: belongs.value === p.id, run: () => setProject(p.id) }))];
+
 // ---- ⋯
 async function copyLink() {
   const url = `${location.origin}/#/card/${task.value.id}`;
@@ -111,8 +121,13 @@ const inWindow = () => ed.requestClose(() => kit.openNavigator(kit.find(task.val
       <MenuButton class="kb-ed-hbtn kb-ed-icon kb-ed-more" :hidden="!task" :aria-label="_t('更多')" :title="_t('更多')" :items="more" :name="_t('更多')">⋯</MenuButton>
       <button class="kb-ed-hbtn kb-ed-icon kb-ed-x" type="button" :aria-label="_t('關閉視窗')" :title="_t('關閉視窗')" @click="ed.requestClose()"><Icon name="x" /></button>
     </span>
+    <div v-if="!project && (canEdit() || belongs)" class="kb-ed-projline">
+      <MenuButton class="kb-ed-chip kb-ed-proj" :class="{ 'is-static': !canEdit(), 'is-none': !belongs }" :disabled="!canEdit()" :items="choices" :name="_t('歸屬專案')">
+        <Icon name="folder" /><span>{{ projectName ? _t('歸屬專案：{0}', projectName) : _t('歸屬專案：無') }}</span>
+      </MenuButton>
+    </div>
     <div class="kb-ed-err" role="alert" :hidden="!titleNote">{{ titleNote }}</div>
     <FieldError :keys="['title']" />
-    <FieldError :keys="['status', 'priority']" drop />
+    <FieldError :keys="['status', 'priority', 'project_id']" drop />
   </div>
 </template>

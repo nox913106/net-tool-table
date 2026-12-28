@@ -6,7 +6,7 @@ const open = async (ed, label) => { await row(ed, label).locator('.kb-ed-pv').cl
 const slash = d => d.replaceAll('-', '/');
 const answer = (page, yes) => new Promise(done => page.once('dialog', async d => { done(d.message()); await (yes ? d.accept() : d.dismiss()); }));
 
-bothVersions(() => {
+bothVersions(vue => {
   test('負責人: found by name, added, taken away', async ({ page, api, name }) => {
     const c = await api.card(name);
     const ed = await openEditor(page, name);
@@ -142,10 +142,16 @@ bothVersions(() => {
     const r = await open(ed, '類型');
     await expect(ed.locator('.kb-ed-tcode').first()).toHaveText('A');
     const sent = sentBy(page);
-    await r.getByLabel('歸屬專案').focus();                                       // as a person does; selectOption() alone does not
-    await r.getByLabel('歸屬專案').selectOption(String(p));
+    if (vue) {                                                                  // at the top of the editor (into-project.spec.js)
+      await ed.locator('.kb-ed-proj').click();
+      await page.getByRole('menuitemradio', { name: `${name}-專案` }).click();
+    } else {
+      await r.getByLabel('歸屬專案').focus();                                     // as a person does; selectOption() alone does not
+      await r.getByLabel('歸屬專案').selectOption(String(p));
+      await expect(r.getByLabel('歸屬專案')).toBeFocused();
+    }
     await expect.poll(async () => (await api.get(c)).project_id).toBe(p);
-    await expect(r.getByLabel('歸屬專案')).toBeFocused();
+    if (vue) await open(ed, '類型');                                             // left for the menu: closed
     await r.getByLabel('階層前綴').selectOption('num');
     await expect.poll(async () => (await api.get(c)).outline_style).toBe('num');
     await expect(ed.locator('.kb-ed-tcode').first()).toHaveText('1');           // the subtasks beside it follow

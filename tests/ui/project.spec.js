@@ -95,6 +95,7 @@ for (const vue of [true, false]) {
     const line = (page, title) => page.locator('.pj-row', { hasText: title });
     const bell = page => page.locator('.pj-watch');
     const switcher = page => page.locator('.pj-switch');
+    const added = vue ? ['新增卡片'] : [];                                       // only in the version made with Vue (into-project.spec.js)
     /** The board has changed, as when a colleague has saved something. */
     const changed = async (page, s, f = {}) => { Object.assign(s, f); s.cards = s.cards.map(c => ({ ...c, updated_at: c.updated_at + 'x' })); await page.evaluate(() => TTBoard.load(true).catch(() => {})); };
     /** … and the analysis that follows a moment later has come and is on the page. */
@@ -116,7 +117,7 @@ for (const vue of [true, false]) {
         await expect(page.locator('.pj-title .page-desc')).toHaveText(`負責 測試主管 · ${md(-20)} – ${md(30)} · 基準線結案 ${md(28)}`);
         await expect(page.locator('.pj-stat')).toHaveText(['40%完成度', '+5 天相對基準線調整基準線', `${md(12)}◆ 驗收`, '3有問題的項目']);
         await expect(page.locator('.pj-stat.bad')).toHaveCount(2);
-        await expect(page.locator('.pj-actions button')).toHaveText(['任務視窗', '編輯專案卡', 'Excel 報告', '刪除專案']);
+        await expect(page.locator('.pj-actions button')).toHaveText([...added, '任務視窗', '編輯專案卡', 'Excel 報告', '刪除專案']);
         await expect(page.locator('.pj-strip')).toHaveText('其他地方你在其他地方還有 1 項今天到期或逾期');
         await expect(page.locator('.pj-strip a')).toHaveAttribute('href', '#/mine');
         await expect(tabOf(page, '甘特圖')).toHaveAttribute('aria-selected', 'true');
@@ -152,7 +153,7 @@ for (const vue of [true, false]) {
         await open(page, { id: 20 });
         await expect(page.locator('.pj-stat').nth(1)).toHaveText('-2 天相對基準線');
         await expect(page.locator('.pj-stat.bad')).toHaveCount(0);
-        await expect(page.locator('.pj-actions button')).toHaveText(['任務視窗', '編輯專案卡', 'Excel 報告']);
+        await expect(page.locator('.pj-actions button')).toHaveText([...added, '任務視窗', '編輯專案卡', 'Excel 報告']);
       });
 
       test('the task window, the card and the report', async ({ page }) => {
@@ -165,7 +166,7 @@ for (const vue of [true, false]) {
 
       test('the AI and the daily report, where they are set up', async ({ page }) => {
         await open(page, { ai: true, report: ['日報'], cards: CARDS.map(c => c.id === 10 ? { ...c, tags: ['日報'] } : c) });
-        await expect(page.locator('.pj-actions button')).toHaveText(['賈維斯', 'AI 助理', '任務視窗', '編輯專案卡', 'Excel 報告', '日報', '刪除專案']);
+        await expect(page.locator('.pj-actions button')).toHaveText(['賈維斯', 'AI 助理', ...added, '任務視窗', '編輯專案卡', 'Excel 報告', '日報', '刪除專案']);
         await page.evaluate(() => { TTDaily.open = o => did.push(['daily', o.scope, o.ids, o.scopes]); TTAIPM.open = id => did.push(['jarvis', id]); });
         await btn(page, '日報').click();
         expect(await did(page)).toEqual([['daily', 'project', [10], [['project', '整個專案（含歸屬的卡片）', [10]]]]]);

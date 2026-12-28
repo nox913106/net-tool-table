@@ -58,6 +58,7 @@ const ask = () => { location.hash = `#/ai/project/${props.card.id}`; };
     <Watch v-if="!archived" :id="card.id" />
     <Btn v-if="!archived && tools.jarvis" icon="sparkles" kind="primary" :title="_t('賈維斯：AI 專案經理（截圖、對話、預估、補齊專案內容）')" @click="kit.openJarvis(card.id)">{{ _t('賈維斯') }}</Btn>
     <Btn v-if="!archived && tools.ai" icon="sparkles" @click="ask">{{ _t('AI 助理') }}</Btn>
+    <Btn v-if="!archived" icon="plus" :title="_t('新增一張屬於這個專案的卡片')" @click="board.openEditor(null, { project_id: card.id })">{{ _t('新增卡片') }}</Btn>
     <Btn icon="layout" @click="board.openNavigator(now())">{{ _t('任務視窗') }}</Btn>
     <Btn :icon="archived ? 'layout' : 'edit'" @click="board.openEditor(now())">{{ archived ? _t('檢視專案卡') : _t('編輯專案卡') }}</Btn>
     <Btn icon="download" @click="report">{{ _t('Excel 報告') }}</Btn>

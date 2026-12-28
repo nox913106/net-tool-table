@@ -80,9 +80,10 @@ window.TT_HELP_EN = [
       { h: 'Moving and ordering', b: 'Drag a card to another column to change its status, or up and down in a column to reorder. The card goes where you see it: with a filter on, the cards that are not shown keep their places. Everyone shares one order. Cards with subtasks get their status calculated automatically (see “Card → Summary cards”), but can still be dragged.' },
       { h: 'Filters and views', b: `<ul>
         <li><b>Whose cards</b>: everyone, mine, me and my reports, one report, one department (depending on your permissions).</li>
+        <li><b>Project</b>: pick one to see only its project card and the cards that belong to it; “Cards without a project” finds work that belongs to none yet. While a project is picked, a card added on the board belongs to it.</li>
         <li><b>All / Ops / Projects</b>: only changes what is shown; project alerts always stay in the project strip.</li>
         <li><b>Hide complete / canceled</b>: a toggle.</li>
-        <li><b>Tags</b>: click a tag on a card to show only cards with it; click again or “Clear” to reset.</li>
+        <li><b>Tags</b>: click a tag on a card to show only cards with it; click again or “Clear” to reset. “Put into project…” beside it puts all cards with this tag into a project at once (see “Many cards into a project”).</li>
       </ul>` },
       { h: 'Search by dates', b: `Click “Dates” (the calendar icon) in the toolbar and pick <b>Today, This week, Next week, This month, Next month, Past 7 days</b> (weeks start on Monday), or type your own “From – To” (either box may stay empty = no limit; a “To” before “From” is pointed out, and “Done” swaps them); tick “Unfinished only” if you like. It finds work with any date in that period: <b>start, due, milestone, actual start, completion</b>, or a period running across the whole range (<b>period overlaps</b>), for cards and subtasks at every level. A summary item with items below it (a project card too) takes its period from them, so only its own actual start and completion count, to avoid repeats.
         <ul>
@@ -104,7 +105,14 @@ window.TT_HELP_EN = [
       { h: 'People bar', b: 'Above the board: each person with their workload (status-colored squares; ⛔ counts their blocked cards). Click a person to <b>focus</b>: only the cards they own, plus cards they take part in (dashed border, saying what they do). Click again or press <kbd>Esc</kbd> to leave. Managers see all their reports.' },
       { h: 'Project strip', b: 'One line above the board: how many projects are running, how many are late (by up to how many days), how many have problems, this week\'s milestones; click it to open Projects.' },
       { h: 'Workload thresholds', b: 'When a column holds more cards than the threshold, its header says “Heavy” or “Over” (set by administrators; 6 and 9 cards by default).' },
-      { h: 'Select and export', b: 'Click “Select / export” or <kbd>Ctrl</kbd>+click a card: tick cards, “Select this column” or “Select all shown”, then “Export report”. There are also “Export by person…”, “Import report…” and “Delete” (deletes the selected cards and projects you may delete, skipping the rest). See “Export and import”.' },
+      { h: 'Many cards into a project', b: `<p>No need to set cards one by one, or to let a tag stand for a project:</p><ul>
+          <li><b>Cards that have a tag</b>: click the tag to filter, then “Put into project…” in the tag bar. All cards with the tag are listed, also those another filter hides.</li>
+          <li><b>Cards without a tag</b>: click “Select / export”, tick them (a whole column, or all shown), then “Put into project…”.</li>
+          <li><b>Which project</b>: an existing one, “+ Create a new project”, or “Take out”. Untick the cards in the list that should stay; it also says which cards are in another project now.</li>
+          <li><b>Cards that stay</b>: those you may only view, projects themselves, and those already there; the list says why.</li>
+          <li><b>Wrong project?</b> “Undo” right after it puts the cards back where they were, except those somebody has changed meanwhile. Later, select them again to take them out or move them to another project.</li>
+        </ul><p>The subtasks of a card count towards the project with it (progress, Gantt, project board); the “List” tab of the project page shows only the card itself. Tags, owners and dates stay as they are.</p>` },
+      { h: 'Select and export', b: 'Click “Select / export” or <kbd>Ctrl</kbd>+click a card: tick cards, “Select this column” or “Select all shown”, then “Export report”. There are also “Put into project…”, “Export by person…”, “Import report…” and “Delete” (deletes the selected cards and projects you may delete, skipping the rest). See “Export and import”.' },
       { h: 'Live updates', b: 'When someone changes a card, your screen updates right away without reloading.' },
     ],
   },
@@ -194,7 +202,7 @@ window.TT_HELP_EN = [
         <li>Up to 8 per card, 24 characters each; case does not matter. A name always has the same color (admins can set it).</li>
       </ul>` },
       { h: 'Type: Everyday (ops) / Project', b: `<ul>
-        <li><b>Everyday (ops)</b>: daily work. A <b>Project</b> drop-down appears: pick a project and the card also shows in that project's Gantt and project board; “No project” removes it.</li>
+        <li><b>Everyday (ops)</b>: daily work. The <b>Project</b> button below the title picks a project: the card then also shows in that project's Gantt and project board; “Not part of a project” removes it. A new card has it as well. For many cards at once, see “Board → Many cards into a project”.</li>
         <li><b>Project</b>: has its own project page (Gantt, project board, list) and appears as a project card on the board. A project cannot belong to another project.</li>
       </ul>` },
       { h: 'Attachments', b: `<ul>
