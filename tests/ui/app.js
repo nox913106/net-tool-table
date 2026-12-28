@@ -38,7 +38,12 @@ const test = base.test.extend({
     const errors = [];
     page.on('pageerror', e => errors.push(e.stack || e.message));
     await use(page);
-    expect(errors, 'script errors on the page').toEqual([]);
+    const seen = [...errors];
+    // The page may still be asking for something: an answer that a test makes up from the server's would fail while everything is
+    // being closed. From here on nothing the page does counts, and nothing it still saves gets to the server.
+    await context.setOffline(true).catch(() => {});
+    await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+    expect(seen, 'script errors on the page').toEqual([]);
   },
 
   api: async ({ playwright, baseURL, who }, use) => { const [api, end] = await client(playwright, baseURL, who || 'boss'); await use(api); await end(); },
