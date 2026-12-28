@@ -293,8 +293,10 @@ bothVersions(vue => {
       const b = page.locator('.topbar .lang-btn');
       await expect(b).toHaveText('EN');
       await expect(b).toHaveAttribute('title', 'Switch to English');
+      const again = page.waitForEvent('load');
       await b.click();
       await expect.poll(() => asked).toEqual({ lang: 'en' });
+      await again;                                                             // ended before that, the page would really change the account as it goes: every test after this one would get it
     });
 
     test('installed as an app, when the browser offers it', async ({ page }) => {

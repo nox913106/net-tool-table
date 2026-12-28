@@ -409,6 +409,21 @@ test.describe('time', () => {
       await expect(win).toHaveCount(0);
     });
 
+    test('the note after the timer: gone on to the next box the moment it is asked, the cursor stays there', async ({ page, api, name }) => {
+      const c = await api.card(name), s = await api.sub(c, '甲'), win = await openWindow(page, c, s), timer = at(win, `timer:${s}`);
+      await timer.click();
+      await expect(timer).toHaveText('■ 停止計時');
+      await expect(timer).toBeEnabled();
+      await page.evaluate(() => new MutationObserver((_, me) => {
+        const h = document.querySelector('.kb-nav-time .kb-time-form input');
+        if (h) { me.disconnect(); setTimeout(() => h.focus(), 10); }
+      }).observe(document.body, { childList: true, subtree: true }));
+      await timer.click();
+      await expect(box(win, '小時')).toBeFocused();
+      await page.waitForTimeout(200);
+      await expect(box(win, '小時')).toBeFocused();
+    });
+
     test('the note after the timer: somebody who is in another box by the time the items have been read stays there', async ({ page, api, name }) => {
       const c = await api.card(name), s = await api.sub(c, '甲'), win = await openWindow(page, c, s), timer = at(win, `timer:${s}`);
       await timer.click();

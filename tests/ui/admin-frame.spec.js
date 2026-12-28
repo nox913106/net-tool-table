@@ -188,8 +188,10 @@ for (const vue of [true, false]) {
       await expect(theme).toHaveAttribute('title', names[0]);
       expect(await rail(page).locator('.rail-foot > *').evaluateAll(l => l.filter(x => !x.hidden).map(x => x.id || x.className))).toEqual(['open-portal', ...await page.locator('#api-docs:visible').count() ? ['api-docs'] : [], 'icon-btn lang-btn', 'theme-btn']);
       const sent = page.waitForRequest(r => r.url().endsWith('/api/auth/lang') && r.method() === 'PUT');
+      const again = page.waitForEvent('load');
       await rail(page).getByRole('button', { name: 'Switch to English' }).click();
       expect((await sent).postDataJSON()).toEqual({ lang: 'en' });
+      await again;                                                             // as in frame.spec.js: not left half way
     });
 
     for (const [name, status] of [['is served', 200], ['is not served', 404]]) {

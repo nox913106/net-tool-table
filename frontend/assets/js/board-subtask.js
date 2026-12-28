@@ -122,7 +122,11 @@ export function timeForm(cardId, c, { entry = null, prompt = false, done, cancel
   note.addEventListener('keydown', e => { if (e.key === 'Enter' && !ime(e)) { e.preventDefault(); e.stopPropagation(); ok.click(); } });
   const form = el('div', { class: 'kb-time-form' + (entry ? ' is-edit' : ''), role: 'group', 'aria-label': _t('工時') });
   form.addEventListener('keydown', e => { if (e.key === 'Escape' && !ime(e)) { e.preventDefault(); e.stopPropagation(); skip.click(); } });
-  if (entry) setTimeout(() => { if (note.isConnected && !noteAsked.has(entry)) { noteAsked.add(entry); note.focus(); } }, 40);
+  if (entry) setTimeout(() => {
+    if (!note.isConnected || noteAsked.has(entry)) return;
+    noteAsked.add(entry);
+    if (!form.contains(document.activeElement)) note.focus();          // not when somebody is in the hours already
+  }, 40);
   const head = entry ? el('div', { class: 'kb-time-form-head', text: prompt ? _t("計時已停止：{0}。這段時間做了什麼？", fmtMin(entry.minutes)) : _t('修改這筆工時') }) : null;
   form.append(...[head, h, el('span', { text: _t('小時') }), m, el('span', { text: _t('分') }), day, note, skip, ok].filter(Boolean));
   return form;
