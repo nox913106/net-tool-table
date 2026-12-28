@@ -40,8 +40,9 @@ const test = base.test.extend({
     await use(page);
     const seen = [...errors];
     // The page may still be asking for something: an answer that a test makes up from the server's would fail while everything is
-    // being closed. From here on nothing the page does counts, and nothing it still saves gets to the server.
-    await context.setOffline(true).catch(() => {});
+    // being closed. From here on nothing the page does counts, and nothing it still saves gets to the server (it saves the last
+    // choices when it is closed, and the tests share the accounts).
+    await context.route('**/*', r => r.abort().catch(() => {})).catch(() => {});
     await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
     expect(seen, 'script errors on the page').toEqual([]);
   },
