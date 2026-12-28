@@ -714,7 +714,7 @@ bothVersions(vue => {
     const changed = (url, fn) => page.route(url, async r => {
       try { const a = await r.fetch(); await r.fulfill({ response: a, json: fn(await a.json()) }); } catch { /* the page went on before it was answered */ }
     });
-    await changed(new RegExp(`/api/tasks/${c}$`), card => ({ ...card, history: true, can_edit: false, can_assign: false, closed_at: '2025-03-01 01:00:00' }));
+    await changed(new RegExp(`/api/tasks/${c}$`), card => ({ ...card, history: true, can_edit: false, can_plan: false, can_assign: false, closed_at: '2025-03-01 01:00:00' }));
     await changed(/\/api\/tasks$/, cards => cards.filter(t => t.id !== c));
     const win = await openWindow(page, c);
     await expect(win.locator('.kb-nav-ro')).toHaveText('歷史案件：只能瀏覽與搜尋，欄位以文字顯示。');

@@ -437,7 +437,7 @@ bothVersions(vue => {
     const changed = (url, fn) => page.route(url, async r => {
       try { const a = await r.fetch(); await r.fulfill({ response: a, json: fn(await a.json()) }); } catch { /* the page went on before it was answered */ }
     });
-    await changed(new RegExp(`/api/tasks/${c}$`), card => ({ ...card, history: true, can_edit: false, can_assign: false, closed_at: '2025-03-01 01:00:00' }));
+    await changed(new RegExp(`/api/tasks/${c}$`), card => ({ ...card, history: true, can_edit: false, can_plan: false, can_assign: false, closed_at: '2025-03-01 01:00:00' }));
     await changed(/\/api\/tasks$/, cards => cards.filter(t => t.id !== c));
     await openBoard(page);
     await page.evaluate(id => TTBoard.openTask(id), c);
