@@ -1,6 +1,6 @@
 /* A project's PM and members: who runs it, what a PM may change on somebody else's card, asking people in, and the projects from before.
    What the server allows is tested in tests/api/test_pm.py. Made with Vue only: the version before it leaves these cards as they are, to look at. */
-const { test, expect, day, openBoard, openEditor, openWindow, startWith, sentBy, fits, nextSave } = require('./app.js');
+const { test, expect, day, openBoard, openEditor, openWindow, startWith, sentBy, fits, nextSave, undisturbed } = require('./app.js');
 
 test.beforeEach(({ page }) => startWith(page, { vue_pages: true }));
 
@@ -68,23 +68,27 @@ test.describe('on somebody else’s card, as the PM', () => {
 
   test('the Gantt: a bar can be moved, and the panel has the dates and the priority', async ({ page, as, name }) => {
     const w = await work(as, name), plain = await w.ben.card(`${name}-單張`, { project_id: w.p, start_at: day(1), due_at: day(3) });
+    await undisturbed(page);
     await page.goto(`/#/project/${w.p}`);
-    const row = page.locator(`.gantt [data-key="t:${plain}"]`).first();
-    await expect(row).toBeVisible();
+    const bar = page.locator(`.gantt [data-key="t:${plain}"] .g-bar`), at = {};
+    await expect(bar).toHaveClass(/can-drag/);
+    await expect(async () => {                                                     // it is drawn again as more is read: hold it where it stays
+      await bar.scrollIntoViewIfNeeded({ timeout: 500 });
+      const b = await bar.boundingBox();
+      Object.assign(at, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+      await page.mouse.move(at.x, at.y);
+      expect(await page.evaluate(([x, y, k]) => document.elementFromPoint(x, y)?.closest('.g-row')?.dataset.key === k && !!document.elementFromPoint(x, y).closest('.g-bar'), [at.x, at.y, `t:${plain}`])).toBe(true);
+    }).toPass();
+    await page.mouse.down();
+    await page.mouse.move(at.x + 52, at.y, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => { const t = await w.ben.get(plain); return [t.start_at, t.due_at].map(d => d.slice(0, 10)); }).toEqual([day(3), day(5)]);
     await page.locator('.gantt').getByText(`${name}-單張`).first().click();
     const side = page.locator('.g-side, .gantt-side').first();
     await expect(side).toContainText('你是這個專案的 PM');
     await expect(side.locator('select')).toHaveCount(1);                           // 優先, not 狀態
     await side.locator('select').selectOption('high');
     await expect.poll(async () => (await w.ben.get(plain)).priority).toBe('high');
-    const bar = page.locator('.g-bar.can-drag').last();
-    await expect(async () => { await bar.scrollIntoViewIfNeeded({ timeout: 500 }); }).toPass();           // drawn again after the change before
-    const b = await bar.boundingBox();
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2 + 52, b.y + b.height / 2, { steps: 6 });
-    await page.mouse.up();
-    await expect.poll(async () => { const t = await w.ben.get(plain); return [t.start_at, t.due_at].map(d => d.slice(0, 10)); }).toEqual([day(3), day(5)]);
   });
 
   test('taking it out of the project: asked first, then it is out of sight', async ({ page, as, name }) => {
@@ -193,7 +197,7 @@ test.describe('asked in', () => {
     const w = await work(as, name), one = await api.card(`${name}-丙一`), two = await api.card(`${name}-丙二`), done = await api.card(`${name}-丙完成`, { status: 'complete' });
     await w.ben.call('POST', `/api/tasks/projects/${w.p}/people`, { username: 'eve', role: 'member' });
     await openBoard(page);
-    await page.getByRole('button', { name: /待辦提醒/ }).first().click();
+    await page.locator('#bell-btn').click();
     await page.locator('.bell-note', { hasText: `${name}-專案` }).click();
     const d = page.getByRole('dialog', { name: '歸到專案' });
     await expect(d).toContainText(`把我的卡片放進「${name}-專案」`);

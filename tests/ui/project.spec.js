@@ -95,7 +95,7 @@ for (const vue of [true, false]) {
     const line = (page, title) => page.locator('.pj-row', { hasText: title });
     const bell = page => page.locator('.pj-watch');
     const switcher = page => page.locator('.pj-switch');
-    const added = vue ? ['新增卡片'] : [];                                       // only in the version made with Vue (into-project.spec.js)
+    const added = vue ? ['新增卡片', '放入我的卡片…'] : [];                                       // only in the version made with Vue (into-project.spec.js)
     /** The board has changed, as when a colleague has saved something. */
     const changed = async (page, s, f = {}) => { Object.assign(s, f); s.cards = s.cards.map(c => ({ ...c, updated_at: c.updated_at + 'x' })); await page.evaluate(() => TTBoard.load(true).catch(() => {})); };
     /** … and the analysis that follows a moment later has come and is on the page. */
