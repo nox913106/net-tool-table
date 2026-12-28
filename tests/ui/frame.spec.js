@@ -417,6 +417,7 @@ bothVersions(vue => {
     });
 
     test('found with the keys', async ({ page, context }) => {
+      await page.route('**/api/tasks/search?*', r => r.fulfill({ json: [] }));                    // cards come a moment later, below: the last one is another then
       await open(page);
       await page.keyboard.press('Control+k');
       await page.keyboard.type('e');
