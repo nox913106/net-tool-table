@@ -92,6 +92,8 @@ export function logText(x, codeOf) {
   }
   if (x.kind === 'm') {
     if (f === 'done') return n ? _t('{0} 把 {1} 的部分標為完成', who, n) : _t('{0} 把 {1} 的部分改回未完成', who, o);
+    if (f === 'pm') return n ? _t('{0} 把 {1} 設為專案的 PM', who, n) : _t('{0} 取消 {1} 的 PM', who, o);
+    if (f === 'member') return n ? _t('{0} 把 {1} 加入專案成員', who, n) : _t('{0} 把 {1} 移出專案成員', who, o);
     return n ? _t('{0} 加入負責人 {1}', who, n) : _t('{0} 移除負責人 {1}', who, o);
   }
   if (x.kind === 'time') {

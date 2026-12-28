@@ -1,6 +1,6 @@
 <script setup>
 /* The fields of the item in one line, each saving on its own: 負責, 開始 and 到期 with the time of day, 優先, 工時 / 預估. What the person may not change is text
-   (can_assign: 負責; can_edit: the rest). The open row of the card editor has the same fields (editor/SubFields.vue); both save through subtaskSaver. */
+   (can_assign: 負責; can_plan: dates and priority, also the project's PM; can_edit: the rest). The open row of the card editor has the same fields (editor/SubFields.vue); both save through subtaskSaver. */
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue';
 import { split } from '../editor/card.js';
 import DateBox from '../editor/DateBox.vue';
@@ -92,7 +92,7 @@ function escape(e) {
       <SubField v-for="[f, name] in dates" :key="f" :name="name" :of="f" :bad="bad(f)" :class="{ 'is-late': f === 'due_at' && late }">
         <span v-if="derived" class="kb-sf-ro is-mono"><span>{{ view(f) ? kit.fmt(view(f)) : '—' }}</span><small class="kb-sf-hint">{{ _t('由下層推算') }}</small></span>
         <span v-else-if="f === 'start_at' && view('milestone')" class="kb-sf-ro is-mono"><span>—</span><small class="kb-sf-hint">{{ _t('里程碑') }}</small></span>
-        <div v-else-if="s.can_edit" class="kb-sf-dt">
+        <div v-else-if="s.can_plan" class="kb-sf-dt">
           <DateBox :ref="x => { boxes[f] = x; }" class="input input-sm kb-sf-in kb-sf-date" :data-k="f + ':' + id" :aria-label="name" :model-value="dayOf(f)" @update:model-value="v => keep(f, v, saved(f)[0])" @done="v => setDate(f, v, timeOf(f))"
             @keydown.esc="undo($event, f, saved(f)[0], () => boxes[f].reset(saved(f)[0]))" />
           <input class="input input-sm kb-sf-in kb-sf-clock-in" type="time" :data-k="f + '-t:' + id" :aria-label="name + ' ' + _t('時間')" :title="_t('時間（選填；不填＝當天結束前）')" :value="timeOf(f)" @input="keep(f + '-t', $event.target.value, saved(f)[1].slice(0, 5))"
@@ -101,7 +101,7 @@ function escape(e) {
         <span v-else class="kb-sf-ro is-mono">{{ view(f) ? kit.fmt(view(f), true) : '—' }}</span>
       </SubField>
       <SubField :name="_t('優先')" of="priority" :bad="bad('priority')">
-        <select v-if="s.can_edit" class="select input-sm kb-sf-in" :aria-label="_t('優先')" :data-k="'priority:' + id" :value="priority" @change="put({ priority: $event.target.value })"><option v-for="[v, name] in kit.PRIORITIES" :key="v" :value="v">{{ name }}</option></select>
+        <select v-if="s.can_plan" class="select input-sm kb-sf-in" :aria-label="_t('優先')" :data-k="'priority:' + id" :value="priority" @change="put({ priority: $event.target.value })"><option v-for="[v, name] in kit.PRIORITIES" :key="v" :value="v">{{ name }}</option></select>
         <span v-else class="kb-sf-ro" :class="{ 'is-high': priority === 'high' }">{{ (kit.PRIORITIES.find(p => p[0] === priority) || kit.PRIORITIES[1])[1] }}</span>
       </SubField>
       <SubField :name="_t('工時 / 預估')" of="estimate_minutes" :bad="bad('estimate_minutes')">

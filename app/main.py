@@ -22,6 +22,7 @@ from . import auth as auth_mod
 from . import i18n
 from .i18n import tr
 from .routes import auth as auth_routes, auth_links, dashboard, local, nodes, search, settings, system, tasks
+from .routes import project_people
 from .routes import sync as sync_routes
 from .routes import ai as ai_routes
 from .routes import aipm as aipm_routes
@@ -198,6 +199,7 @@ app.include_router(auth_links.router)
 app.include_router(search.router)
 app.include_router(settings.router)
 app.include_router(local.router)
+app.include_router(project_people.router)
 app.include_router(tasks.router)
 app.include_router(tasks.notes_router)
 from .routes import weekly as weekly_routes  # noqa: E402

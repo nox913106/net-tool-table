@@ -16,6 +16,8 @@ import json
 from datetime import date, timedelta
 from typing import Dict, List, Optional
 
+from . import pm
+
 OPEN = ("new", "ongoing", "pending", "onhold", "overdue", "recurring")
 CLOSED = ("complete", "canceled")
 PROBLEM_ORDER = ["overdue", "blocked", "conflict", "xdep", "window", "overload"]
@@ -226,12 +228,12 @@ WATCH_ZH = {"all": "全部", "mine": "只跟我有關", "digest": "每日摘要"
 
 
 async def leads_of(db, project_id: int) -> set:
-    """Who runs a project: the card's creator and its assignees (they get every project event by default)."""
+    """Who runs a project: the card's creator, its assignees and its PMs (they get every project event by default)."""
     cur = await db.execute("SELECT owner_id FROM tasks WHERE id = ?", (project_id,))
     r = await cur.fetchone()
     out = {r[0]} if r and r[0] else set()
     cur = await db.execute("SELECT user_id FROM task_members WHERE task_id = ? AND role = 'assignee'", (project_id,))
-    return out | {x[0] for x in await cur.fetchall()}
+    return out | {x[0] for x in await cur.fetchall()} | await pm.active_pms(db, project_id)
 
 
 async def watch_mode(db, project_id: int, user_id: int, leads: Optional[set] = None) -> tuple:
@@ -254,7 +256,7 @@ async def _members_of(db, project_id: int, attached: List[int]) -> set:
                 f"SELECT assignee_id FROM task_comments WHERE task_id IN ({marks}) AND is_task = 1 AND assignee_id IS NOT NULL"):
         cur = await db.execute(sql, cards)
         out |= {r[0] for r in await cur.fetchall() if r[0]}
-    return out
+    return out | await pm.active_pms(db, project_id)
 
 
 async def daily_events(db, today: Optional[date] = None) -> int:

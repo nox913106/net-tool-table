@@ -43,7 +43,8 @@ export function baselineText(x) {
     + (slip == null ? '' : slip > 0 ? _t("，延誤 {0} 天", slip) : slip < 0 ? _t("，提前 {0} 天", -slip) : _t('，準時'));
 }
 /** Milestone, predecessors, actual start and baseline of a card ("t:id") or subtask ("s:id").
- *  opts: { key, item, editable, card (for the baseline buttons), onChange(body) → saves at once; omitted → value() } */
+ *  opts: { key, item, editable, started (false: 實際開始 is only shown, for the PM of its project), card (for the baseline buttons),
+ *  onChange(body) → saves at once; omitted → value() } */
 /** 「!」 explanations for the fields that are not obvious (shown next to their labels). */
 export const TIPS = {
   milestone: _t('里程碑是一個時間點，不是一段工作：例如「設備到貨」「驗收完成」。只看到期日，甘特圖畫成菱形，用來標出重要的檢查點。'),
@@ -128,8 +129,8 @@ export function scheduleBlock(opts) {
       text: w.title + _t('（{0}）', `${w.from.slice(5).replace('-', '/')}${w.to !== w.from ? '–' + w.to.slice(5).replace('-', '/') : ''}${w.kind === 'freeze' ? _t('，凍結期') : _t("，可容納 {0}", w.capacity)}`) })));
   if (item.win && !wins.some(w => w.id === item.win)) winSel.append(el('option', { value: item.win, selected: true, text: _t('（已刪除的時段）') }));
   winSel.addEventListener('change', () => emit({ win: winSel.value }));
-  const st = el('input', { class: 'input input-sm', type: 'date', value: started.slice(0, 10), disabled: !editable, title: _t('第一次改成進行中或第一次記工時時自動記錄，也可以修正') });
-  TT.onDateCommit(st, v => { started = v; emit({ started_at: started || null }); });
+  const st = opts.started === false ? el('span', { class: 'kb-sched-val', text: started ? fmt(started, true) : '—' }) : el('input', { class: 'input input-sm', type: 'date', value: started.slice(0, 10), title: _t('第一次改成進行中或第一次記工時時自動記錄，也可以修正') });
+  if (opts.started !== false) TT.onDateCommit(st, v => { started = v; emit({ started_at: started || null }); });
   const base = el('span', { class: 'kb-sched-base', text: baselineText(item) || _t('還沒有設定基準線') });
   let baseBtns = null, baseRow = null;
   if (opts.sub) {

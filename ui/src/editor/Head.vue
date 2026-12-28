@@ -1,13 +1,13 @@
 <script setup>
 /* The top of the editor: what it is, the title, status and priority, 在任務視窗開啟, ⋯ and ×. */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { _t, esc, Icon, svg, toast } from '../tt.js';
+import { _t, esc, Icon, nameOf, svg, toast } from '../tt.js';
 import { useEditor } from './card.js';
 import FieldError from './FieldError.vue';
 import MenuButton from './MenuButton.vue';
 
 const emit = defineEmits(['block']);                      // ⛔ 標記卡住… was chosen
-const ed = useEditor(), { kit, task, t, shown, canEdit, isRO, isHist, saver, commit, titleNote } = ed;
+const ed = useEditor(), { kit, task, t, shown, canEdit, canPlan, isRO, isHist, saver, commit, titleNote } = ed;
 const project = computed(() => (shown('kind') || 'ops') === 'project');
 const label = computed(() => `${!task.value ? _t('新增卡片') : isHist() ? _t('歷史案件') : isRO() ? _t('檢視卡片') : _t('編輯卡片')} // ${project.value ? _t('專案') : _t('維運')}`);
 
@@ -77,11 +77,30 @@ const priorities = () => kit.PRIORITIES.map(([v, name]) => ({ html: (v === 'high
 const projects = () => ed.tasks().filter(x => kit.isProject(x) && x.id !== task.value?.id && !x.history).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9));
 const belongs = computed(() => shown('project_id') || null);
 const projectName = computed(() => (belongs.value ? ed.tasks().find(x => x.id === belongs.value)?.title || _t('其他專案') : ''));
+/** its PMs besides me: they see the card and may change when it is done */
+const pms = computed(() => {
+  ed.tasks();
+  const own = new Set([t.value.owner, ...(shown('assignees') || [])].map(p => p?.id));             // they see their card anyhow
+  return belongs.value && canEdit() ? kit.otherPms(belongs.value).filter(p => !own.has(p.id)).map(nameOf).join(_t('、')) : '';
+});
 const setProject = v => v !== belongs.value && commit('project_id', { project_id: v || 0 }, { view: { project_id: v } });
-const choices = () => [
+/** A PM may only take somebody else's card out of the project; then it is out of their sight. */
+async function takeOut() {
+  if (!await kit.askBox(_t('把這張卡片移出「{0}」？', projectName.value) + '\n' + _t('這是別人的卡片：移出後你可能看不到它，也只有負責人可以放回來。負責人會收到通知。'), _t('移出專案'))) return;
+  await saver.flush();
+  try {
+    const r = await kit.assignProjects([{ id: task.value.id, project_id: null, was: belongs.value }]);
+    if (!r.moved.length) { toast(_t('沒有移出：別人剛改過所屬專案'), true); return; }
+    toast(_t('已移出專案'));
+    ed.close();
+  } catch (e) { toast(e.message, true); }
+}
+const choices = () => (canEdit() ? [
   { hint: projects().length ? kit.TIPS.project : _t('還沒有專案：先新增一張類型是「專案」的卡片') },
+  projects().some(p => kit.otherPms(p.id).length) ? { hint: _t('放進有 PM 的專案後，PM 會看得到這張卡片，並可以調整時程。') } : null,
   { text: _t('不歸屬任何專案'), on: !belongs.value, run: () => setProject(null) },
-  ...projects().map(p => ({ text: p.title, on: belongs.value === p.id, run: () => setProject(p.id) }))];
+  ...projects().map(p => ({ text: kit.otherPms(p.id).length ? _t('{0}（PM：{1}）', p.title, kit.otherPms(p.id).map(nameOf).join(_t('、'))) : p.title, on: belongs.value === p.id, run: () => setProject(p.id) }))]
+  : [{ text: _t('移出這個專案…'), run: takeOut }]);
 
 // ---- ⋯
 async function copyLink() {
@@ -112,7 +131,7 @@ const inWindow = () => ed.requestClose(() => kit.openNavigator(kit.find(task.val
     <MenuButton class="kb-ed-chip kb-ed-st" :class="{ 'is-static': !canEdit() }" :style="{ '--c': status.color }" :disabled="!canEdit()" :title="canEdit() ? _t('狀態（點一下修改）') : _t('狀態')" :items="statuses" :name="_t('狀態')">
       <span class="kb-ed-chip-dot" aria-hidden="true" /><span>{{ kit.statusText(status) }}</span>
     </MenuButton>
-    <MenuButton class="kb-ed-chip" :class="{ 'is-high': priority === 'high', 'is-static': !canEdit() }" :disabled="!canEdit()" :items="priorities" :name="_t('優先順序')">
+    <MenuButton class="kb-ed-chip" :class="{ 'is-high': priority === 'high', 'is-static': !canPlan() }" :disabled="!canPlan()" :items="priorities" :name="_t('優先順序')">
       <Icon v-if="priority === 'high'" name="flag" /><span>{{ _t('優先：{0}', priorityName) }}</span>
     </MenuButton>
     <button class="kb-ed-hbtn is-strong" type="button" :hidden="!task" :title="_t('任務視窗：子任務由左至右逐層展開')" @click="inWindow">{{ _t('在任務視窗開啟') }}</button>
@@ -122,9 +141,10 @@ const inWindow = () => ed.requestClose(() => kit.openNavigator(kit.find(task.val
       <button class="kb-ed-hbtn kb-ed-icon kb-ed-x" type="button" :aria-label="_t('關閉視窗')" :title="_t('關閉視窗')" @click="ed.requestClose()"><Icon name="x" /></button>
     </span>
     <div v-if="!project && (canEdit() || belongs)" class="kb-ed-projline">
-      <MenuButton class="kb-ed-chip kb-ed-proj" :class="{ 'is-static': !canEdit(), 'is-none': !belongs }" :disabled="!canEdit()" :items="choices" :name="_t('歸屬專案')">
+      <MenuButton class="kb-ed-chip kb-ed-proj" :class="{ 'is-static': !canPlan(), 'is-none': !belongs }" :disabled="!canPlan()" :items="choices" :name="_t('歸屬專案')">
         <Icon name="folder" /><span>{{ projectName ? _t('歸屬專案：{0}', projectName) : _t('歸屬專案：無') }}</span>
       </MenuButton>
+      <span v-if="pms" class="kb-ed-projpm">{{ _t('PM {0} 看得到這張卡片，可以調整時程', pms) }}</span>
     </div>
     <div class="kb-ed-err" role="alert" :hidden="!titleNote">{{ titleNote }}</div>
     <FieldError :keys="['title']" />

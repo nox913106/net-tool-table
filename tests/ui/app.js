@@ -51,6 +51,13 @@ const test = base.test.extend({
   /** The same as somebody who may do everything, in a test whose page belongs to somebody else. */
   boss: async ({ playwright, baseURL }, use) => { const [api, end] = await client(playwright, baseURL, 'boss'); await use(api); await end(); },
 
+  /** as('ben'): the API as any of the accounts. */
+  as: async ({ playwright, baseURL }, use) => {
+    const ends = [];
+    await use(async somebody => { const [api, end] = await client(playwright, baseURL, somebody); ends.push(end); return api; });
+    await Promise.all(ends.map(end => end()));
+  },
+
   /** A title no other test uses (they share one database). */
   name: async ({}, use, info) => { await use(`測試-${info.workerIndex}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`); },
 });

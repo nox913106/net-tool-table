@@ -1,6 +1,6 @@
 <script setup>
-/* The fields of the open row, each saving on its own. What the person may not change is text (can_update: status and the timer; can_edit: the
-   rest; can_assign: 負責). The task window has the same fields (window/Facts.vue); both save through subtaskSaver of board-subtask.js. */
+/* The fields of the open row, each saving on its own. What the person may not change is text (can_update: status and the timer; can_plan: the
+   dates, also the project's PM; can_edit: the rest; can_assign: 負責). The task window has the same fields (window/Facts.vue); both save through subtaskSaver of board-subtask.js. */
 import { computed, nextTick, reactive, ref, onBeforeUnmount } from 'vue';
 import { _t, api, Avatar, Icon, nameOf, popupOpen, toast, utcLocalFull } from '../tt.js';
 import { split, useEditor } from './card.js';
@@ -91,7 +91,7 @@ async function timer() {
   if (th.timing.value === mine) th.timing.value = null;
 }
 
-const allText = computed(() => !s.value.can_update && !s.value.can_edit && !(people && s.value.can_assign));
+const allText = computed(() => !s.value.can_update && !s.value.can_plan && !(people && s.value.can_assign));
 /** a refused value: Esc puts the saved one back; the next Esc closes the row */
 function escape(e) {
   if (kit.ime(e) || e.defaultPrevented || !fails.value.length || popupOpen(e.key)) return;
@@ -125,7 +125,7 @@ function escape(e) {
       </SubField>
       <SubField v-for="[f, name] in dates" :key="f" :name="name" :of="f" :bad="bad(f)" :class="{ 'is-late': f === 'due_at' && late }">
         <span v-if="derived" class="kb-sf-ro is-mono"><span>{{ view(f) ? kit.fmt(view(f)) : '—' }}</span><small class="kb-sf-hint">{{ _t('由下層推算') }}</small></span>
-        <DateBox v-else-if="s.can_edit" :ref="x => { boxes[f] = x; }" class="input input-sm kb-sf-in kb-sf-date" :data-k="f + ':' + id" :aria-label="name" :title="view(f)?.includes('T') ? _t('時間 {0}（時間在任務視窗修改）', view(f).slice(11, 16)) : ''"
+        <DateBox v-else-if="s.can_plan" :ref="x => { boxes[f] = x; }" class="input input-sm kb-sf-in kb-sf-date" :data-k="f + ':' + id" :aria-label="name" :title="view(f)?.includes('T') ? _t('時間 {0}（時間在任務視窗修改）', view(f).slice(11, 16)) : ''"
           :model-value="typed(f) ?? split(view(f))[0]" @update:model-value="v => keep(f, v)" @done="v => setDate(f, v)" @keydown.esc="dateBack(f, $event)" />
         <span v-else class="kb-sf-ro is-mono">{{ view(f) ? kit.fmt(view(f), true) : '—' }}</span>
       </SubField>

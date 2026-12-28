@@ -139,9 +139,24 @@ export async function assignProjects(cards) {
   saved();
   const to = new Map(cards.map(c => [c.id, c.project_id || null]));
   r.moved.forEach(m => { const t = tasks.find(x => x.id === m.id); if (t) t.project_id = to.get(m.id); });
-  changed();
+  if (r.moved.some(m => m.final)) await load(true).catch(() => {});       // a PM took somebody else's card out: it may be out of sight now
+  else changed();
   return r;
 }
+/** The PMs and members of a project (app/routes/project_people.py): put = { username, role, from_on, until_on }, out = { id, role }. → the project's card, null: not mine to see any more */
+export async function projectPerson(pid, { put, out }) {
+  const at = `/api/tasks/projects/${pid}/people`;
+  const card = put ? await api(at, { method: 'POST', body: put }) : (await api(`${at}/${out.id}?role=${out.role}`, { method: 'DELETE' })).card;
+  saved();
+  await load(true);                                              // whose cards I see changes with it
+  return card;
+}
+/** … a member is asked once more to choose the cards for it */
+export const askMember = (pid, id) => api(`/api/tasks/projects/${pid}/invite`, { method: 'POST', body: { user_id: id } });
+/** Whoever runs that project today, but not me: they see what is put into it */
+export const otherPms = pid => (find(pid)?.pms || []).filter(p => p.active && p.id !== meInfo.user?.id);
+/** The cards one can put into a project when asked to: mine and those of the people below me */
+export const myCards = pid => tasks.filter(t => !isProject(t) && !t.history && t.can_edit !== false && (t.mine !== false || t.team) && t.project_id !== pid && !['complete', 'canceled'].includes(t.status));
 const moves = {};                                       // column → how many cards were dropped there: only the answer to the last one counts
 /** A card was dropped: into this column, before the card `before`, or after the last of `shown` (null). shown: the cards the
  *  page shows there, without the one that was dropped. A filter may leave some of the column out: those keep their places. */

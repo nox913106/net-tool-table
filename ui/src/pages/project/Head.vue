@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import { _t, Icon, nameOf, utcLocalDay } from '../../tt.js';
 import Btn from '../../parts/Btn.vue';
+import People from './People.vue';
 import Watch from './Watch.vue';
 
 // a: the analysis of all projects (null: it could not be read); tools: what is set up here (kit.tools)
@@ -44,6 +45,7 @@ const ask = () => { location.hash = `#/ai/project/${props.card.id}`; };
     </div>
     <h1>{{ card.title }}</h1>
     <p class="page-desc">{{ desc }}</p>
+    <People v-if="!archived && board.meInfo.people" :card="card" :board="board" />
   </div>
   <div class="pj-stats">
     <div class="pj-stat"><b>{{ `${p?.pct ?? 0}%` }}</b><span>{{ _t('完成度') }}</span></div>
@@ -59,6 +61,7 @@ const ask = () => { location.hash = `#/ai/project/${props.card.id}`; };
     <Btn v-if="!archived && tools.jarvis" icon="sparkles" kind="primary" :title="_t('賈維斯：AI 專案經理（截圖、對話、預估、補齊專案內容）')" @click="kit.openJarvis(card.id)">{{ _t('賈維斯') }}</Btn>
     <Btn v-if="!archived && tools.ai" icon="sparkles" @click="ask">{{ _t('AI 助理') }}</Btn>
     <Btn v-if="!archived" icon="plus" :title="_t('新增一張屬於這個專案的卡片')" @click="board.openEditor(null, { project_id: card.id })">{{ _t('新增卡片') }}</Btn>
+    <Btn v-if="!archived" icon="folder" :title="_t('把看板上已經有的卡片放進這個專案')" @click="board.putMine(card.id)">{{ _t('放入我的卡片…') }}</Btn>
     <Btn icon="layout" @click="board.openNavigator(now())">{{ _t('任務視窗') }}</Btn>
     <Btn :icon="archived ? 'layout' : 'edit'" @click="board.openEditor(now())">{{ archived ? _t('檢視專案卡') : _t('編輯專案卡') }}</Btn>
     <Btn icon="download" @click="report">{{ _t('Excel 報告') }}</Btn>

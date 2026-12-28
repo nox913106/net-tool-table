@@ -188,13 +188,13 @@ WHEN {live} AND {alive('OLD.task_id')} AND {fresh('OLD.task_id')}
     CASE WHEN OLD.is_task = 1 THEN OLD.title ELSE {sub_of.format(c='title', i='OLD.parent_id')} END,
     '-', CASE WHEN OLD.is_task = 1 THEN OLD.title END, NULL, {auto};
 END;
-CREATE TEMP TRIGGER IF NOT EXISTS tta_m_i AFTER INSERT ON main.task_members WHEN {live} AND NEW.role = 'assignee' AND {fresh('NEW.task_id')} BEGIN
-  {ins} VALUES ({uid}, {at}, {act}, NEW.task_id, 'm', NULL, NULL, 'assignee', NULL, {who('NEW.user_id')}, {auto});
+CREATE TEMP TRIGGER IF NOT EXISTS tta_m_i AFTER INSERT ON main.task_members WHEN {live} AND NEW.role IN ('assignee', 'pm', 'member') AND {fresh('NEW.task_id')} BEGIN
+  {ins} VALUES ({uid}, {at}, {act}, NEW.task_id, 'm', NULL, NULL, NEW.role, NULL, {who('NEW.user_id')}, {auto});
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS tta_m_d AFTER DELETE ON main.task_members
-WHEN {live} AND OLD.role = 'assignee' AND {alive('OLD.task_id')} AND {fresh('OLD.task_id')}
+WHEN {live} AND OLD.role IN ('assignee', 'pm', 'member') AND {alive('OLD.task_id')} AND {fresh('OLD.task_id')}
   AND EXISTS (SELECT 1 FROM main.users WHERE id = OLD.user_id) BEGIN
-  {ins} VALUES ({uid}, {at}, {act}, OLD.task_id, 'm', NULL, NULL, 'assignee', {who('OLD.user_id')}, NULL, {auto});
+  {ins} VALUES ({uid}, {at}, {act}, OLD.task_id, 'm', NULL, NULL, OLD.role, {who('OLD.user_id')}, NULL, {auto});
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS tta_m_u AFTER UPDATE OF done_at ON main.task_members
 WHEN {live} AND (OLD.done_at IS NULL) != (NEW.done_at IS NULL) AND {fresh('NEW.task_id')} BEGIN
@@ -563,7 +563,7 @@ async def init_db():
             CREATE TABLE IF NOT EXISTS task_members (
                 task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
                 user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                role TEXT NOT NULL,                           -- assignee | mention | subtask (sees the card for a subtask)
+                role TEXT NOT NULL,                           -- assignee | mention | subtask (sees the card for a subtask) | pm | member (app/pm.py)
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (task_id, user_id, role)
             )
@@ -697,7 +697,8 @@ async def init_db():
         """)
         await db.execute("CREATE INDEX IF NOT EXISTS idx_time_comment ON task_time(comment_id)")
         cursor = await db.execute("PRAGMA table_info(task_members)")
-        if "done_at" not in {row[1] for row in await cursor.fetchall()}:     # a collaborator marked their part done
+        member_cols = {row[1] for row in await cursor.fetchall()}
+        if "done_at" not in member_cols:                 # a collaborator marked their part done
             await db.execute("ALTER TABLE task_members ADD COLUMN done_at TIMESTAMP")
         # the OpenProject sync was removed: drop its queue triggers and tables (tasks.op_project is left unused)
         for table in ("tasks", "task_comments", "task_time", "task_images"):
@@ -775,6 +776,17 @@ async def init_db():
             if col not in task_cols:
                 await db.execute(f"ALTER TABLE tasks ADD COLUMN {col} {ddl}")
         await db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_project ON tasks(project_id)")
+        # a project's PM (app/pm.py): the days a deputy runs it (YYYY-MM-DD, both included; NULL = no limit)
+        await db.execute("""CREATE TABLE IF NOT EXISTS project_pm_ask (
+                                task_id INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+                                state TEXT NOT NULL DEFAULT 'ask')          -- ask: waits for the board administrator | no: they said no""")
+        if "from_on" not in member_cols:
+            await db.execute("ALTER TABLE task_members ADD COLUMN from_on TEXT")
+            await db.execute("ALTER TABLE task_members ADD COLUMN until_on TEXT")
+            from .config import AUTH
+            if AUTH:                                     # the projects there are: no PM until a board administrator confirms the list
+                await db.execute("""INSERT OR IGNORE INTO project_pm_ask (task_id) SELECT id FROM tasks
+                                    WHERE kind = 'project' AND status NOT IN ('complete', 'canceled')""")
         # 歷史區: when a card was closed (complete / canceled), whichever way it got there (editor, drag,
         # roll-up, sync, import …); board_history_hours later (default 72) it is a history case (read-only, app/routes/tasks.py)
         if "closed_at" not in task_cols:

@@ -4,6 +4,7 @@ import { STATUS, CLOSED, SEP, tasks, settings, bells, now, openSubs, confirmClos
 import { isPast, dueMoment, remindMoment, fmt, isoDate, nextDue, repeatText, closeMoment, timing } from './board-dates.js';
 import { complete, openTask } from './board-data.js';
 import { openEditor } from './board-editor.js';
+import { putMine } from './board-export.js';
 
 const { api, el, svg, toast, store } = TT;
 
@@ -59,11 +60,12 @@ function openNote(n) {
   if (n.kind === 'aipm' && n.task_id && window.TTAIPM) TTAIPM.open(n.task_id);
   else if (n.kind === 'aipm_my') location.hash = '#/aipm';
   else if (n.kind === 'aipm_close') location.hash = '#/aipm/closures';
+  else if (n.kind === 'invite' && n.task_id) putMine(n.task_id);
   else if (n.kind === 'project' && n.task_id) location.hash = `#/project/${n.task_id}`;
   else if (n.kind === 'project') { store.set('projects-tab', 'load'); location.hash = '#/projects'; }
   else openTask(n.task_id);
 }
-const noteIcon = n => (['aipm', 'aipm_my', 'aipm_close'].includes(n.kind) ? 'sparkles' : n.kind === 'comment' ? 'message' : n.kind === 'assigned' ? 'user' : n.kind === 'subtask' ? 'check' : ['project', 'card'].includes(n.kind) ? 'flag' : 'users');
+const noteIcon = n => (['aipm', 'aipm_my', 'aipm_close'].includes(n.kind) ? 'sparkles' : n.kind === 'comment' ? 'message' : n.kind === 'assigned' ? 'user' : n.kind === 'subtask' ? 'check' : ['project', 'card'].includes(n.kind) ? 'flag' : n.kind === 'plan' ? 'calendar' : n.kind === 'invite' ? 'folder' : 'users');
 /** Whether desktop notifications can still be allowed ('ask'), or what stands in the way */
 function permission() {
   if (!('Notification' in window)) return { hint: _t('這個連線無法使用桌面通知（需要 HTTPS 或本機），提醒會顯示在頁面上。') };

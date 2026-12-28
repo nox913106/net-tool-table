@@ -50,6 +50,7 @@ export function makeEditor(kit, first, defaults) {
     isRO: () => !!task.value && t.value.can_edit === false,        // may look and comment
     isHist: () => !!task.value && !!t.value.history,               // 歷史區: may look
     canEdit: () => !ed.isRO(),
+    canPlan: () => !ed.isRO() || !!t.value.can_plan,               // when it is done: also the PM of its project (app/pm.py)
     canAssign: () => !!kit.meInfo.people && !ed.isHist()
       && (task.value ? !!t.value.can_assign : kit.meInfo.board?.edit !== 'own' || !!kit.meInfo.board?.team_edit),
 

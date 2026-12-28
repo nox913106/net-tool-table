@@ -14,7 +14,7 @@ import json
 from datetime import date, timedelta
 from typing import Dict, List, Optional
 
-from . import richtext
+from . import pm, richtext
 
 BASE = date(2026, 11, 24)          # the plan below is written as of this day and moved to today
 STATE_KEY = "_demo_data"
@@ -234,6 +234,7 @@ async def load(db, actor_id: Optional[int] = None, today: Optional[date] = None)
     pid = cur.lastrowid
     created.append(pid)
     await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'assignee')", (pid, who(lead)))
+    await pm.started(db, pid)
     # ---- its tree
     ids, order = {}, {}
     for num, t, w, st, start, due, ms, deps, est, extra in ROWS:

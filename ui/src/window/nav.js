@@ -61,12 +61,13 @@ export function makeNav(kit, first, startId) {
     return { done: d.filter(x => statusOf(x) === 'complete').length, total: d.length, late: d.filter(lateOf).length };
   }
   const treeMinutes = c => below(c.id).reduce((n, k) => n + (k.task.spent_minutes || 0), c.task.spent_minutes || 0);
-  const canAdd = pid => !hist() && (t.value.can_edit !== false || (pid != null && !!item(pid)?.task.can_edit));
+  const canAdd = pid => !hist() && (t.value.can_edit !== false || !!t.value.can_plan || (pid != null && !!item(pid)?.task.can_edit));
   const names = computed(() => [t.value.owner, ...(t.value.assignees || []), ...(t.value.mentions || [])].filter(Boolean));
   /** the note that nothing can be changed here */
   const readOnly = computed(() => {
     if (hist()) return _t('歷史案件：只能瀏覽與搜尋，欄位以文字顯示。');
     const c = current.value;
+    if (t.value.can_edit === false && t.value.can_plan && !c?.task.can_edit) return _t('你是這個專案的 PM：可以調整日期、排程與優先順序，也可以新增子任務；其他內容由負責人修改。');
     return t.value.can_edit === false && (!c || !(c.task.can_edit || c.task.can_update || c.task.can_assign || c.can_edit_body)) ? _t('唯讀：你可以瀏覽、搜尋和留言；欄位以文字顯示。') : '';
   });
 

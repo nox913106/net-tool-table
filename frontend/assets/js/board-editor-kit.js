@@ -3,7 +3,7 @@
 import { afterPress, canceledAbove, CLOSED, confirmClosing, DOT, ime, isSummary, knownTags, meInfo, now, openBelow, openSubs, pad, PRIORITIES, REMINDS,
   REPEATS, SEP, STATUS, STATUSES, stName, SUMMARY_HINT, tagColor, tagFilter, tasks, UNIT, WEEK } from './board-core.js';
 import { blockedText, dayDiff, fmt, fmtMin, fmtMoment, hm, isoDay, nextDue, parse, remindMoment, repeatText, timing } from './board-dates.js';
-import { changed, deleteCard, find, historyText, isProject, load, openTask, remember, reread, save } from './board-data.js';
+import { assignProjects, changed, deleteCard, find, historyText, isProject, load, openTask, otherPms, remember, reread, save } from './board-data.js';
 import { attachFiles, EXT_COLOR, extOf, localItem, openFile, pendingFile, pickFiles, sizeText, thumbs, uploadFile, viewImages } from './board-files.js';
 import { afterDelete, askBox, askDeleteComment, askDeleteSub, canMoveSub, fieldSaver, leaving, menuButton, movePicker, refocus, tabInside, toCard } from './board-controls.js';
 import { askPermission } from './board-alerts.js';
@@ -20,7 +20,8 @@ export const editorKit = () => (kit ||= {
   CLOSED, DOT, EXT_COLOR, FIELD_NAMES, LOG_REF, PRIORITIES, REMINDS, REPEATS, SEP, STATUS, STATUSES, STYLE_NAMES, SUB_NAMES, SUB_STATUSES, SUMMARY_HINT, TIPS, UNIT, WEEK,
   get tasks() { return tasks; }, get meInfo() { return meInfo; }, get tagFilter() { return tagFilter; },
   // the cards
-  changed, deleteCard, exportReport, find, isProject, ganttRows, isSummary, knownTags, load, openEditor, openNavigator, openSubs, openTask, openTaskWindow, remember, reread, save, tagColor,
+  assignProjects, changed, deleteCard, exportReport, find, isProject, ganttRows, isSummary, knownTags, load, openEditor, openNavigator, openSubs, openTask, openTaskWindow, otherPms, remember,
+  reread, save, tagColor,
   // as people read them
   baselineText, blockedText, dayDiff, dayNum, fmt, fmtMin, fmtMoment, historyText, hm, isoDay, logDate, logText, nextDue, now, pad, parse, remindMoment, repeatText, showVal, stName, statusText: stText, subValue, timing,
   // saving, questions, menus, the keyboard

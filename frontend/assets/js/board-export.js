@@ -1,7 +1,7 @@
 /* IPMS — task board: selecting cards, exporting them (Excel, Gantt, MS Project) and importing a report. */
 
 import { STATUSES, SEP, tasks, boards, meInfo, vue } from './board-core.js';
-import { load, deleteSelected, find, save, assignProjects, isProject } from './board-data.js';
+import { load, deleteSelected, find, save, assignProjects, isProject, myCards, otherPms } from './board-data.js';
 import { range, putRangeSelMode, rangeSelMode, rangeLive, rangeText, periodBody, rangeItems } from './board-period.js';
 
 const { el, svg, toast } = TT;
@@ -49,8 +49,16 @@ function dailyOfSelected() {
 export function intoProject(ids, tag = null) {
   const cards = ids.map(find).filter(Boolean);
   if (!cards.length) { toast(_t('先勾選卡片'), true); return; }
-  vue('intoProject', { cards: cards.map(t => ({ ...t })), tag, projects: () => tasks.filter(t => isProject(t) && !t.history).map(t => ({ ...t })), save, assign: assignProjects,
-    done: () => { if (selecting) setSelecting(false); } });
+  vue('intoProject', { cards: cards.map(t => ({ ...t })), tag, ...into(), done: () => { if (selecting) setSelecting(false); } });
+}
+const into = () => ({ projects: () => tasks.filter(t => isProject(t) && !t.history).map(t => ({ ...t })), pms: otherPms, save, assign: assignProjects });
+/** 放入我的卡片…: which of my cards go into that project: from its page, or asked to by its PM (a notification). */
+export async function putMine(pid) {
+  if (!find(pid)) await load(true).catch(() => {});             // asked a moment ago: the board does not have it yet
+  if (!find(pid)) { toast(_t('找不到這個專案，或你已經不是它的成員'), true); return; }
+  const cards = myCards(pid);
+  if (!cards.length) { toast(_t('你目前沒有可以放進這個專案的卡片')); return; }
+  if (!vue('intoProject', { cards: cards.map(t => ({ ...t })), only: pid, ...into(), done: () => {} })) location.hash = `#/project/${pid}`;
 }
 /** What the bar made with Vue works with. */
 const barKit = { get daily() { return !!window.TTDaily; }, selection, setSelecting, selectShown, selectNone, deleteSelected, intoProject: () => intoProject([...selection]), dailyOfSelected, exportByPeople: () => exportByPeople(), importXlsx: () => importXlsx(),

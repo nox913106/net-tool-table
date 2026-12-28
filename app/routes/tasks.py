@@ -33,7 +33,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from .. import images as img
 from .. import config as C
-from .. import ldapauth, richtext
+from .. import ldapauth, pm, richtext
 from .. import i18n
 from ..i18n import tr
 from ..auth import current_user, is_admin
@@ -734,9 +734,11 @@ async def _get(db, task_id: int) -> dict:
 # ------------------------------------------------------------ who sees what
 # Roles (app/roles.py): view / edit is "all", "dept" (cards whose creator or an assignee is in a
 # managed department) or "own" (cards the viewer created, is assigned to or was @mentioned on).
+# On top of that a project's PM sees the cards that belong to it (app/pm.py): to edit them they need a role of their own there.
 def _involved_sql(alias: str, uid, edit: bool = False):
-    """Creator, assignee, @mentioned — and, for viewing only, people assigned one of its subtasks."""
-    only = " AND vm.role != 'subtask'" if edit else ""
+    """Creator, assignee, @mentioned, a project's PM (while it lasts) — and, for viewing only, people assigned one of its
+    subtasks and a project's members."""
+    only = (" AND vm.role NOT IN ('subtask', 'member')" if edit else "") + f" AND (vm.role != 'pm' OR {pm.active_sql('vm')})"
     return (f"({alias}.owner_id = ? OR EXISTS (SELECT 1 FROM task_members vm WHERE vm.task_id = {alias}.id AND vm.user_id = ?{only}))",
             [uid, uid])
 
@@ -767,6 +769,13 @@ def _scope_sql(user: dict, level: str, alias: str = "t"):
     if acc["team_view" if level == "view" else "team_edit"]:
         tsql, targs = _team_sql(alias, acc["team"])
         parts.append(tsql); pargs += targs
+    if level == "view" and user.get("id") is not None:
+        r, rargs = pm.runs_sql(alias, user["id"])
+        parts.append(r); pargs += rargs
+        if acc["team_view"]:                             # the project someone below me was asked into (to choose their cards)
+            parts.append(f"EXISTS (SELECT 1 FROM task_members tv WHERE tv.task_id = {alias}.id AND tv.role = 'member' "
+                         f"AND tv.user_id IN ({','.join('?' * len(acc['team']))}))")
+            pargs += acc["team"]
     return (parts[0], pargs) if len(parts) == 1 else ("(" + " OR ".join(parts) + ")", pargs)
 
 
@@ -793,6 +802,19 @@ async def _require_edit(db, task_id: int, user: dict):
         raise HTTPException(status_code=403, detail="這張卡片你只能檢視（唯讀），可以留言")
 
 
+async def _require_card(db, task_id: int, user: dict, body):
+    """update_task: a card editor every field; the PM of its project when it is done, and that it leaves the project."""
+    if await pm.may_plan(db, task_id, user):
+        sent = body.model_fields_set - {"if_match"}
+        if sent <= pm.PLAN or (sent <= pm.PLAN | {"project_id"} and not body.project_id):
+            return
+        where, args = _scope_sql(user, "edit")
+        cur = await db.execute(f"SELECT 1 FROM tasks t WHERE t.id = ? AND {where}", (task_id, *args))
+        if not await cur.fetchone():
+            raise HTTPException(status_code=403, detail=pm.ONLY_PLAN_MSG)
+    await _require_edit(db, task_id, user)
+
+
 async def _members_of(db, user_ids) -> dict:
     ids = [u for u in user_ids if u]
     if not ids:
@@ -806,9 +828,11 @@ async def _check_assignees(db, user: dict, task_id: Optional[int], people: List[
     acc = board_access(user)
     if acc["edit"] == "all":
         return
-    if acc["edit"] != "dept" and not acc["team_edit"]:
+    if acc["edit"] != "dept" and not acc["team_edit"] and not (task_id and await pm.runs(db, task_id, user)):
         raise HTTPException(status_code=403, detail="只有看板管理者或上級可以指派負責人")
     before = await _members(db, task_id, "assignee") if task_id else set()
+    if task_id and await pm.runs(db, task_id, user):     # a project's PM: its people
+        before |= await pm.crew(db, await pm.project_of(db, task_id))
     depts = await _members_of(db, [p["id"] for p in people]) if acc["edit"] == "dept" else {}
     ok = lambda p: (p["id"] in before or p["id"] == user.get("id") or (acc["team_edit"] and p["id"] in acc["team"])
                     or (acc["edit"] == "dept" and depts.get(p["id"]) in acc["depts"]))
@@ -859,6 +883,15 @@ async def _enrich(db, rows: List[dict], user: dict) -> List[dict]:
                                WHERE task_id IN ({marks}) AND comment_id IS NULL AND pending = 0 ORDER BY id""", ids)
     for im in await cur.fetchall():
         pics.setdefault((im["task_id"], im["kind"]), []).append(image_dict(im))
+    crews = await pm.people(db, [r["id"] for r in rows if r.get("kind") == "project"])
+    my_projects = set()                                  # the projects of these cards I am PM of today
+    if user.get("id") is not None:
+        pids = list({r["project_id"] for r in rows if r.get("project_id")})
+        for i in range(0, len(pids), 400):
+            part = pids[i:i + 400]
+            cur = await db.execute(f"""SELECT m.task_id FROM task_members m WHERE m.user_id = ? AND m.role = 'pm' AND {pm.active_sql('m')}
+                                       AND m.task_id IN ({','.join('?' * len(part))})""", (user["id"], *part))
+            my_projects |= {x[0] for x in await cur.fetchall()}
     blockers = {}
     bids = list({r["blocked_by"] for r in rows if r.get("blocked_by")})
     if bids:
@@ -880,7 +913,13 @@ async def _enrich(db, rows: List[dict], user: dict) -> List[dict]:
         r["images"] = pics.get((r["id"], "image"), [])
         r["files"] = pics.get((r["id"], "file"), [])
         r["subtasks"] = rollup.get(r["id"])
-        involved = me is None or r.get("owner_id") == me or any(x["id"] == me for x in p["assignee"] + p["mention"])
+        pms, members = [], []
+        if r.get("kind") == "project":                 # who runs it, who works in it
+            crew = crews.get(r["id"], {})
+            pms, members = crew.get(pm.PM, []), crew.get(pm.MEMBER, [])
+            r["pms"], r["members"] = pms, members
+        involved = (me is None or r.get("owner_id") == me or any(x["id"] == me for x in p["assignee"] + p["mention"])
+                    or any(x["id"] == me and x["active"] for x in pms))
         owner = owners.get(r.get("owner_id"))
         card_depts = {d for d in [owner["department"] if owner else None, *[a["department"] for a in p["assignee"]]] if d}
         r["departments"] = sorted(card_depts)
@@ -892,6 +931,12 @@ async def _enrich(db, rows: List[dict], user: dict) -> List[dict]:
         r["can_edit"] = in_scope or involved
         r["can_delete"] = in_scope or (me is not None and r.get("owner_id") == me)
         r["can_assign"] = in_scope or (acc["team_edit"] and involved) or (me is not None and r.get("owner_id") == me)   # the creator too
+        # a PM of its project, on somebody else's card: when it is done, and new work (pm.PLAN)
+        r["can_plan"] = r["can_edit"] or r.get("project_id") in my_projects
+        r["pm"] = r.get("project_id") in my_projects or any(x["id"] == me and x["active"] for x in pms)
+        if r.get("kind") == "project" and me is not None:
+            r["can_pm"] = await pm.can_appoint(db, r["id"], user)
+            r["can_member"] = r["can_pm"] or r["pm"]
         r["can_comment"] = True                   # only visible cards are ever returned
         r["history"] = bool(r.get("status") in CLOSED and r.get("closed_at") and
                             (_utcnow() - _ts(r["closed_at"])).total_seconds() >= hist_hours * 3600)
@@ -1097,6 +1142,7 @@ async def set_assignees(db, task_id: int, usernames: List[str], actor: dict, tit
     for uid in sorted(after - before):
         await db.execute("INSERT OR IGNORE INTO task_members (task_id, user_id, role) VALUES (?, ?, 'assignee')", (task_id, uid))
     await notify(db, after - before, task_id, actor, "assigned", f"{_who(actor)} 把「{title}」指派給你")
+    await pm.tell_superiors(db, actor, after - before, task_id, title)
 
 
 def mentioned(text: Optional[str]) -> List[str]:
@@ -1556,7 +1602,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                     # someone this system does not know (a file from another site): the row is still imported, unassigned
                     (out["errors"] if it["kind"] == "collab" else out["warnings"]).append(str(e) + ("" if it["kind"] == "collab" else "，這一列不指派負責人"))
             if it["kind"] == "card":
-                ctx = {"row": it["row"], "id": None, "error": False, "subs": {}, "members": {}, "edit": True, "summary": False, "mine": True,
+                ctx = {"row": it["row"], "id": None, "error": False, "subs": {}, "members": {}, "edit": True, "plan": True, "summary": False, "mine": True,
                        "index": len(plan) - 1}
                 if it["id"]:
                     try:
@@ -1565,7 +1611,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                         out["errors"].append(f"找不到卡片 T{it['id']}，或你沒有權限看")
                         t = None
                     if t:
-                        ctx.update(id=t["id"], edit=await _can_edit(db, t["id"], user), mine=t.get("owner_id") == me)
+                        ctx.update(id=t["id"], edit=await _can_edit(db, t["id"], user), plan=await pm.may_plan(db, t["id"], user), mine=t.get("owner_id") == me)
                         cur = await db.execute("""SELECT id, title, status, priority, start_at, due_at, assignee_id, estimate_minutes, milestone
                                                   FROM task_comments WHERE task_id = ? AND is_task = 1 AND parent_id IS NULL""", (t["id"],))
                         ctx["subs"] = {r["id"]: dict(r) for r in await cur.fetchall()}
@@ -1605,7 +1651,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                                 out["changes"].append(_diff("標籤", "、".join(old_tags), "、".join(new_tags)))
                         if person and person["id"] not in ctx["members"] and person["id"] != t["owner_id"]:
                             out["warnings"].append("主責人變更請在系統內調整，負責人欄已略過")
-                        if changes and not ctx["edit"]:
+                        if changes and not ctx["edit"] and not (ctx["plan"] and set(changes) <= pm.PLAN):
                             out["errors"].append("你沒有權限修改這張卡片")
                         elif changes:
                             out["action"], out["_op"] = "update", ("card_update", t["id"], changes)
@@ -1676,7 +1722,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                         out["changes"].append(_diff("預估", s["estimate_minutes"] and f"{s['estimate_minutes'] / 60:g}h", it["estimate_minutes"] and f"{it['estimate_minutes'] / 60:g}h"))
                     if person and person["id"] != s["assignee_id"]:
                         fields["assignee"] = person["username"]; out["changes"].append(_diff("負責人", people.name(s["assignee_id"]), people.name(person["id"])))
-                    if fields and not (ctx["edit"] or s["assignee_id"] == me) or ("assignee" in fields and not ctx["edit"]):
+                    if fields and not (ctx["edit"] or s["assignee_id"] == me or (ctx["plan"] and set(fields) <= pm.PLAN)) or ("assignee" in fields and not ctx["edit"]):
                         out["errors"].append("你沒有權限修改這個子任務")
                     elif fields:
                         out["action"], out["_op"] = "update", ("sub_update", it["id"], fields)
@@ -1689,7 +1735,7 @@ async def _import_plan(items: List[dict], user: dict, extra_people: Optional[Lis
                             out["errors"].append(f"找不到上一層子任務（編號 {xlsx_export.show_key(pnum)}）：上一層要寫在這一列之前")
                             continue
                         parent = pi
-                    if ctx["id"] and not ctx["edit"]:
+                    if ctx["id"] and not (ctx["edit"] or ctx["plan"]):
                         out["errors"].append("你沒有權限在這張卡片加子任務")
                         continue
                     fields = {k: it[k] for k in ("status", "priority", "start_at", "due_at", "estimate_minutes", "milestone") if it.get(k)}
@@ -1965,7 +2011,7 @@ async def check_project(db, task_id: Optional[int], pid: int, user: dict):
 
 async def _project_fields(db, task_id: int, cur: dict, changes: dict, user: dict):
     """Validate kind / project_id in changes (in place). A project belongs to no other project;
-    an ops card may belong to one project the user can see."""
+    an ops card may belong to one project the user can see. The caller calls pm.started once the card is a project."""
     kind = changes.get("kind", cur.get("kind") or "ops")
     if "project_id" in changes:
         pid = changes["project_id"] or None
@@ -1981,6 +2027,7 @@ async def _project_fields(db, task_id: int, cur: dict, changes: dict, user: dict
     if (cur.get("kind") or "ops") == "project" and kind == "ops":
         # back to an ops card: the cards that belonged to it are let go
         await db.execute("UPDATE tasks SET project_id = NULL WHERE project_id = ?", (task_id,))
+        await pm.ended(db, task_id)
 
 
 class OrderIds(BaseModel):
@@ -2033,31 +2080,40 @@ async def assign_projects(body: ProjectMoves, request: Request):
             await check_project(db, None, pid, user)
             if await is_history(db, pid):
                 raise HTTPException(status_code=403, detail="這個專案已移到歷史區，不能再加入卡片")
-        ids, seen, may = list({m.id for m in body.cards}), {}, set()
+        ids, seen, may, run = list({m.id for m in body.cards}), {}, set(), set()
         view, vargs = _visible_sql(user)
         edit, eargs = _scope_sql(user, "edit")
         for i in range(0, len(ids), 400):
             part = ids[i:i + 400]
             marks = ",".join("?" * len(part))
-            cur = await db.execute(f"""SELECT t.id, t.kind, t.project_id, {hist_sql()} AS hist FROM tasks t
+            cur = await db.execute(f"""SELECT t.id, t.title, t.kind, t.project_id, {hist_sql()} AS hist FROM tasks t
                                        WHERE t.id IN ({marks}) AND {view}""", (*part, *vargs))
             seen.update({r["id"]: r for r in await cur.fetchall()})
             cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.id IN ({marks}) AND {edit}", (*part, *eargs))
             may.update(r[0] for r in await cur.fetchall())
-        moved, skipped, done = [], [], set()
+            if user.get("id") is not None:                 # a PM takes any card out of the project (never puts one in)
+                r, rargs = pm.runs_sql("t", user["id"])
+                cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.id IN ({marks}) AND {r}", (*part, *rargs))
+                run.update(x[0] for x in await cur.fetchall())
+        moved, skipped, done, into, out = [], [], set(), {}, []
         for m in body.cards:
             t, to = seen.get(m.id), m.project_id or None
             if m.id in done:
                 continue
             done.add(m.id)
-            why = ("gone" if t is None else "history" if t["hist"] else "readonly" if m.id not in may
+            why = ("gone" if t is None else "history" if t["hist"] else "readonly" if m.id not in may and (to or m.id not in run)
                    else "project" if (t["kind"] or "ops") == "project" else "same" if t["project_id"] == to
                    else "changed" if "was" in m.model_fields_set and t["project_id"] != (m.was or None) else None)
             if why:
                 skipped.append({"id": m.id, "why": why})
                 continue
             await db.execute("UPDATE tasks SET project_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (to, m.id))
-            moved.append({"id": m.id, "was": t["project_id"]})
+            moved.append({"id": m.id, "was": t["project_id"], **({} if m.id in may else {"final": True})})   # final: not one's own to put back
+            if to:
+                into[to] = into.get(to, 0) + 1
+            elif m.id in run:
+                out.append({"id": m.id, "title": t["title"], "project": t["project_id"]})
+        await pm.tell_moved(db, user, into, out)
         await db.commit()
         return {"moved": moved, "skipped": skipped}
     finally:
@@ -2501,6 +2557,10 @@ async def create_task(t: TaskIn, request: Request):
             extra.update(pj)
         if extra:
             await db.execute(f"UPDATE tasks SET {', '.join(k + ' = ?' for k in extra)} WHERE id = ?", (*extra.values(), task_id))
+        if extra.get("kind") == "project":
+            await pm.started(db, task_id)
+        if extra.get("project_id"):
+            await pm.tell_moved(db, user, {extra["project_id"]: 1}, [])
         if user.get("id") is not None:
             acc_c = board_access(user)
             if t.assignees is not None and (acc_c["edit"] in ("all", "dept") or acc_c["team_edit"] or t.assignees):
@@ -2524,10 +2584,11 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
     db = await get_db()
     try:
         cur_task = await _get_visible(db, task_id, user)
-        await _require_edit(db, task_id, user)
+        await _require_card(db, task_id, user, t)
         if t.if_match:
             await _hold(db)
             cur_task = await _get_visible(db, task_id, user)      # as stored now that no one else can write
+            await _require_card(db, task_id, user, t)
             card = (await _enrich(db, [dict(cur_task)], user))[0]
             await _check_if_match(db, t.if_match, {k: card.get(k) for k in CARD_MATCH})
         changes = {k: getattr(t, k) for k in t.model_fields_set if k not in ("assignees", "if_match")}
@@ -2558,7 +2619,7 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
                 if acc["team_edit"]:
                     checks.append(_team_sql("t", acc["team"]))
                     checks.append(_involved_sql("t", user.get("id"), edit=True))   # a supervisor's own card: assign the team
-                allowed = False
+                allowed = (cur_task.get("kind") or "ops") == "project" and bool(await pm.runs(db, task_id, user))   # its PM: the project card
                 for sql, sargs in checks:
                     cur = await db.execute(f"SELECT 1 FROM tasks t WHERE t.id = ? AND {sql}", (task_id, *sargs))
                     allowed = allowed or bool(await cur.fetchone())
@@ -2593,7 +2654,14 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
                 sets.append("completed_at = CASE WHEN ? = 'complete' THEN CURRENT_TIMESTAMP END")
                 vals.append(changes["status"])
             sets.append("updated_at = CURRENT_TIMESTAMP")
+            runs = await pm.runs(db, task_id, user) if "project_id" in changes else None
             await db.execute(f"UPDATE tasks SET {', '.join(sets)} WHERE id = ?", (*vals, task_id))
+            if changes.get("kind") == "project" and (cur_task.get("kind") or "ops") != "project":
+                await pm.started(db, task_id)
+            await pm.tell_plan(db, user, task_id, None, cur_task, set(changes))
+            if "project_id" in changes and changes["project_id"] != cur_task.get("project_id"):
+                out = runs and not changes["project_id"] and [{"id": task_id, "title": merged["title"], "project": runs}]
+                await pm.tell_moved(db, user, {changes["project_id"]: 1} if changes["project_id"] else {}, out or [])
         if user.get("id") is not None:
             if assignees is not None:
                 await set_assignees(db, task_id, assignees, user, merged["title"])
@@ -2922,15 +2990,32 @@ async def _comment_rights(db, task_id: int, c, user: dict) -> dict:
     """What this user may do with comment c.
     edit_body: the author; for a subtask also card editors and its assignee (its text is the description).
     edit_task: card editors and the subtask's assignee (every field but the assignee).
-    assign: card editors."""
+    assign: card editors.
+    plan: the project's PM (app/pm.py), of any subtask: pm.PLAN; added: one the PM added — also its name, estimate and
+    assignee, but its status stays with whoever does the work."""
     me = user.get("id")
     editor = await _can_edit(db, task_id, user)
     author = me is None or (c["user_id"] is not None and c["user_id"] == me)
     above = me is not None and bool(c["is_task"]) and me in await _owners_above(db, c["task_parent_id"])
     mine = me is not None and bool(c["is_task"]) and (c["assignee_id"] == me or above)
+    plan = bool(c["is_task"]) and not editor and await pm.may_plan(db, task_id, user)
+    added = plan and author
     task_edit = bool(c["is_task"]) and (editor or mine)
     return {"editor": editor, "edit_body": author or task_edit or (board_access(user)["edit"] == "all"),
-            "edit_task": task_edit, "assign": editor or above}
+            "edit_task": task_edit, "assign": editor or above or added, "plan": plan, "added": added}
+
+
+def sub_refused(rights: dict, sent) -> bool:
+    """Whether someone with these rights (_comment_rights) may not send these fields of a subtask."""
+    if rights["editor"]:
+        return False
+    if "is_task" in sent or ("assignee" in sent and not rights["assign"]):
+        return True
+    if rights["edit_task"]:
+        return False
+    if rights["added"]:
+        return bool(set(sent) & {"status", "started_at", "base_start", "base_due"})
+    return not (rights["plan"] and set(sent) <= pm.PLAN)
 
 
 async def _owners_above(db, comment_id) -> set:
@@ -2994,6 +3079,7 @@ async def list_comments(task_id: int, request: Request):
     try:
         await _get_visible(db, task_id, user)
         editor = await _can_edit(db, task_id, user)
+        plan = not editor and await pm.may_plan(db, task_id, user)
         acc_all = board_access(user)["edit"] == "all"
         cur = await db.execute("""SELECT c.*, u.username, u.display_name, a.username AS a_username, a.display_name AS a_name,
                                          a.department AS a_department
@@ -3049,6 +3135,7 @@ async def list_comments(task_id: int, request: Request):
                         assignee["department"] = c["a_department"]
                     mine = me is not None and me in owners(c["id"])
                     above = me is not None and me in owners(c["id"], True)
+                    added = plan and c["user_id"] == me
                     item["task"] = {
                         "title": c["title"], "status": c["status"] or "new", "start_at": c["start_at"], "due_at": c["due_at"],
                         "sort_order": c["sort_order"], "priority": c["priority"] or "normal", "remind": c["remind"],
@@ -3064,8 +3151,9 @@ async def list_comments(task_id: int, request: Request):
                                           if e["ended_at"] is None and e["started_at"] is not None and e["user_id"] == me), None),
                         "milestone": bool(c["milestone"]), "base_start": c["base_start"], "base_due": c["base_due"],
                         "started_at": c["started_at"], "deps": dep_map.get(c["deps"] or "", []), "win": c["win"],
-                        "can_edit": editor or mine,             # every field but the assignee
-                        "can_assign": editor or above,
+                        "can_edit": editor or mine or added,    # every field but the assignee and the status
+                        "can_assign": editor or above or added,
+                        "can_plan": editor or mine or plan,     # when it is done (pm.PLAN)
                         "can_update": editor or mine,           # status + time log
                     }
                 out.append(item)
@@ -3215,7 +3303,7 @@ async def delete_comment(task_id: int, comment_id: int, request: Request):
 # ------------------------------------------------------------------ 活動紀錄
 # Written by the database's own triggers (app/database.py: every route, job, import and roll-up), synced
 # insert-only with linked copies (app/sync.py), so both editions show the same history.
-ACTIVITY_PEOPLE = {("m", "assignee"), ("m", "done"), ("s", "assignee")}      # old / new hold usernames
+ACTIVITY_PEOPLE = {("m", "assignee"), ("m", "done"), ("m", "pm"), ("m", "member"), ("s", "assignee")}      # old / new hold usernames
 
 
 @router.get("/{task_id}/activity")
@@ -3320,14 +3408,14 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
             raise HTTPException(status_code=400, detail="回覆不能設為子任務，請用原本的留言")
         rights = await _comment_rights(db, task_id, c, user)
         editor = rights["editor"]
-        if not editor and ("is_task" in sent or not rights["edit_task"] or ("assignee" in sent and not rights["assign"])):
+        if sub_refused(rights, sent):
             raise HTTPException(status_code=403, detail="只有能編輯這張卡片的人可以設定或指派子任務；子任務負責人可以修改其他內容（上層子任務的負責人也可以指派下層）")
         if body.if_match:
             await _hold(db)
             c = await _comment(db, task_id, comment_id)           # as stored now that no one else can write
             rights = await _comment_rights(db, task_id, c, user)
             editor = rights["editor"]
-            if not editor and ("is_task" in sent or not rights["edit_task"] or ("assignee" in sent and not rights["assign"])):
+            if sub_refused(rights, sent):
                 raise HTTPException(status_code=403, detail="只有能編輯這張卡片的人可以設定或指派子任務；子任務負責人可以修改其他內容（上層子任務的負責人也可以指派下層）")
             await _check_if_match(db, body.if_match, await _subtask_now(db, c))
         is_task = bool(c["is_task"]) if body.is_task is None else body.is_task
@@ -3427,6 +3515,8 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
         if me is not None:
             if new_assignee and new_assignee != c["assignee_id"]:
                 await notify(db, {new_assignee}, task_id, user, "assigned", f"{_who(user)} 指派子任務「{title}」給你（卡片「{t['title']}」）")
+                await pm.tell_superiors(db, user, {new_assignee}, task_id, title)
+            await pm.tell_plan(db, user, task_id, comment_id, c, set(fields))
             if fields.get("status") == "complete" and status_before != "complete":
                 await notify(db, await _card_people(db, task_id, t.get("owner_id")), task_id, user, "subtask",
                              f"{_who(user)} 完成了子任務「{title}」（卡片「{t['title']}」）")
@@ -3975,16 +4065,19 @@ async def shift_items(body: ShiftIn, request: Request):
             try:
                 if kind == "t":
                     t = await _get_visible(db, rid, user)
-                    if not await _can_edit(db, rid, user):
+                    if not (await _can_edit(db, rid, user) or await pm.may_plan(db, rid, user)):
                         skipped.append(key); continue
                     await db.execute("UPDATE tasks SET start_at = ?, due_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (mv(t["start_at"]), mv(t["due_at"]), rid))
+                    await pm.tell_plan(db, user, rid, None, t, {"start_at", "due_at"})
                     touched.add((rid, None))
                 else:
                     c = await _comment(db, *(await (await db.execute("SELECT task_id, id FROM task_comments WHERE id = ?", (rid,))).fetchone()))
                     await _get_visible(db, c["task_id"], user)
-                    if not (await _can_edit(db, c["task_id"], user) or (me is not None and me in await _owners_above(db, rid))):
+                    if not (await _can_edit(db, c["task_id"], user) or (me is not None and me in await _owners_above(db, rid))
+                            or await pm.may_plan(db, c["task_id"], user)):
                         skipped.append(key); continue
                     await db.execute("UPDATE task_comments SET start_at = ?, due_at = ? WHERE id = ?", (mv(c["start_at"]), mv(c["due_at"]), rid))
+                    await pm.tell_plan(db, user, c["task_id"], rid, c, {"start_at", "due_at"})
                     touched.add((c["task_id"], c["task_parent_id"]))
                 moved.append(key)
             except (HTTPException, TypeError):
@@ -4053,7 +4146,7 @@ async def create_subtask(task_id: int, body: SubtaskNew, request: Request):
     db = await get_db()
     try:
         t = await _get_visible(db, task_id, user)
-        editor = await _can_edit(db, task_id, user)
+        editor = await _can_edit(db, task_id, user) or await pm.may_plan(db, task_id, user)     # (a PM adds work to the project's cards)
         if body.parent:
             p = await _comment(db, task_id, body.parent)
             if not p["is_task"] or p["parent_id"]:
@@ -4084,6 +4177,7 @@ async def create_subtask(task_id: int, body: SubtaskNew, request: Request):
         await rollup_status(db, task_id)
         if assignee and me is not None and assignee["id"] != me:
             await notify(db, {assignee["id"]}, task_id, user, "assigned", f"{_who(user)} 指派子任務「{body.title}」給你（卡片「{t['title']}」）")
+            await pm.tell_superiors(db, user, {assignee["id"]}, task_id, body.title)
         await db.execute("UPDATE tasks SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (task_id,))
         await db.commit()
         return {"id": new_id}
@@ -4130,6 +4224,11 @@ async def _check_subtask_assignee(db, user: dict, card: dict, person: dict):
     if acc["team_edit"] and person["id"] in acc["team"]:
         return
     who = person.get("display_name") or person["username"]
+    pid = await pm.runs(db, card["id"], user)
+    if pid:                                              # the project's PM: the project's people
+        if person["id"] in await pm.crew(db, pid):
+            return
+        raise HTTPException(status_code=403, detail=f"{who} 還不是這個專案的成員：先在專案頁把他加入成員，再指派工作")
     raise HTTPException(status_code=403, detail=f"{who} 不在這張卡片上，也不是你的下級：先在說明或留言 @{person['username']} 邀請他協作，再指派子任務")
 
 

@@ -5,7 +5,7 @@ import { _t, Icon } from '../tt.js';
 import { useEditor } from './card.js';
 
 defineProps({ making: Boolean });
-const ed = useEditor(), { kit, task, t, turn, saver, shown, isHist, isRO } = ed;
+const ed = useEditor(), { kit, task, t, turn, saver, shown, isHist, canPlan } = ed;
 
 const daily = computed(() => !!task.value && !!window.TTDaily && !!t.value && TTDaily.applies(task.value));
 function openDaily() {
@@ -24,7 +24,7 @@ const state = computed(() => {
   if (saver.pending() || th?.pending()) return { text: _t('儲存中…') };
   const at = [saver.savedAt(), th?.savedAt()].filter(Boolean).sort((a, b) => b - a)[0];
   // a subtask of theirs still saves on a card they may only look at
-  return { text: at ? _t('所有修改都已自動儲存・{0}', kit.hm(at)) : isRO() ? _t('唯讀') : _t('每個欄位改了就存，不用按儲存') };
+  return { text: at ? _t('所有修改都已自動儲存・{0}', kit.hm(at)) : !canPlan() ? _t('唯讀') : _t('每個欄位改了就存，不用按儲存') };
 });
 function retry() { saver.retryNet(); ed.threads.value?.retryNet(); }
 </script>

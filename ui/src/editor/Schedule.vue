@@ -9,7 +9,7 @@ import { pick, useEditor } from './card.js';
 import FieldError from './FieldError.vue';
 
 const KEYS = ['milestone', 'deps', 'win', 'started_at'], ALL = [...KEYS, 'base_start', 'base_due'];
-const ed = useEditor(), { kit, task, t, shown, canEdit, saver } = ed;
+const ed = useEditor(), { kit, task, t, shown, canEdit, canPlan, saver } = ed;
 const open = ref(store.get('kb-sched-open', false) === true), section = ref(null), block = shallowRef(null);
 let base = null, late = false;
 
@@ -28,7 +28,7 @@ function make() {
   late = false;
   if (!open.value) { block.value = null; return; }
   base = pick(t.value, ALL);
-  block.value = kit.scheduleBlock({ key: task.value ? `t:${task.value.id}` : null, editable: canEdit(), card: task.value || null,
+  block.value = kit.scheduleBlock({ key: task.value ? `t:${task.value.id}` : null, editable: canPlan(), started: canEdit(), card: canEdit() ? task.value || null : null,
     item: { ...t.value, ...Object.fromEntries(ALL.map(k => [k, shown(k) ?? null])), deps: shown('deps') || [] },
     onChange: save, onBaseline: () => ed.fresh(kit.find(task.value.id)) }).el;
 }
@@ -43,7 +43,7 @@ function save(part) {
     onOk: f => { base = { ...base, ...pick(f, ALL) }; } });
 }
 const working = () => !!section.value?.contains(document.activeElement);
-watch(() => JSON.stringify([ALL.map(k => shown(k) ?? null), shown('due_at'), canEdit(), !!task.value]), () => { if (open.value && working()) late = true; else make(); }, { flush: 'post' });
+watch(() => JSON.stringify([ALL.map(k => shown(k) ?? null), shown('due_at'), canEdit(), canPlan(), !!task.value]), () => { if (open.value && working()) late = true; else make(); }, { flush: 'post' });
 const left = () => { if (late) kit.afterPress(() => { if (late && !working()) make(); }); };
 onMounted(make);
 

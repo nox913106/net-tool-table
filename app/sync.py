@@ -51,7 +51,7 @@ TABLES: Dict[str, dict] = {
         "card": "task_id", "required": ("task_id",),
     },
     "task_members": {
-        "fields": ("task_id", "user_id", "role", "created_at", "done_at"),
+        "fields": ("task_id", "user_id", "role", "created_at", "done_at", "from_on", "until_on"),
         "refs": {"task_id": "tasks"}, "people": ("user_id",), "card": "task_id", "required": ("task_id", "user_id"),
     },
     "task_watch": {                          # one's notification mode for a project (one row per person and project)
@@ -940,9 +940,9 @@ async def _drop_unsent_next(db, card_id, rep: "Report"):
 def _rolls_up(table: str, row, changed=()) -> bool:
     """A change the board's routes roll the card's status up for: a subtask, a deleted comment, an assignee, or a
     collaborator marking their part done. The card's own fields and an @mention (a comment's) do not, so a status
-    set by hand stays the same in both editions. row: the row's values (is_task / role), None for a deleted comment."""
+    set by hand stays the same in both editions; nor do a project's PM and members. row: the row's values (is_task / role), None for a deleted comment."""
     if table == "task_members":
-        return (row or {}).get("role") != "mention" or "done_at" in changed
+        return (row or {}).get("role") not in ("mention", "pm", "member") or "done_at" in changed
     return table == "task_comments" and (row is None or bool(row.get("is_task")))
 
 

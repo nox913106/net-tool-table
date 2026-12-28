@@ -9,7 +9,7 @@ import SideBox from './SideBox.vue';
 const KEYS = ['milestone', 'deps', 'win', 'started_at', 'start_at', 'due_at', 'base_start', 'base_due'];
 const props = defineProps({ c: Object });
 const nav = useNav(), { kit, t, schedOpen: open } = nav;
-const view = f => nav.view(props.c, f), can = computed(() => !!props.c.task.can_edit && !nav.hist());
+const view = f => nav.view(props.c, f), can = computed(() => !!props.c.task.can_plan && !nav.hist());
 const box = ref(null), block = shallowRef(null);
 let late = false;
 
@@ -24,7 +24,7 @@ const state = computed(() => {
 
 function make() {
   late = false;
-  block.value = open.value ? kit.scheduleBlock({ key: `s:${props.c.id}`, editable: can.value, sub: can.value && t.value.can_edit !== false, onDep: nav.goDep,
+  block.value = open.value ? kit.scheduleBlock({ key: `s:${props.c.id}`, editable: can.value, started: !!props.c.task.can_edit, sub: can.value && t.value.can_edit !== false, onDep: nav.goDep,
     item: { ...props.c.task, ...Object.fromEntries(KEYS.map(k => [k, view(k)])), milestone: !!view('milestone'), deps: view('deps') || [] }, onChange: save }).el : null;
 }
 /** all: the predecessors with their names, to be shown until the answer comes */

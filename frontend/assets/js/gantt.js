@@ -73,13 +73,14 @@
         const card = {
           key: `t:${t.id}`, kind: 't', id: t.id, cardId: t.id, card: t, depth: 1, title: t.title, status: t.status, priority: t.priority,
           start: t.milestone ? null : t.start_at, due: t.due_at, milestone: !!t.milestone, deps: t.deps || [], base_start: t.base_start,
-          base_due: t.base_due, started_at: t.started_at, who: t.owner ? TT.nameOf(t.owner) : '', canEdit: t.can_edit !== false, kids: [],
+          base_due: t.base_due, started_at: t.started_at, who: t.owner ? TT.nameOf(t.owner) : '', canEdit: t.can_edit !== false, canPlan: t.can_edit !== false || !!t.can_plan, kids: [],
         };
         const rows = byCard.get(t.id) || [];
         const nodes = new Map(rows.map(r => [r.id, {
           key: `s:${r.id}`, kind: 's', id: r.id, cardId: t.id, card: t, raw: r, title: r.title, status: r.status, priority: r.priority,
           start: r.milestone ? null : r.start_at, due: r.due_at, milestone: r.milestone, deps: r.deps || [], base_start: r.base_start,
-          base_due: r.base_due, started_at: r.started_at, who: r.assignee ? TT.nameOf(r.assignee) : '', canEdit: t.can_edit !== false || r.mine_edit, kids: [],
+          base_due: r.base_due, started_at: r.started_at, who: r.assignee ? TT.nameOf(r.assignee) : '', canEdit: t.can_edit !== false || r.mine_edit,
+          canPlan: t.can_edit !== false || r.mine_edit || !!t.can_plan, kids: [],
         }]));
         rows.forEach(r => (r.parent && nodes.get(r.parent) ? nodes.get(r.parent) : card).kids.push(nodes.get(r.id)));
         if (rangeOn()) {
@@ -244,10 +245,10 @@
           const left = (a - lo) * dw, width = (b - a + 1) * dw;
           const endTxt = `<span class="g-d${lt ? ' is-late' : ''}">${ymd(isoOf(b))}</span>`;
           if (x.milestone) {
-            bar = `<span class="g-ms${lt ? ' is-late' : ''}${x.canEdit ? ' can-drag' : ''}" data-drag="move" style="left:${left + dw / 2 - 7}px"></span>
+            bar = `<span class="g-ms${lt ? ' is-late' : ''}${x.canPlan ? ' can-drag' : ''}" data-drag="move" style="left:${left + dw / 2 - 7}px"></span>
                    <span class="g-lbl g-lbl-r" style="left:${left + dw / 2 + 12}px">${endTxt}<i>◆ ${esc(x.title)}</i></span>`;
           } else {
-            const drag = x.canEdit && !derived && !x.kids.length;
+            const drag = x.canPlan && !derived && !x.kids.length;
             bar = `<span class="g-lbl g-lbl-l" style="right:${W - left + 6}px">${ymd(isoOf(a))}</span>
                    <span class="g-bar t-${ty}${CLOSED.has(x.status) ? ' is-closed' : ''}${x.status === 'canceled' ? ' is-canceled' : ''}${derived ? ' is-derived' : ''}${drag ? ' can-drag' : ''}"
                      data-drag="move" style="left:${left}px;width:${width}px">
@@ -401,7 +402,7 @@
       const line = a == null ? _t('未排日期') : x.milestone ? ymd(isoOf(b)) : _t('{0} – {1}（{2} 天）', ymd(isoOf(a)), ymd(isoOf(b)), b - a + 1) + (derived || x.kids.length ? _t('，由下層推算') : '');
       let leaf = x; while (leaf.kids.length) leaf = leaf.kids[0];          // where the dates of a summary are set: the first item at the lowest level
       return { up: above[0] || null, type: typeOf(x), typeName: TYPE_LABEL[typeOf(x)], st: statusOf(x.status), late: late(x, b), days: a == null ? null : b - a + 1, line, leaf, pct: pct(x),
-        canEdit: x.canEdit && !(project && TTBoard.find(project)?.history),
+        canEdit: x.canEdit && !(project && TTBoard.find(project)?.history), canPlan: x.canPlan && !(project && TTBoard.find(project)?.history),
         owners: x.kind === 't' ? (x.card?.assignees || []) : (x.raw?.assignee ? [x.raw.assignee] : []),
         deps: (x.deps || []).map(d => d.title + (d.lag ? _t("（+{0} 天）", d.lag) : '')),
         above: [x.kind === 't' ? null : x.card?.status, ...above.filter(p => p.kind !== 't').map(p => p.status)] };
@@ -467,7 +468,7 @@
         ${x.base_due || x.base_start ? `<div>${esc(TTBoard.baselineText({ ...x, due_at: x.due }))}</div>` : ''}
         ${x.started_at ? _t("<div>實際開始 {0}</div>", md(x.started_at)) : ''}
         ${deps.length ? _t("<div>前置：{0}</div>", esc(deps.join(_t('、')))) : ''}
-        ${x.kids.length ? _t('<div class="hint">期間由下層推算 · 點一下看詳情，雙擊開啟</div>') : x.canEdit && !span(x)[2] ? _t('<div class="hint">拖曳改日期 · 點一下看詳情，雙擊開啟</div>') : _t('<div class="hint">點一下看詳情，雙擊開啟</div>')}`;
+        ${x.kids.length ? _t('<div class="hint">期間由下層推算 · 點一下看詳情，雙擊開啟</div>') : x.canPlan && !span(x)[2] ? _t('<div class="hint">拖曳改日期 · 點一下看詳情，雙擊開啟</div>') : _t('<div class="hint">點一下看詳情，雙擊開啟</div>')}`;
       tip.hidden = false;
       const r = tip.getBoundingClientRect();
       tip.style.left = Math.min(innerWidth - r.width - 8, e.clientX + 14) + 'px';

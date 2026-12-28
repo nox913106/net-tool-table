@@ -22,7 +22,7 @@ import Tree from './Tree.vue';
 
 const props = defineProps({ kit: Object, card: Object, defaults: Object, giveBack: Function, end: Function });     // card: null for a new one; end(): takes the window away
 const { kit } = props;
-const ed = makeEditor(kit, props.card, props.defaults), { task, t, tab, saver, isRO, isHist, canEdit, canAssign } = ed;
+const ed = makeEditor(kit, props.card, props.defaults), { task, t, tab, saver, isRO, isHist, canEdit, canPlan, canAssign } = ed;
 provide(EDITOR, ed);
 
 const wrap = ref(null), box = ref(null), body = ref(null), tabStrip = ref(null), bar = ref(null);
@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
       <Blocked ref="bar" />
       <div class="kb-ed-ro" :class="{ 'is-history': isHist() }" :hidden="!isRO()">
         <template v-if="isHist()"><span><Icon name="archive" /></span><span>{{ _t('歷史案件：{0} 結案，超過 {1}，只能檢視，不能修改或留言。', utcLocalDay(t.closed_at), kit.historyText()) }}</span></template>
-        <template v-else><span><Icon name="lock" /></span><span>{{ _t('唯讀：這張卡片你可以檢視與留言，不能修改。') }}</span></template>
+        <template v-else><span><Icon name="lock" /></span><span>{{ canPlan() ? _t('你是這個專案的 PM：可以調整日期、排程與優先順序，也可以新增子任務；其他內容由負責人修改。每次調整都會通知負責人。') : _t('唯讀：這張卡片你可以檢視與留言，不能修改。') }}</span></template>
       </div>
       <div ref="tabStrip" class="kb-ed-tabs" role="tablist" :aria-label="_t('卡片內容')">
         <button v-for="x in tabs" :id="'kb-ed-tab-' + x.key" :key="x.key" class="kb-ed-tab" type="button" role="tab" :aria-controls="'kb-ed-pane-' + x.key" :aria-selected="tab === x.key" :tabindex="tab === x.key ? 0 : -1"

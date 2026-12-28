@@ -43,7 +43,7 @@ from pydantic import BaseModel, Field
 
 from .. import config as C
 from .. import images as img
-from .. import ldapauth, richtext, sync
+from .. import ldapauth, pm, richtext, sync
 from ..auth import client_ip, current_user, public_user
 from ..database import get_db
 from ..roles import board_access
@@ -362,6 +362,7 @@ class _Guard:
         self.made_room: dict = {}        # card id → its number on the copy: a card this account may only read, moved down there by one dropped above it (_settle)
         self.gone: dict = {}             # subtask uid → {card, parent uid, assignee username} of the subtasks this push deleted
         self.formers: dict = {}          # card id → where the item it was made from sat (_former), or None
+        self.left: dict = {}             # card uid → id: cards a PM took out of the project (and may no longer see)
         self.former_cards: set = set()   # cards that took rows from where their item sat (_former_ok): _recompute starts them
         self._pool = None
 
@@ -650,7 +651,7 @@ class _Guard:
 
     # ---------------------------------------------------------------- cards
     async def _task(self, uid, local, changes, op) -> Optional[str]:
-        from .tasks import HISTORY_MSG, _can_edit, can_delete, can_rank, is_history
+        from .tasks import HISTORY_MSG, _can_edit, _monthly_anchor, can_delete, can_rank, is_history
         db, me = self.db, self.me
         if op == "insert":
             # the recurring card it goes on from. Closed several times while out of reach, the copy sends a chain: each
@@ -681,6 +682,7 @@ class _Guard:
             t["id"] = rid
             return None if await can_delete(db, t, self.user) else "只能刪除自己建立的卡片"
         editor = await _can_edit(db, rid, self.user)
+        plan = not editor and bool(await pm.runs(db, rid, self.user))      # a PM of its project: when it is done (pm.PLAN)
         anyone = set()                                   # what anyone who sees the card sends through the board's routes
         if "updated_at" in changes:
             anyone.add("updated_at")                     # every change on a card (a comment, a subtask) touches it
@@ -695,7 +697,17 @@ class _Guard:
             if self.hint("t", local["uid"], "status") is None:      # (else it went to another column and came back: nobody put it there)
                 self.made_room[rid] = changes["sort_order"] or 0
             self.strip("tasks", uid, changes, ("sort_order",))
-        swept = "status" in changes and self._swept(local, changes)
+        if plan:
+            anyone |= pm.PLAN & set(changes)
+            if "project_id" in changes and changes["project_id"] is None:
+                anyone.add("project_id")                 # … and that it leaves the project
+                self.left[local["uid"]] = rid
+            if "repeat" in changes and "due_at" in changes and changes["due_at"] and (local["repeat"] or "").startswith("monthly") \
+                    and changes["repeat"] == _monthly_anchor("monthly", changes["due_at"]):
+                anyone.add("repeat")                     # (update_task: a monthly card follows its due day)
+        # (a PM's new due date and what the sweep then made of the card arrive together)
+        moved = {k: v for k, v in changes.items() if k in anyone} if plan else {}
+        swept = "status" in changes and self._swept({**local, **moved}, {k: v for k, v in changes.items() if k not in moved})
         if swept:
             anyone |= {"status", "overdue_from", "sort_order"} & set(changes)    # the overdue sweep: whoever's board asks
         if set(changes) & {*CARD_STATUS, *CARD_SPAN} - anyone:
@@ -729,7 +741,7 @@ class _Guard:
                     anyone.add("next_id")
                     self.next_was[local["uid"]] = local["next_id"]
         if set(changes) - anyone and not editor:
-            return "這張卡片你只能檢視（唯讀）"
+            return pm.ONLY_PLAN_MSG if plan else "這張卡片你只能檢視（唯讀）"
         return await self._card_values(uid, local, changes, op)
 
     async def _card_values(self, uid, local, changes, op) -> Optional[str]:
@@ -829,9 +841,10 @@ class _Guard:
         return None
 
     async def _comment(self, uid, local, changes, op, card, hidden=False) -> Optional[str]:
-        from .tasks import MOVE_RIGHTS_MSG, _can_edit, _comment_rights, _owners_above, may_move, move_problem
+        from .tasks import MOVE_RIGHTS_MSG, _can_edit, _comment_rights, _owners_above, may_move, move_problem, sub_refused
         db, me = self.db, self.me
         editor = not hidden and (await _can_edit(db, card, self.user) or (op == "insert" and await self._spawned(card)))
+        adds = editor or (op == "insert" and bool(changes.get("is_task")) and not hidden and await pm.may_plan(db, card, self.user))
         if op == "insert":                         # add_comment / create_subtask (and what the person then changed on it)
             if hidden is False and changes.get("user_id") not in (None, me) and await self._former(card):
                 # 轉成卡片 on the copy (sync._left_under): the subtask that keeps the item's own time names its author;
@@ -846,11 +859,11 @@ class _Guard:
                     p = await self._one("SELECT task_id, is_task, parent_id FROM task_comments WHERE id = ?", (parent,))
                     if not p or p["task_id"] != card or not p["is_task"] or p["parent_id"] is not None:
                         return "只能在子任務底下新增子任務"
-                    if not editor and (hidden or me not in await _owners_above(db, parent)):
+                    if not adds and (hidden or me not in await _owners_above(db, parent)):
                         if not await self._former_ok(card, parent):     # (轉成卡片: below the item where it sat)
                             return "只有能編輯卡片的人或這個子任務的負責人可以新增下層子任務"
                         former = True
-                elif not editor:
+                elif not adds:
                     if not await self._former_ok(card, None):
                         return "只有能編輯這張卡片的人可以新增子任務"
                     former = True
@@ -882,13 +895,14 @@ class _Guard:
                 return None
             return "只能刪除自己的留言"
         task = rights["edit_task"] or rights["editor"]
+        dates = task or rights["plan"]                 # (its dates and milestone: also the project's PM)
         if local["is_task"] and set(changes) & {*SUB_DATES, *SUB_STATUS}:
             below = await self._one("SELECT 1 FROM task_comments WHERE task_parent_id = ? AND is_task = 1 LIMIT 1", (local["id"],))
             if below:                              # values its roll-ups work out
                 hs = [self.hint("s", local["uid"], f) for f in SUB_DATES if f in changes]
-                if set(changes) & set(SUB_DATES) and not (0 in hs and task):     # (a milestone set by hand: auto 0)
+                if set(changes) & set(SUB_DATES) and not (0 in hs and dates):     # (a milestone set by hand: auto 0)
                     got = self.strip("task_comments", uid, changes, SUB_DATES)
-                    if task:
+                    if dates:
                         self._by_hand("s", local["uid"], changes, got)
                 if "status" in changes and (local["status"] or "new") != "canceled" and changes["status"] != "canceled":
                     h = self.hint("s", local["uid"], "status")
@@ -950,7 +964,9 @@ class _Guard:
             return "只有能編輯卡片的人可以設定基準日期"
         if keys - {"body", "edited_at", "assignee_id", "task_parent_id", "sort_order", "is_task", "user_id", "task_id",
                    "base_start", "base_due"} and not task:
-            return "沒有修改這個子任務的權限"
+            rest = keys - {"body", "edited_at", "assignee_id", "task_parent_id", "sort_order", "is_task", "user_id", "task_id"}
+            if sub_refused(rights, rest):
+                return pm.ONLY_PLAN_MSG if rights["plan"] else "沒有修改這個子任務的權限"
         return None
 
     async def _item_values(self, uid, local, changes, op) -> Optional[str]:
@@ -1023,6 +1039,8 @@ class _Guard:
         db, me = self.db, self.me
         role = changes.get("role") if op == "insert" else local["role"]
         target = changes.get("user_id") if op == "insert" else local["user_id"]
+        if role in pm.ROLES:                       # set_person / drop_person (routes/project_people.py)
+            return await self._project_person(role, target, local, changes, op, card)
         if op == "update":                         # collab_done
             if set(changes) - {"done_at"}:
                 return "協作人資料只能標記完成"
@@ -1046,6 +1064,33 @@ class _Guard:
         if role != "mention":
             return "不支援的協作人類型"
         return None if op == "insert" or target == me or await _can_edit(db, card, self.user) else "沒有移除協作人的權限"
+
+    async def _project_person(self, role, target, local, changes, op, card) -> Optional[str]:
+        """A project's PM or member: who may name them (app/pm.py), only on a project, a PM's period in order."""
+        kind = await self._one("SELECT kind FROM tasks WHERE id = ?", (card,))
+        if not kind or (kind[0] or "ops") != "project":                      # (no project any more: pm.ended took them off)
+            return None if op == "delete" and await self._edits(card) else "只有專案有 PM 和成員"
+        if op == "update" and set(changes) - {"from_on", "until_on"}:
+            return "PM 與成員只能新增、移除或修改期間"
+        if role == pm.MEMBER:
+            changes.pop("from_on", None), changes.pop("until_on", None)
+            if op == "delete" and target == self.me:
+                return None
+            return None if await pm.can_invite(self.db, card, self.user) else "只有這個專案的 PM 或能指定 PM 的人可以管理成員"
+        if op != "delete":
+            v = {**(local or {}), **changes}
+            why = pm.period_problem(v.get("from_on"), v.get("until_on"))
+            if why:
+                return why
+        if not await pm.can_appoint(self.db, card, self.user):
+            return "只有專案建立者、部門看板管理者（RW）和看板總管理者（RW）可以指定 PM"
+        if op != "delete":
+            await self.db.execute("DELETE FROM project_pm_ask WHERE task_id = ?", (card,))
+        return None
+
+    async def _edits(self, card) -> bool:
+        from .tasks import _can_edit
+        return await _can_edit(self.db, card, self.user)
 
     # ---------------------------------------------------------------- time and files
     async def _time(self, uid, local, changes, op, card, hidden=False) -> Optional[str]:
@@ -1222,7 +1267,7 @@ class _Guard:
             return True                                 # (the new card holds the item's uid)
         if kind == "m":
             who = changes.get("new") or changes.get("old")
-            roles = ("assignee",) if field == "assignee" else ("assignee", "mention")
+            roles = (field,) if field in ("assignee", *pm.ROLES) else ("assignee", "mention")
             if any(("task_members", f"{card_uid}|{who}|{r}") in rejected for r in roles):
                 return True
         if kind in ("c", "time", "file"):
@@ -1269,14 +1314,14 @@ class _Guard:
 
     async def _may_change(self, card, kind, row, field) -> bool:
         """Whether this account may change this field of the card (kind t) or of its item row (kind s) here."""
-        from .tasks import _can_edit, _comment_rights
+        from .tasks import _can_edit, _comment_rights, sub_refused
         if kind == "t":
-            return await _can_edit(self.db, card, self.user)
+            return await _can_edit(self.db, card, self.user) or (field in pm.PLAN and bool(await pm.runs(self.db, card, self.user)))
         c = await self._one("SELECT * FROM task_comments WHERE uid = ?", (row,))
         if c is None:
             return True                                 # (gone here: nothing to check it against)
         r = await _comment_rights(self.db, c["task_id"], c, self.user)
-        return {"assignee": r["assign"], "is_task": r["editor"], "body": r["edit_body"]}.get(field, r["edit_task"] or r["editor"])
+        return {"assignee": r["assign"], "is_task": r["editor"], "body": r["edit_body"]}.get(field, not sub_refused(r, {field}))
 
     async def _refused_pool(self) -> dict:
         """(card, kind, item uid, field) → how many refused comments, time entries and files of this push the
@@ -1323,7 +1368,7 @@ def _guard(db, user: dict, rewritten: Optional[set] = None) -> _Guard:
 
 
 FORMER_TABLES = ("task_comments", "task_time", "task_images")      # what _left_under puts on a card made from an item
-NOTE_KINDS = {"assigned", "mention", "comment", "subtask", "blocked", "overdue", "reminder"}
+NOTE_KINDS = {"assigned", "mention", "comment", "subtask", "blocked", "overdue", "reminder", "project", "plan", "invite"}
 ACTIVITY_KINDS = {"t", "s", "c", "m", "time", "file", "conv"}
 HAND_FIELDS = ("status", "start_at", "due_at", "milestone")     # values a person sets by hand that a roll-up may replace
 # a card's actual start that a non-editor's copy sent is taken while the card has none and work on it started here
@@ -1337,9 +1382,10 @@ AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,3})?$")
 TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?$")
 
 
-async def _notes_in(db, notes: dict, user: dict):
+async def _notes_in(db, notes: dict, user: dict, left: Optional[dict] = None):
     """Notifications the copy made for other people (exactly what the server would have sent for the same
-    action), and which of the account's own notifications were read there."""
+    action), and which of the account's own notifications were read there. left: the cards a PM just took out of the
+    project, which they no longer see but whose people are told so."""
     from .tasks import _resolve_people, _visible_sql, _who
     where, args = _visible_sql(user)
     who = _who(user)
@@ -1351,17 +1397,20 @@ async def _notes_in(db, notes: dict, user: dict):
             continue
         cur = await db.execute(f"SELECT t.id FROM tasks t WHERE t.uid = ? AND {where}", (str(n["task"]), *args))
         r = await cur.fetchone()
-        if not r:
+        task_id = r[0] if r else (left or {}).get(str(n["task"]))
+        if not task_id:
             continue                                      # its card did not make it here, or the sender cannot see it
-        task_id = r[0]
         kind = n.get("kind") if n.get("kind") in NOTE_KINDS else "comment"
         text = str(n.get("text") or "")
         if not text.startswith(who):
             text = f"{who}：{text}"                       # whoever sent it is always named, as the board's own notices do
+        at = str(n["created_at"])[:19] if n.get("created_at") else None
+        if kind == "plan":                                # one notice a card, also when its parts arrive one by one
+            await pm.put_plan_note(db, people[0]["id"], task_id, user["id"], text[:300], n["uid"][:40], at)
+            continue
         await db.execute("""INSERT OR IGNORE INTO notifications (uid, user_id, task_id, actor_id, kind, text, created_at, synced)
                             VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), 1)""",
-                         (n["uid"][:40], people[0]["id"], task_id, user["id"], kind, text[:300],
-                          str(n["created_at"])[:19] if n.get("created_at") else None))
+                         (n["uid"][:40], people[0]["id"], task_id, user["id"], kind, text[:300], at))
     read = [u for u in (notes.get("read") or []) if isinstance(u, str)][:1000]
     for i in range(0, len(read), 400):
         part = read[i:i + 400]
@@ -1689,7 +1738,7 @@ async def push(request: Request):
                                   dev = {sync.DEV}, seq = ? WHERE tbl = ? AND uid = ? AND field = ?""",
                              (await sync.next_seq(db), t, u, f))
         if isinstance(notes, dict):
-            await _notes_in(db, notes, user)
+            await _notes_in(db, notes, user, guard.left)
         await db.commit()
         img.remove(rep.files_removed)
 
@@ -1772,6 +1821,35 @@ async def mail_search(request: Request, q: str = ""):
     _server_only()
     from .weekly import find_mail
     return await find_mail(_signed_in(request), q)
+
+
+@router.get("/pm-waiting")
+async def pm_waiting(request: Request):
+    """The projects from before there were PMs, for a board administrator on a linked copy (project_people.py)."""
+    _server_only()
+    from .project_people import may_answer, waiting_list
+    may_answer(_signed_in(request))
+    db = await get_db()
+    try:
+        return await waiting_list(db)
+    finally:
+        await db.close()
+
+
+@router.post("/pm-waiting")
+async def pm_answer(request: Request):
+    _server_only()
+    from .project_people import answer_waiting, may_answer
+    user = may_answer(_signed_in(request))
+    body = await _json(request)
+    db = await get_db()
+    try:
+        cur = await db.execute("SELECT id, uid FROM tasks WHERE kind = 'project'")
+        ids = {r["uid"]: r["id"] for r in await cur.fetchall()}
+        pick = lambda k: [ids[u] for u in (body.get(k) or [])[:2000] if isinstance(u, str) and u in ids]
+        return await answer_waiting(db, user, pick("yes"), pick("no"))
+    finally:
+        await db.close()
 
 
 @router.post("/pull")
@@ -1857,9 +1935,15 @@ async def pull(request: Request):
         from ..database import ACTIVITY_SINCE
         cur = await db.execute("SELECT value FROM settings WHERE key = ?", (ACTIVITY_SINCE,))
         since_row = await cur.fetchone()
+        # existing projects whose creator may not name a PM yet (app/pm.py): the copy must not offer it either
+        cur = await db.execute("SELECT t.uid FROM project_pm_ask a JOIN tasks t ON t.id = a.task_id")
+        ask = [r[0] for r in await cur.fetchall() if r[0] in vis]
+        cur = await db.execute("SELECT t.uid, p.uid FROM tasks t JOIN tasks p ON p.id = t.project_id")
+        belongs = {r[0]: r[1] for r in await cur.fetchall() if r[0] in vis and r[1] in vis}
         await db.commit()
         out = {"rows": rows, "tombs": tombs, "visible": list(vis), "nodes_visible": pub_visible, "seq": seq, "users": people, "me": me, "now": _now_ms(),
-               "settings": board, "notes": notes, "activity_since": since_row[0] if since_row else None}
+               "settings": board, "notes": notes, "activity_since": since_row[0] if since_row else None, "pm_ask": ask,
+               "belongs": belongs}
         net = _net_of(request)
         if net:
             out["net"] = net                            # lan | vpn: the copy's 自動 download speed follows it

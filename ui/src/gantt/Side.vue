@@ -17,7 +17,8 @@ const props = defineProps({ g: Object, x: Object });
 const { g } = props, tips = TTBoard.TIPS || {}, PRIORITIES = [['low', _t('低')], ['normal', _t('一般')], ['high', _t('高')]];
 const at = computed(() => g.about(props.x));
 const below = computed(() => props.x.kids.length > 0), card = props.x.kind === 't';
-const edit = computed(() => at.value.canEdit), own = computed(() => edit.value && !below.value);         // own: its status and dates are not those of the work below it
+const edit = computed(() => at.value.canEdit), plan = computed(() => at.value.canPlan);          // plan: when it is done (also the PM of its project)
+const own = computed(() => edit.value && !below.value), dates = computed(() => plan.value && !below.value);          // not those of the work below it
 const priority = computed(() => props.x.priority || 'normal');
 /** → was it taken? If not, the box shows again what is stored. */
 async function store(body, what) {
@@ -57,8 +58,8 @@ const day = (field, what) => v => store({ [field]: g.dated(props.x, field, v) },
   </Fact>
   <h4>{{ _t('日期與進度') }}</h4>
   <Fact :name="x.milestone ? _t('日期') : _t('期間')" :tip="below ? tips.derived : x.milestone ? tips.milestone : null">
-    <Day v-if="own && x.milestone" :day="x.due" :label="_t('日期')" :save="day('due_at', _t('日期'))" />
-    <div v-else-if="own" class="gs-dates">
+    <Day v-if="dates && x.milestone" :day="x.due" :label="_t('日期')" :save="day('due_at', _t('日期'))" />
+    <div v-else-if="dates" class="gs-dates">
       <Day :day="x.start" :label="_t('起始日期')" :save="day('start_at', _t('起始日期'))" /><span>–</span><Day :day="x.due" :label="_t('完成日期')" :save="day('due_at', _t('完成日期'))" />
       <small v-if="at.days !== null" class="hint">{{ _tc('span', '{0} 天', at.days) }}</small>
     </div>
@@ -67,9 +68,9 @@ const day = (field, what) => v => store({ [field]: g.dated(props.x, field, v) },
       <small class="hint">{{ _t('有下層工作，期間由下層推算，不能在這裡設定。請到最底層的工作設定日期，例如：') }}<button class="gs-up" type="button" @click="g.goTo(at.leaf.key)">{{ g.named(at.leaf) }}</button></small></div>
     <b v-else>{{ at.line }}</b>
   </Fact>
-  <label v-if="own" class="gs-check"><input type="checkbox" :checked="x.milestone" @change="milestone"><span>{{ _t('里程碑（只有一個日期）') }}</span><HelpTip :text="tips.milestone" /></label>
+  <label v-if="dates" class="gs-check"><input type="checkbox" :checked="x.milestone" @change="milestone"><span>{{ _t('里程碑（只有一個日期）') }}</span><HelpTip :text="tips.milestone" /></label>
   <Fact :name="_t('優先')">
-    <select v-if="edit" class="select gs-in" :aria-label="_t('優先')" :value="priority" @change="prio"><option v-for="[v, text] in PRIORITIES" :key="v" :value="v">{{ text }}</option></select>
+    <select v-if="plan" class="select gs-in" :aria-label="_t('優先')" :value="priority" @change="prio"><option v-for="[v, text] in PRIORITIES" :key="v" :value="v">{{ text }}</option></select>
     <b v-else>{{ PRIORITIES.find(([v]) => v === priority)?.[1] || priority }}</b>
   </Fact>
   <Fact :name="_t('完成度')" :tip="tips.pct"><b>{{ at.pct }}%</b></Fact>
@@ -79,5 +80,5 @@ const day = (field, what) => v => store({ [field]: g.dated(props.x, field, v) },
   <Fact v-if="below" :name="_t('下層')" :tip="tips.below"><b>{{ _t('{0} 項', x.kids.length) }}</b></Fact>
   <h4>{{ _t('說明') }}</h4>
   <Text :g="g" :x="x" :edit="edit" />
-  <div class="gs-actions"><Btn class="btn-sm" icon="external" @click="g.open(x)">{{ _t('開啟完整編輯') }}</Btn><span class="hint">{{ edit ? _t('改了就存；前置、附件、提醒等請開完整編輯') : _t('你只能檢視這個項目') }}</span></div>
+  <div class="gs-actions"><Btn class="btn-sm" icon="external" @click="g.open(x)">{{ _t('開啟完整編輯') }}</Btn><span class="hint">{{ edit ? _t('改了就存；前置、附件、提醒等請開完整編輯') : plan ? _t('你是這個專案的 PM：可以調整日期與優先順序，改了就存並通知負責人') : _t('你只能檢視這個項目') }}</span></div>
 </template>

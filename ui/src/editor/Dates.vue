@@ -7,8 +7,8 @@ import DatesForm from './DatesForm.vue';
 import useRow from './row.js';
 import Row from './Row.vue';
 
-const ed = useEditor(), { kit, shown, canEdit } = ed;
-const row = ed.dates = useRow({ keys: ['dates'], fields: ['start_at', 'due_at', 'repeat'], can: canEdit });
+const ed = useEditor(), { kit, shown, canPlan } = ed;
+const row = ed.dates = useRow({ keys: ['dates'], fields: ['start_at', 'due_at', 'repeat'], can: canPlan });
 const ymd = v => (v ? v.slice(0, 10).replace(/-/g, '/') + (v.length > 10 ? ' ' + v.slice(11, 16) : '') : '—');
 const late = computed(() => { const due_at = shown('due_at'); return due_at && !shown('milestone') ? kit.timing({ status: shown('status'), due_at }) : {}; });
 </script>

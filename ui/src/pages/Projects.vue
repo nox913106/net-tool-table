@@ -10,6 +10,7 @@ import Links from './projects/Links.vue';
 import List from './projects/List.vue';
 import Load from './projects/Load.vue';
 import Picker from './projects/Picker.vue';
+import Waiting from './projects/Waiting.vue';
 
 const props = defineProps({ board: Object, kit: Object });
 const TABS = [['list', _t('專案')], ['load', _t('人員負載')], ['links', _t('時段與跨專案')]];
@@ -34,6 +35,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => { turn++; there = false; document.removeEventListener('tt:tasks', read); });
 
+const confirms = computed(() => !!data.value && !!props.board.meInfo.people && props.board.meInfo.board?.edit === 'all');       // once the page is there
 const tab = ref(store.get('projects-tab', 'list'));
 function show(k) {
   tab.value = k;
@@ -58,6 +60,7 @@ function choose(ids) {
       <Btn icon="plus" kind="primary" @click="board.openEditor(null, { kind: 'project' })">{{ _t('新增專案') }}</Btn>
     </template>
   </PageHead>
+  <Waiting v-if="confirms" :board="board" />
   <div class="pj-tabs" role="tablist">
     <button v-for="[k, text] in TABS" :key="k" class="pj-tab" type="button" role="tab" :aria-selected="tab === k" @click="show(k)">{{ text }}</button>
   </div>

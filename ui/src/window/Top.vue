@@ -15,7 +15,7 @@ const status = computed(() => {
   if (n) return n === 1 ? _t('⚠ 1 個欄位沒存：{0}', bad.value[0].err.message) : _t('⚠ {0} 個欄位沒存', n);
   if (saver.pending() || descSaver.pending()) return _t('儲存中…');
   if (at) return _t('已儲存 {0}', kit.hm(at));
-  return nav.readOnly.value ? _t('唯讀') : _t('自動儲存');
+  return nav.readOnly.value && !t.value.can_plan ? _t('唯讀') : _t('自動儲存');
 });
 function again() { saver.retryNet(); descSaver.retryNet(); }
 </script>

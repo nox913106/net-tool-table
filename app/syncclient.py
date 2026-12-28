@@ -681,6 +681,12 @@ async def _pull(cfg):
                 await db.execute("""INSERT INTO settings (key, value) VALUES (?, ?)
                                     ON CONFLICT(key) DO UPDATE SET value = min(value, excluded.value)""",
                                  (ACTIVITY_SINCE, res["activity_since"][:19]))
+            if isinstance(res.get("pm_ask"), list):          # existing projects that wait for the board administrator (app/pm.py)
+                await db.execute("DELETE FROM project_pm_ask")
+                for u in res["pm_ask"]:
+                    await db.execute("INSERT OR IGNORE INTO project_pm_ask (task_id) SELECT id FROM tasks WHERE uid = ?", (str(u),))
+            if isinstance(res.get("belongs"), dict):
+                await _belongs(db, res["belongs"])
             if isinstance(res.get("seq"), int):
                 await sync.set_state(db, "cursor", str(res["seq"]))
                 cfg["cursor"] = res["seq"]
@@ -705,6 +711,22 @@ async def _pull(cfg):
         if not missing or missing == want:
             break
         want = missing
+
+
+async def _belongs(db, projects: dict):
+    """{card uid: its project's uid}, both of them cards this account sees. A card that came here before its project did
+    (or while the project was not one of ours) could not be put into it: done now. Not one whose project was changed here."""
+    cur = await db.execute("""SELECT t.id, t.uid FROM tasks t WHERE t.project_id IS NULL AND t.uid IS NOT NULL AND NOT EXISTS (
+                                  SELECT 1 FROM sync_clock s WHERE s.tbl = 'tasks' AND s.uid = t.uid AND s.field = 'project_id' AND s.dirty = 1)""")
+    loose = [(i, projects[u]) for i, u in await cur.fetchall() if isinstance(projects.get(u), str)]
+    if not loose:
+        return
+    await db.execute("INSERT INTO sync_ctx (k) VALUES (1)")
+    try:
+        for i, p in loose:
+            await db.execute("UPDATE tasks SET project_id = COALESCE((SELECT id FROM tasks WHERE uid = ? AND kind = 'project'), project_id) WHERE id = ?", (p, i))
+    finally:
+        await db.execute("DELETE FROM sync_ctx")
 
 
 async def _directory_in(db, people: dict):
@@ -754,6 +776,10 @@ async def _notes_in(db, notes: list):
                             VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), 1)""",
                          (n["uid"], me, task_id, actor, n.get("kind") or "comment", n.get("text") or "",
                           1 if n.get("read") else 0, n.get("created_at")))
+        if n.get("kind") in ("plan", "invite") and task_id and actor:      # it stands for the ones before it, gone from the server (app/pm.py)
+            here = [x["uid"] for x in notes[:500] if isinstance(x, dict) and isinstance(x.get("uid"), str)]
+            await db.execute(f"""DELETE FROM notifications WHERE user_id = ? AND task_id = ? AND actor_id = ? AND kind = ? AND read = 0
+                                 AND uid NOT IN ({','.join('?' * len(here))})""", (me, task_id, actor, n["kind"], *here))
 
 
 async def _notes_out(db) -> tuple:

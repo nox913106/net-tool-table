@@ -111,7 +111,7 @@ window.TT_HELP_EN = [
           <li><b>Which project</b>: an existing one, “+ Create a new project”, or “Take out”. Untick the cards in the list that should stay; it also says which cards are in another project now.</li>
           <li><b>Cards that stay</b>: those you may only view, projects themselves, and those already there; the list says why.</li>
           <li><b>Wrong project?</b> “Undo” right after it puts the cards back where they were, except those somebody has changed meanwhile. Later, select them again to take them out or move them to another project.</li>
-        </ul><p>The subtasks of a card count towards the project with it (progress, Gantt, project board); the “List” tab of the project page shows only the card itself. Tags, owners and dates stay as they are.</p>` },
+        </ul><p>The subtasks of a card count towards the project with it (progress, Gantt, project board); the “List” tab of the project page shows only the card itself. Tags, owners and dates stay as they are. If the project has a PM, the window says which PMs will see these cards (see “Projects → PMs and members”).</p>` },
       { h: 'Select and export', b: 'Click “Select / export” or <kbd>Ctrl</kbd>+click a card: tick cards, “Select this column” or “Select all shown”, then “Export report”. There are also “Put into project…”, “Export by person…”, “Import report…” and “Delete” (deletes the selected cards and projects you may delete, skipping the rest). See “Export and import”.' },
       { h: 'Live updates', b: 'When someone changes a card, your screen updates right away without reloading.' },
     ],
@@ -439,6 +439,21 @@ window.TT_HELP_EN = [
         <li><b>Gantt</b> (this project and the cards that belong to it), <b>project board</b> (work at every level by status; drag to change status. Overdue and Recurring everyday cards are in “On going”, canceled ones in “Complete”; put back in its own column, a card keeps its status), <b>list</b> (a running number: the project itself is 0, then 1, 2, 3 … down the list; titles carry the project's level prefix, see “Card numbering”. Click a row to open the task window, or the card editor for an ops card).</li>
         <li>Buttons: task window, edit project card, Excel report, <b>Delete project</b> (shown to its creator and managers; all its subtasks go too, cannot be undone), and this project\'s <b>notification settings</b>. A project card on the board opens this page, not the editor, so delete a project here.</li>
       </ul>` },
+      { h: 'PMs and members', b: `<p>A PM is named <b>for each project</b>. It is not an account role, and a PM is nobody's manager. The rights come only from a card belonging to the project: once it is taken out, the PM no longer sees it, and never sees the same person's cards outside the project. “PMs and members” is below the title of the project page.</p><table>
+          <tr><th>Other people's cards in the project</th><th>PM</th></tr>
+          <tr><td>View, comment, export</td><td>Yes</td></tr>
+          <tr><td>Dates, milestone, predecessors, shared window, priority (cards and subtasks, also by dragging in the Gantt)</td><td>Yes, at once; the owner is notified and it is in the activity log</td></tr>
+          <tr><td>Add subtasks and assign them to people of this project</td><td>Yes; they are notified, and so is their manager unless they report to the PM</td></tr>
+          <tr><td>Take it out of the project</td><td>Yes, the owner is notified; the PM no longer sees it then and cannot put it back</td></tr>
+          <tr><td>Title, description, status, hours, owners, baseline</td><td>No, the owner does that</td></tr>
+          <tr><td>Delete</td><td>No (except subtasks the PM added)</td></tr>
+        </table><ul>
+          <li><b>The project card itself</b>: a PM can edit it and adjust its baseline, but not delete the project.</li>
+          <li><b>Who names a PM</b>: the project's creator, department admins RW and board admins RW. There can be several, and with a start and end date somebody <b>stands in for a while</b> (both days count). Whoever creates a new project is its PM.</li>
+          <li><b>Members</b> are invited by those people or by a PM. They see the project card (not other people's cards in it), can put their own cards in, and the PM can assign them work. The invitation goes to them and to their manager; clicking it lets them <b>choose the cards to put in</b>. A PM cannot pull other people's cards into the project.</li>
+          <li><b>Before a card goes into a project with a PM</b>, the page says which PMs will see it and can change its schedule.</li>
+          <li><b>Projects from before</b> this feature have no PM yet. A board admin RW opens “Projects” and clicks “Review and confirm…” to decide which creators become PM; the list says how many more cards each would see. Projects left unticked stay without a PM; an administrator can still name one later.</li>
+        </ul>` },
       { h: 'Weekly Review', b: `One page with a week of work, to go through person by person in a meeting and to send your own weekly report. You see the same cards as on the board.<ul>
         <li><b>Week</b>: on Monday and Tuesday it opens the previous week, on other days the current one; the arrows change the week. Past weeks show the status <b>as of the end of that week</b>, with “Now: …” if it has changed since.</li>
         <li><b>Changed this week</b>: the main changes only (status, dates, owners, blocked, hours…); changes that were undone and automatic updates are left out. Subtasks added to older cards are here too, marked “New”. <b>New this week</b>: cards created in the week. <b>Next week</b>: work that starts, is due or runs next week; unfinished work that moves on is marked “Carried over”.</li>
@@ -449,7 +464,7 @@ window.TT_HELP_EN = [
         <li><b>Download Excel</b>: sheet 1 has the week's three lists, sheet 2 the work report of the same items.</li>
       </ul>` },
       { h: 'What counts as a problem', b: 'The radar, alert list, Projects, Excel and notifications all use the same set: <b>overdue</b>, <b>blocked</b>, <b>schedule conflict</b> (starts before a predecessor ends), <b>late cross-project predecessor</b>, <b>window conflict</b>, <b>overloaded person</b>.' },
-      { h: 'Project notifications', b: 'At the top right of the project page: All / Only mine / Daily digest / Off (owners default to All, other participants to Only mine). Sent daily at the reminder time: behind baseline, late cross-project predecessors, window conflicts, milestones due within 3 days; each event is sent once.' },
+      { h: 'Project notifications', b: 'At the top right of the project page: All / Only mine / Daily digest / Off (owners and PMs default to All, other participants to Only mine). Sent daily at the reminder time: behind baseline, late cross-project predecessors, window conflicts, milestones due within 3 days; each event is sent once.' },
     ],
   },
   {
@@ -604,6 +619,7 @@ window.TT_HELP_EN = [
         <tr><td>Department admin RW</td><td>Manages their departments\' cards + their own (assigns only within the department)</td></tr>
         <tr><td>Department admin RO</td><td>Sees their departments\' cards + their own; changes only their own, comments on others</td></tr>
         <tr><td>User</td><td>Cards they created, are assigned or are @mentioned on; can assign the cards they created to anyone</td></tr>
+        <tr><td>PM or member of a project</td><td>Not an account role: named for each project. A PM sees the cards in that project and can change their schedule (see “Projects → PMs and members”)</td></tr>
         <tr><td>Guest</td><td>Only the public portal links, waiting for an administrator</td></tr>
         <tr><td>+ System admin</td><td>An extra identity any level except guest can be given: the admin console only (settings and queries), no extra board rights — e.g. “User + System admin” still sees just their own cards on the board</td></tr>
       </table>A card belongs to the departments of its creator and assignees (AD “department”). In Accounts, tick “+ System admin” next to an account\'s level; at least one AD account must keep system admin, and you cannot remove your own.` },

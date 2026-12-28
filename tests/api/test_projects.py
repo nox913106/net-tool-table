@@ -40,7 +40,7 @@ def test_nothing_else_of_the_card_changes(me, name):
     was = me.cards()[c]
     into(me, p, c)
     now = me.cards()[c]
-    same = lambda t: {k: v for k, v in t.items() if k not in ("project_id", "project_title", "updated_at", "sort_order")}
+    same = lambda t: {k: v for k, v in t.items() if k not in ("project_id", "project_title", "updated_at", "sort_order", "pm")}
     assert same(was) == same(now) and s in me.subs(c)
     log = [i for i in me.get(f"/api/tasks/{c}/activity")["items"] if i["field"] == "project_id"]
     assert len(log) == 1
