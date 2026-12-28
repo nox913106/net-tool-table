@@ -2,7 +2,7 @@
    Import from here, not from the globals, so that a wrong name is found by npm run lint. */
 import { h } from 'vue';
 
-export const { api, store, svg, esc, toast, nameOf, utcLocalFull, utcLocalShort, zoneBody } = TT;
+export const { api, ask, store, svg, esc, toast, nameOf, utcLocalFull, utcLocalShort, zoneBody } = TT;
 export const { topModal, popupOpen, wbs, dragGhost, utcLocalDay, richText, richInput, mentionInput } = TT;
 export const { isIconFile, iconUrl, initials, isProgram, programPath, looksLikePath, isLinkDrag, isFileDrag, guessIcon, fetchSiteIcon, tagHue } = TT;
 export const { applyAppearance, cycleTheme, themePref, togglePerf, me: whoAmI, roleText } = TT;

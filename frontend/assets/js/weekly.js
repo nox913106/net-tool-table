@@ -63,7 +63,7 @@
   const markSeen = k => TT.store.set('weekly-seen', { week: S.data.week.from, keys: [...new Set([...seenOf(), k])] });
 
   async function fetchFile(url, body, fallback) {
-    const res = await fetch(url, { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await TT.ask(url, { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!res.ok) { let m = `HTTP ${res.status}`; try { m = (await res.json()).detail || m; } catch { /* not json */ } throw new Error(m); }
     const m = /filename\*=UTF-8''([^;]+)/i.exec(res.headers.get('Content-Disposition') || '');
     return { blob: await res.blob(), name: m ? decodeURIComponent(m[1]) : fallback };

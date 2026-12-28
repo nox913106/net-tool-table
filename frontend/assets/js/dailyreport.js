@@ -177,7 +177,7 @@
         const payload = { key: S.key, header: S.header, risks: S.risks, sections: S.sections, progress: S.progress, note: S.note || '',
           photos: S.photos.filter(p => p.include !== false).map(p => ({ id: p.id, caption: p.caption || '' })),
           itp: S.hseq.itp, hseq_rows: S.hseq.rows, team: S.hseq.team, others: S.hseq.others, filename: fname.value.trim() };
-        const res = await fetch('/api/reports/daily', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        const res = await TT.ask('/api/reports/daily', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         if (!res.ok) { let m = `HTTP ${res.status}`; try { m = (await res.json()).detail || m; } catch { /* */ } throw new Error(m); }
         const blob = await res.blob();
         const m = /filename\*=UTF-8''([^;]+)/i.exec(res.headers.get('Content-Disposition') || '');

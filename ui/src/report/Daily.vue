@@ -2,7 +2,7 @@
 /* 日報 (Daily Progress Report) from the company's Excel template: the range, then every part of the template, filled in from the system and open to changes.
    產出 Excel downloads the template with it written in. */
 import { computed, reactive, ref, shallowRef } from 'vue';
-import { _t, api, lang, toast, zoneBody } from '../tt.js';
+import { _t, api, ask, lang, toast, zoneBody } from '../tt.js';
 import Btn from '../parts/Btn.vue';
 import Dialog from '../parts/Dialog.vue';
 import Field from '../parts/Field.vue';
@@ -53,7 +53,7 @@ async function make() {
   try {
     const body = { key: s.key, header: s.header, risks: s.risks, sections: s.sections, progress: s.progress, note: s.note || '', photos: s.photos.filter(p => p.include !== false).map(p => ({ id: p.id, caption: p.caption || '' })),
       itp: s.hseq.itp, hseq_rows: s.hseq.rows, team: s.hseq.team, others: s.hseq.others, filename: name.value.trim() };
-    const r = await fetch('/api/reports/daily', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': lang, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await ask('/api/reports/daily', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': lang, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail || `HTTP ${r.status}`);
     const file = /filename\*=UTF-8''([^;]+)/i.exec(r.headers.get('Content-Disposition') || ''), a = document.createElement('a');
     a.download = file ? decodeURIComponent(file[1]) : 'daily.xlsx';

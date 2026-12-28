@@ -13,6 +13,10 @@ const TT = (() => {
   };
 
   // -------------------------------------------------------------------- api
+  /** fetch, and no answer at all (network or VPN gone, the server starting again) is said in words: browsers only
+   *  say "Failed to fetch". Like theirs the error has no status. */
+  const ask = (path, opts) => fetch(path, opts).catch(e => { throw e.name === 'AbortError' ? e : new Error(_t('連不到伺服器，請檢查網路或 VPN，再試一次'), { cause: e }); });
+
   async function api(path, { method = 'GET', body, form } = {}) {
     // X-Tool-Table forces a CORS preflight for cross-site requests (which the server never
     // approves), so other websites cannot call local-only endpoints such as /api/launch.
@@ -22,7 +26,7 @@ const TT = (() => {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
-    const res = await fetch(path, opts);
+    const res = await ask(path, opts);
     let data = null;
     const text = await res.text();
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
@@ -1480,7 +1484,7 @@ const TT = (() => {
   return {
     wbs, me, vueFront, userMenu, avatar, nameOf, roleText, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
-    langButton, store, api, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
+    langButton, store, api, ask, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,
     isProgram, isFileDrag, programPath, looksLikePath, localStatus, launchProgram, inspectDroppedFile, fetchSiteIcon,
   };

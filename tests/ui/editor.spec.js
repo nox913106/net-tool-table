@@ -279,6 +279,22 @@ bothVersions(vue => {
     await expect(page.getByRole('dialog', { name: '編輯卡片' })).toBeVisible();
   });
 
+  test('a new card when the server cannot be reached: said in words, what was typed stays, and pressed again it is made once', async ({ page, api, name }) => {
+    await openBoard(page);
+    await page.locator('.page-head').getByRole('button', { name: '新增卡片' }).click();
+    const ed = page.getByRole('dialog', { name: '新增卡片' }), gone = r => (r.request().method() === 'POST' ? r.abort('connectionrefused') : r.fallback());
+    await expect(ed.locator('.kb-ed-title-in')).toBeFocused();
+    await page.keyboard.type(name);
+    await page.route('**/api/tasks', gone);
+    await ed.getByRole('button', { name: '建立' }).click();
+    await expect(page.locator('.toast').last()).toHaveText('連不到伺服器，請檢查網路或 VPN，再試一次');
+    await expect(ed.locator('.kb-ed-title-in')).toHaveValue(name);
+    await page.unroute('**/api/tasks', gone);
+    await ed.getByRole('button', { name: '建立' }).click();
+    await expect(page.getByRole('dialog', { name: '編輯卡片' })).toBeVisible();
+    expect((await api.call('GET', '/api/tasks')).filter(t => t.title === name).length).toBe(1);
+  });
+
   test('卡住 is marked with a reason, changed and taken back', async ({ page, api, name }) => {
     const c = await api.card(name);
     const ed = await openEditor(page, name);

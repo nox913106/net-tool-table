@@ -109,7 +109,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Tab' && selecting) { 
 /** Download the cards as a one-sheet progress report (.xlsx): 主任務 > 子任務／協作. → whether it came */
 export async function exportXlsx(ids, extra = null) {
   try {
-    const res = await fetch('/api/tasks/export', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...TT.zoneBody(), ...(extra || {}) }) });
+    const res = await TT.ask('/api/tasks/export', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG, 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, ...TT.zoneBody(), ...(extra || {}) }) });
     if (!res.ok) {
       let msg = `HTTP ${res.status}`;
       try { msg = (await res.json()).detail || msg; } catch { /* not json */ }
@@ -305,7 +305,7 @@ export function importXlsx() {
     const fd = new FormData();
     fd.append('file', file);
     fd.append('apply', doApply ? 'true' : 'false');
-    const res = await fetch('/api/tasks/import.xlsx', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG }, body: fd });
+    const res = await TT.ask('/api/tasks/import.xlsx', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG }, body: fd });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
     return data;

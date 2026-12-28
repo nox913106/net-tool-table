@@ -1654,7 +1654,7 @@
         if (!f) return;
         const fd = new FormData(); fd.append('file', f);
         try {
-          const res = await fetch('/api/reports/template', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG }, body: fd });
+          const res = await TT.ask('/api/reports/template', { method: 'POST', headers: { 'X-Tool-Table': '1', 'X-Lang': TT_LANG }, body: fd });
           const d = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(d.detail || `HTTP ${res.status}`);
           toast(_t('已上傳日報範本'));

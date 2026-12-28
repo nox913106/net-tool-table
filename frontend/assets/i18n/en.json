@@ -2906,6 +2906,7 @@
  "無法播放這支影片，請重新整理頁面再試一次。": "This video cannot be played. Reload the page and try again.",
  "正在從伺服器下載…": "Downloading from the server…",
  "正在從伺服器下載… {0}%": "Downloading from the server… {0}%",
+ "連不到伺服器，請檢查網路或 VPN，再試一次": "The server cannot be reached. Check the network or VPN, then try again.",
  "下載失敗": "Download failed",
  "下載沒有完成：{0}": "The download did not finish: {0}",
  "使用 Vue 新版頁面（試用）": "Use the new Vue pages (trial)",
