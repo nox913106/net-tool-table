@@ -158,22 +158,32 @@ bothVersions(vue => {
     await expect(row(ed, d)).not.toHaveAttribute('draggable', 'true');                    // not while some are left out
   });
 
-  test('a comment is sent, and somebody else changes the card in that moment: the next one can be typed', async ({ page, api, name }) => {
-    const c = await api.card(name), s = await api.sub(c, '甲'), ed = await openEditor(page, name);
-    await row(ed, s).click({ position: { x: 5, y: 8 } });
-    await line(ed, s).click();
-    await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms || 700, ...a); });      // "in a moment" takes longer
-    await page.keyboard.type('第一則');
-    await page.keyboard.press('Enter');
-    await expect(ed.locator('.kb-ed-tcmt')).toHaveCount(1);
-    await api.sub(c, '別人加的');
-    await page.evaluate(() => TTBoard.load(true).then(() => {}));
-    await expect(rows(ed)).toHaveCount(2);
-    await expect(line(ed, s)).toBeFocused();
-    await page.keyboard.type('第二則');
-    await page.keyboard.press('Enter');
-    await expect(ed.locator('.kb-ed-tcmt')).toHaveCount(2);
-  });
+  // The box is given the focus in two steps: "in a moment" (setTimeout 0), then the text editor waits for the next frame.
+  // Here each waits until the change is on the page.
+  const hold = name => {
+    const real = window[name], held = [];
+    window[name] = (f, ms, ...a) => (name === 'setTimeout' && ms ? real(f, ms, ...a) : held.push(() => f(performance.now())));
+    window.letGo = () => { window[name] = real; held.splice(0).forEach(f => f()); };
+  };
+  for (const [when, step] of [['in that moment', 'setTimeout'], ['just before the box has the focus', 'requestAnimationFrame']]) {
+    test(`a comment is sent, and somebody else changes the card ${when}: the next one can be typed`, async ({ page, api, name }) => {
+      const c = await api.card(name), s = await api.sub(c, '甲'), ed = await openEditor(page, name);
+      await row(ed, s).click({ position: { x: 5, y: 8 } });
+      await line(ed, s).click();
+      await page.evaluate(hold, step);
+      await page.keyboard.type('第一則');
+      await page.keyboard.press('Enter');
+      await expect(ed.locator('.kb-ed-tcmt')).toHaveCount(1);
+      await api.sub(c, '別人加的');
+      await page.evaluate(() => TTBoard.load(true).then(() => {}));
+      await expect(rows(ed)).toHaveCount(2);
+      await page.evaluate(() => window.letGo());
+      await expect(line(ed, s)).toBeFocused();
+      await page.keyboard.type('第二則');
+      await page.keyboard.press('Enter');
+      await expect(ed.locator('.kb-ed-tcmt')).toHaveCount(2);
+    });
+  }
 
   test('the open row: a comment is written, changed and deleted; the task window shows that subtask', async ({ page, api, name }) => {
     const c = await api.card(name), a = await api.sub(c, '甲'), s = await api.sub(c, '甲之一', { parent: a });

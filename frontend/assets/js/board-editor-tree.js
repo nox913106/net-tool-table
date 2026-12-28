@@ -397,7 +397,7 @@ export function threadTree(dlg, th) {
   /** Paint the column again. While a box in it is being typed in, wait until it is left (force: now, e.g. after
    *  sending from it); the focus goes back to the element with the same data-k. A button held down in it is let go
    *  first, forced or not: its click would be lost. */
-  let next = null;                     // data-k of the text box that gets the focus in a moment: painted again before that, it still does
+  let next = null;                     // data-k of the text box that gets the focus in a moment: painted again before it has it, it still does
   let held = null;                     // waiting for that: { force }; painted at once when it is over and somebody asks
   function paintSubs(force = false) {
     if (!th.loaded) return;
@@ -424,11 +424,12 @@ export function threadTree(dlg, th) {
       const n = subsBox.querySelector(`[data-k="${CSS.escape(key)}"]`);
       const f = n && (n.matches('button, input, select, textarea') ? n : n.querySelector('textarea, input, select, button'));
       if (f) {
-        if (f.tagName === 'TEXTAREA') { next = key; setTimeout(() => { if (f.isConnected) { next = null; f.focus(); } }, 0); }    // a text box: its editor is put in place first
+        if (f.tagName === 'TEXTAREA') { next = key; setTimeout(() => f.isConnected && f.focus(), 0); }    // a text box: its editor is put in place first, and takes it in the next frame
         else f.focus({ preventScroll: true });
       }
     }
   }
+  subsBox.addEventListener('focusin', () => { next = null; });             // it has it (or something else here has)
   subsBox.addEventListener('focusout', () => setTimeout(() => { if (th.pendingPaint && !typing()) paintSubs(); }, 0));
   // Esc in an open row (not taken by a box in it): the row closes first, then the dialog
   function closeRow() {
