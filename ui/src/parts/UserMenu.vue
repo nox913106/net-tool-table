@@ -1,12 +1,12 @@
 <script setup>
 /* Who is signed in: the button with the picture, and the menu it opens. */
 import { onBeforeUnmount, ref } from 'vue';
-import { _t, api, Avatar, Icon, nameOf, roleText } from '../tt.js';
+import { _t, api, Avatar, Icon, nameOf, roleText, scopeText } from '../tt.js';
 import ChangePassword from './ChangePassword.vue';
 
 const props = defineProps({ me: Object });          // what /api/auth/me says
 const { me } = props, u = me.user, at = location.pathname;
-const depts = ['dept_admin', 'dept_viewer'].includes(u.role) && me.board?.depts?.length ? _t('管理部門：') + me.board.depts.join(_t('、')) : '';
+const depts = scopeText(me);
 
 const btn = ref(null), pop = ref(null), open = ref(false), place = ref(null), password = ref(false);
 const outside = e => { if (!pop.value?.contains(e.target) && !btn.value.contains(e.target)) close(); };

@@ -3,7 +3,7 @@
    accounts of the test server at the same time. The last test uses the real server, with an account of its own. */
 const { test, expect, fits, startWith, onlyVue } = require('./app');
 
-const ROLES = [['board_admin', '看板總管理者（RW）'], ['board_viewer', '看板總管理者（RO）'], ['dept_admin', '部門看板管理者（RW）'], ['dept_viewer', '部門看板管理者（RO）'], ['user', '使用者'], ['guest', '訪客（未開通）']];
+const ROLES = [['board_admin', '看板總管理者（RW）'], ['board_viewer', '看板總管理者（RO）'], ['dept_admin', '部門看板管理者（RW）'], ['dept_viewer', '部門看板管理者（RO）'], ['pm', 'PM'], ['user', '使用者'], ['guest', '訪客（未開通）']];
 const person = (id, username, display_name, department, role, more = {}) => ({ id, username, display_name, department, role, source: 'ldap', email: `${username}@example.com`, active: 1,
   last_login: '2026-01-05 01:30:00', scope_departments: null, manager_id: null, manager_source: null, sys_admin: 0, unit_id: null, created_cards: 0, assigned_cards: 0, ...more });
 const PEOPLE = () => [
@@ -96,8 +96,32 @@ for (const vue of [true, false]) {
       expect(await names(page)).toEqual(['王主任', '陳安安']);
       await filterBox(page).fill('');
       expect(await names(page)).toHaveLength(6);
-      await expect(page.locator('.role-table tbody tr')).toHaveCount(8);
+      await expect(page.locator('.role-table tbody tr')).toHaveCount(9);
       await expect(page.locator('.stage-body')).toContainText('本機最高管理員（localadmin）只在緊急時使用');
+    });
+
+    test('a PM: some departments, or the whole company', async ({ page }) => {
+      const s = await open(page, vue), ann = page.locator('.users-row').filter({ hasText: 'ann ·' }), on = ann.locator('.scope-chip[aria-pressed=true]');
+      await expect(ann.locator('.scope-box')).toBeHidden();
+      await ann.locator('.role-select').selectOption('pm');
+      await toast(page, '陳安安 → PM');
+      await expect(ann.locator('.scope-label')).toHaveText('看得到的範圍：');
+      await expect(ann.locator('.scope-chip')).toHaveText(['全公司', '工程部', '業務部', '財務部']);
+      await expect(on).toHaveText(['工程部']);
+      await ann.getByRole('button', { name: '業務部' }).click();
+      await expect(on).toHaveText(['工程部', '業務部']);
+      await ann.getByRole('button', { name: '全公司' }).click();
+      await expect(on).toHaveText(['全公司']);
+      await ann.getByRole('button', { name: '財務部' }).click();                               // from all of it to this one
+      await expect(on).toHaveText(['財務部']);
+      await ann.getByRole('button', { name: '全公司' }).click();
+      await expect(on).toHaveText(['全公司']);
+      await ann.getByRole('button', { name: '全公司' }).click();                               // … or to one's own department
+      await expect(on).toHaveText(['工程部']);
+      expect(s.sent).toEqual([['PUT /3', { role: 'pm' }], ['PUT /3', { scope_departments: ['工程部', '業務部'] }], ['PUT /3', { scope_departments: ['*'] }], ['PUT /3', { scope_departments: ['財務部'] }],
+        ['PUT /3', { scope_departments: ['*'] }], ['PUT /3', { scope_departments: [] }]]);
+      await expect(page.locator('.users-row').filter({ hasText: 'bob ·' }).locator('.scope-chip')).toHaveText(['工程部', '業務部', '財務部']);      // no other level has it
+      await expect(page.locator('.role-table')).toContainText('範圍內（指定的部門或全公司）的所有卡片');
     });
 
     test('the level, 系統管理 and the departments', async ({ page }) => {

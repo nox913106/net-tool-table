@@ -21,11 +21,14 @@ const admin = computed(() => !guest.value && !!props.user.sys_admin);
 const setAdmin = on => save(() => ({ sys_admin: on }), { said: () => (on ? _t('{0}：已賦予系統管理', name.value) : _t('{0}：已移除系統管理', name.value)) });
 const setActive = on => save(() => ({ active: on }), { said: () => (on ? _t('已啟用') : _t('已停用（已登出）')) });
 
-const scoped = computed(() => ['dept_admin', 'dept_viewer'].includes(props.user.role));
-const scopeOf = x => (x.scope_departments?.length ? x.scope_departments : x.department ? [x.department] : []);
+const scoped = computed(() => ['dept_admin', 'dept_viewer', 'pm'].includes(props.user.role));
+const pm = computed(() => props.user.role === 'pm'), ALL = '*';            // * : the whole company, for a PM only (app/roles.py EVERYWHERE)
+const everywhere = computed(() => pm.value && !!props.user.scope_departments?.includes(ALL));
+const scopeOf = x => { const some = (x.scope_departments || []).filter(d => d !== ALL); return some.length ? some : x.department && !(x.role === 'pm' && x.scope_departments?.length) ? [x.department] : []; };
 const scope = computed(() => scopeOf(props.user));
 const choices = computed(() => [...new Set([...props.departments, ...scope.value])]);
 const toggle = d => save(x => ({ scope_departments: scopeOf(x).includes(d) ? scopeOf(x).filter(y => y !== d) : [...scopeOf(x), d] }));
+const toggleAll = () => save(x => ({ scope_departments: x.scope_departments?.includes(ALL) ? [] : [ALL] }));
 
 // 上級 (reporting line): from AD's manager attribute, or picked here (then AD leaves it alone)
 const picking = ref(false), search = ref(null), cell = ref(null);
@@ -76,9 +79,10 @@ const autoBoss = () => setBoss('@ad', { manager_source: null }, x => (x.unit_id 
           <input type="checkbox" :checked="admin" :disabled="guest" @change="setAdmin($event.target.checked)"><span>{{ _t('＋系統管理') }}</span></label>
       </div>
       <div class="scope-box" :hidden="!scoped">
-        <span class="scope-label">{{ _t('管理部門：') }}</span>
+        <span class="scope-label">{{ pm ? _t('看得到的範圍：') : _t('管理部門：') }}</span>
+        <button v-if="pm" type="button" class="scope-chip" :aria-pressed="everywhere" @click="toggleAll">{{ _t('全公司') }}</button>
         <button v-for="d in choices" :key="d" type="button" class="scope-chip" :aria-pressed="scope.includes(d)" @click="toggle(d)">{{ d }}</button>
-        <span v-if="!choices.length" class="hint">{{ _t('此帳號在 AD 沒有部門，請勾選要管理的部門') }}</span>
+        <span v-if="!everywhere && !scope.length" class="hint">{{ pm ? _t('此帳號在 AD 沒有部門，請勾選看得到的部門，或選全公司') : _t('此帳號在 AD 沒有部門，請勾選要管理的部門') }}</span>
       </div>
     </div>
     <span v-if="local" />

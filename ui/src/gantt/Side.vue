@@ -17,7 +17,7 @@ const props = defineProps({ g: Object, x: Object });
 const { g } = props, tips = TTBoard.TIPS || {}, PRIORITIES = [['low', _t('低')], ['normal', _t('一般')], ['high', _t('高')]];
 const at = computed(() => g.about(props.x));
 const below = computed(() => props.x.kids.length > 0), card = props.x.kind === 't';
-const edit = computed(() => at.value.canEdit), plan = computed(() => at.value.canPlan);          // plan: when it is done (also the PM of its project)
+const edit = computed(() => at.value.canEdit), plan = computed(() => at.value.canPlan);          // plan: when it is done (also a PM, app/pm.py)
 const own = computed(() => edit.value && !below.value), dates = computed(() => plan.value && !below.value);          // not those of the work below it
 const priority = computed(() => props.x.priority || 'normal');
 /** → was it taken? If not, the box shows again what is stored. */
@@ -80,5 +80,5 @@ const day = (field, what) => v => store({ [field]: g.dated(props.x, field, v) },
   <Fact v-if="below" :name="_t('下層')" :tip="tips.below"><b>{{ _t('{0} 項', x.kids.length) }}</b></Fact>
   <h4>{{ _t('說明') }}</h4>
   <Text :g="g" :x="x" :edit="edit" />
-  <div class="gs-actions"><Btn class="btn-sm" icon="external" @click="g.open(x)">{{ _t('開啟完整編輯') }}</Btn><span class="hint">{{ edit ? _t('改了就存；前置、附件、提醒等請開完整編輯') : plan ? _t('你是這個專案的 PM：可以調整日期與優先順序，改了就存並通知負責人') : _t('你只能檢視這個項目') }}</span></div>
+  <div class="gs-actions"><Btn class="btn-sm" icon="external" @click="g.open(x)">{{ _t('開啟完整編輯') }}</Btn><span class="hint">{{ edit ? _t('改了就存；前置、附件、提醒等請開完整編輯') : plan ? _t('你是 PM：可以調整日期與優先順序，改了就存並通知負責人') : _t('你只能檢視這個項目') }}</span></div>
 </template>

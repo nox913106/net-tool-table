@@ -16,7 +16,7 @@ const ed = useEditor(), { kit, t, isHist } = ed, th = ed.threads.value, { drafts
 const id = props.c.id, line = `cmt:${id}`, below = `add:${id}`;
 const people = computed(() => [t.value.owner, ...(t.value.assignees || []), ...(t.value.mentions || [])].filter(Boolean));
 const name = computed(() => th.nameOf(props.c));
-const canAdd = computed(() => !isHist() && (ed.canPlan() || props.c.task.can_edit));
+const canAdd = computed(() => !isHist() && (ed.canAdd() || props.c.task.can_edit));
 const edit = r => th.edits.set(r.id, { orig: r.body || '', text: r.body || '', fresh: true });
 
 // ---- Enter sends (not while the IME is composing), Shift+Enter starts a new line

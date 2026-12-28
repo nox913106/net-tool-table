@@ -6,6 +6,7 @@ The accounts below are made up. Each is already signed in: the cookie tt_session
 The database is deleted when the server stops."""
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import signal
@@ -30,7 +31,9 @@ PEOPLE = {
     "lee": ("測試己", "工程部", "board_admin", 1),
     "mia": ("測試庚", "法務部", "guest", 0),        # these two are changed by the tests of 帳號管理, one by each version of the page
     "ned": ("測試辛", "法務部", "guest", 0),
+    "pat": ("測試壬", "工程部", "pm", 0),               # sees the departments below
 }
+SCOPE = {"pat": ["業務部", "財務部"]}
 
 
 def environment(data: Path, auth: bool) -> dict:
@@ -48,8 +51,8 @@ def prepare(data: Path, auth: bool):
     db = sqlite3.connect(data / "tool-table.db")
     now = time.time()
     for name, (shown, dept, role, admin) in PEOPLE.items():
-        cur = db.execute("INSERT INTO users (username, source, display_name, department, email, role, sys_admin, active) VALUES (?, 'demo', ?, ?, ?, ?, ?, 1)",
-                         (name, shown, dept, f"{name}@example.com", role, admin))
+        cur = db.execute("INSERT INTO users (username, source, display_name, department, email, role, sys_admin, scope_departments, active) VALUES (?, 'demo', ?, ?, ?, ?, ?, ?, 1)",
+                         (name, shown, dept, f"{name}@example.com", role, admin, json.dumps(SCOPE[name]) if name in SCOPE else None))
         db.execute("INSERT INTO sessions (token_hash, user_id, created, last_seen) VALUES (?, ?, ?, ?)",
                    (hashlib.sha256(f"tok-{name}".encode()).hexdigest(), cur.lastrowid, now, now))
     # the daily jobs run at once, whatever the hour the tests run at (else only after 09:30, and what they do wrong shows only then)

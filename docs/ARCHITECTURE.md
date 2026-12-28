@@ -390,6 +390,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 | `board_viewer` | 看板總管理者（唯讀） | 全部卡片唯讀，可留言 |
 | `dept_admin` | 部門看板管理者 | `scope_departments`（含子部門）讀寫 |
 | `dept_viewer` | 部門看板管理者（唯讀） | 部門唯讀 |
+| `pm` | PM | `scope_departments`（含子部門；`["*"]` = 全公司）唯讀，可留言；別人的卡片只能改時程欄位（`pm.PLAN`）與歸屬的專案，負責人會收到通知（`board_access()["plan"]`、`app/pm.py`） |
 | `user` | 使用者 | 自己、被指派、被 @ 的卡片 |
 | `guest` | 訪客（未開通） | 白名單內的少數 API |
 

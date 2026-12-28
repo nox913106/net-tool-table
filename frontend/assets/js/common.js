@@ -425,9 +425,15 @@ const TT = (() => {
     return m;
   }).catch(() => ({ user: { username: 'local', display_name: _t('本機'), role: 'superadmin' }, auth: false, is_admin: true, board: { view: 'all', edit: 'all', depts: [] } })));
   const ROLE = { superadmin: _t('本機最高管理員'), sysadmin: _t('系統管理'), board_admin: _t('看板總管理者（RW）'), board_viewer: _t('看板總管理者（RO）'),
-    dept_admin: _t('部門看板管理者（RW）'), dept_viewer: _t('部門看板管理者（RO）'), user: _t('使用者'), guest: _t('訪客（未開通）') };
+    dept_admin: _t('部門看板管理者（RW）'), dept_viewer: _t('部門看板管理者（RO）'), pm: 'PM', user: _t('使用者'), guest: _t('訪客（未開通）') };
   /** “使用者＋系統管理”: the level, plus 系統管理 when the account has it (app/roles.py) */
   const roleText = u => (ROLE[u.role] || u.role) + (u.sys_admin && !['superadmin', 'guest'].includes(u.role) ? _t('＋系統管理') : '');
+  /** The departments an account of that level looks after, of what /api/auth/me says ('' = no such level) */
+  const scopeText = info => {
+    const role = info.user?.role, depts = info.board?.depts || [];
+    if (role === 'pm') return _t('看得到的範圍：') + (info.board?.view === 'all' ? _t('全公司') : depts.join(_t('、')) || _t('只有自己的卡片'));
+    return ['dept_admin', 'dept_viewer'].includes(role) && depts.length ? _t('管理部門：') + depts.join(_t('、')) : '';
+  };
   const nameOf = p => (p && (p.name || p.display_name || p.username)) || '';
   /** A time stamp the database wrote in UTC (CURRENT_TIMESTAMP, or one with its own Z / +08:00) → local 'YYYY-MM-DD HH:MM'.
    *  Not for columns stored in local time (稽核, AI and 備份 tables: strftime(…, 'localtime')). */
@@ -491,7 +497,7 @@ const TT = (() => {
         el('div', { class: 'user-pop-head' }, avatar(u, 40),
           el('div', {}, el('strong', { text: nameOf(u) }), el('small', { text: [u.username, u.department].filter(Boolean).join(' · ') }),
             el('span', { class: `role-badge role-${u.role}`, text: roleText(u) }),
-            ['dept_admin', 'dept_viewer'].includes(u.role) && info.board?.depts?.length ? el('small', { text: _t('管理部門：') + info.board.depts.join(_t('、')) }) : null)),
+            scopeText(info) ? el('small', { text: scopeText(info) }) : null)),
         info.is_admin && location.pathname !== '/admin' ? item('settings', _t('管理後台'), null, '/admin') : null,
         location.pathname !== '/' ? item('home', _t('回到入口'), null, '/') : null,
         item('layout', _t('公開進度看板'), null, '/dashboard'),
@@ -1482,7 +1488,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, vueFront, userMenu, avatar, nameOf, roleText, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, vueFront, userMenu, avatar, nameOf, roleText, scopeText, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, ask, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

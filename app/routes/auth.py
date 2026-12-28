@@ -25,7 +25,7 @@ from ..auth import (ANON, COOKIE, clear_failures, client_ip, create_session, cur
                     hash_password, is_admin, public_user, record_failure, require_admin, set_cookie,
                     too_many, verify_password)
 from ..database import get_db
-from ..roles import ASSIGNABLE, LABELS, SYS_ADMIN_LABEL, board_access
+from ..roles import ASSIGNABLE, EVERYWHERE, LABELS, SYS_ADMIN_LABEL, board_access
 from ..roles import label as role_label
 
 router = APIRouter(tags=["auth"])
@@ -45,7 +45,7 @@ class UserUpdate(BaseModel):
     role: Optional[str] = None
     active: Optional[bool] = None
     manager: Optional[str] = None                     # 上級: username; "" = none; "@ad" = follow AD again
-    scope_departments: Optional[List[str]] = None     # department managers; [] = their own AD department
+    scope_departments: Optional[List[str]] = None     # department managers and PMs; [] = their own AD department; a PM: ["*"] = the whole company
     sys_admin: Optional[bool] = None                  # 系統管理 on top of the level (not for guests)
 
 
@@ -520,7 +520,13 @@ async def update_user(user_id: int, body: UserUpdate, request: Request, me_: dic
         scope = row["scope_departments"]
         if body.scope_departments is not None:
             clean = sorted({d.strip()[:100] for d in body.scope_departments if isinstance(d, str) and d.strip()})
+            if EVERYWHERE in clean:
+                if role != "pm":
+                    raise HTTPException(status_code=400, detail="只有 PM 的範圍可以是全公司")
+                clean = [EVERYWHERE]
             scope = json.dumps(clean, ensure_ascii=False) if clean else None
+        elif role != "pm" and scope == json.dumps([EVERYWHERE]):
+            scope = None                                    # no PM any more: the whole company goes with it
         await db.execute("UPDATE users SET role = ?, active = ?, scope_departments = ?, sys_admin = ? WHERE id = ?", (role, active, scope, sys_admin, user_id))
         request.state.audit_target = row["username"]
         what = []
@@ -531,7 +537,8 @@ async def update_user(user_id: int, body: UserUpdate, request: Request, me_: dic
         if active != row["active"]:
             what.append("啟用" if active else "停用")
         if scope != row["scope_departments"]:
-            what.append(f"管理部門 {', '.join(json.loads(scope)) if scope else '（無）'}")
+            depts = json.loads(scope) if scope else []
+            what.append(f"{'PM 範圍' if role == 'pm' else '管理部門'} {'全公司' if EVERYWHERE in depts else ', '.join(depts) or '（無）'}")
         if body.manager is not None:
             what.append(f"上級 {body.manager or '（無）'}")
         request.state.audit_detail = "；".join(what)

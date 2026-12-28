@@ -85,7 +85,7 @@ test.describe('on somebody else’s card, as the PM', () => {
     await expect.poll(async () => { const t = await w.ben.get(plain); return [t.start_at, t.due_at].map(d => d.slice(0, 10)); }).toEqual([day(3), day(5)]);
     await page.locator('.gantt').getByText(`${name}-單張`).first().click();
     const side = page.locator('.g-side, .gantt-side').first();
-    await expect(side).toContainText('你是這個專案的 PM');
+    await expect(side).toContainText('你是 PM');
     await expect(side.locator('select')).toHaveCount(1);                           // 優先, not 狀態
     await side.locator('select').selectOption('high');
     await expect.poll(async () => (await w.ben.get(plain)).priority).toBe('high');

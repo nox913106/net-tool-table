@@ -13,7 +13,8 @@ from .tasks import HISTORY_MSG, _get_visible, _hold, _one, _resolve_people, _vis
 router = APIRouter(prefix="/api/tasks/projects", tags=["tasks"])
 NO_PM = "只有專案建立者、部門看板管理者（RW）和看板總管理者（RW）可以指定 PM"
 NO_MEMBER = "只有這個專案的 PM 或能指定 PM 的人可以管理成員"
-WAITS = "這個專案在有 PM 功能之前就建立了，要先由看板總管理者確認才能設定 PM"
+WAITS = {"ask": "這個專案在有 PM 功能之前就建立了，裡面有你看不到的卡片：要先由看板總管理者（RW）在「專案總覽」確認，才能設定 PM",
+         "no": "看板總管理者確認過，這個專案先不設 PM：要指定 PM，請找看板總管理者（RW）"}
 
 
 class PersonIn(BaseModel):
@@ -51,9 +52,9 @@ async def _project(db, pid: int, user: dict) -> dict:
 async def _need(db, pid: int, role: str, user: dict):
     if role == pm.PM:
         if not await pm.can_appoint(db, pid, user):
-            cur = await db.execute("""SELECT 1 FROM project_pm_ask a JOIN tasks t ON t.id = a.task_id
-                                      WHERE a.task_id = ? AND t.owner_id = ?""", (pid, user.get("id")))
-            raise HTTPException(status_code=403, detail=WAITS if await cur.fetchone() else NO_PM)
+            cur = await db.execute("SELECT 1 FROM tasks WHERE id = ? AND owner_id = ?", (pid, user.get("id")))
+            why = await pm.waits(db, pid, user) if await cur.fetchone() else None
+            raise HTTPException(status_code=403, detail=WAITS.get(why, NO_PM))
     elif not await pm.can_invite(db, pid, user):
         raise HTTPException(status_code=403, detail=NO_MEMBER)
 

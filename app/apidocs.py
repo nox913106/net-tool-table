@@ -171,7 +171,7 @@ SUMMARY = {
     "POST /api/auth/password": "變更本機帳號密碼",
     "GET /api/users": "帳號管理清單（管理員）",
     "POST /api/users": "新增帳號（管理員）",
-    "PUT /api/users/{user_id}": "修改帳號角色、上級、啟用（管理員）",
+    "PUT /api/users/{user_id}": "修改帳號角色、管理部門（scope_departments；角色 pm 為看得到的範圍，[\"*\"] 是全公司）、上級、啟用（管理員）",
     "GET /api/people": "人員搜尋（已知帳號＋AD 目錄）",
     # 公開儀表板
     "GET /api/public/dashboard": "部門 › 帳號 › 狀態的工作統計（免登入）",

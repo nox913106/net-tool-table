@@ -26,7 +26,7 @@ export function makeThreads(ed) {
   const { all, tree, byId, kidsOf, below, upward, code, saver, view, titleOf, refreshNow, reloadAll } = items;
 
   const nameOf = c => code(c.id) || c.task.title;
-  const canAddTop = () => !ed.isHist() && ed.canPlan();
+  const canAddTop = () => !ed.isHist() && ed.canAdd();
   /** may change the order below pid: who may edit the card; further down, also who may edit that item */
   const canOrder = pid => !ed.isHist() && (t.value.can_edit !== false || (pid != null && !!byId(pid)?.task?.can_edit));
 

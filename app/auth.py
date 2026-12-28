@@ -137,7 +137,8 @@ async def full_user(db, row) -> dict:
     s = await cur.fetchone()
     mode = (s[0] or '"rw"').strip('"') if s else "rw"
     user["supervisor"] = mode if mode in ("rw", "ro", "off") else "rw"
-    if user.get("role") in ("dept_admin", "dept_viewer"):   # 組織架構: a department includes the ones under it
+    from .roles import DEPT_ROLES
+    if user.get("role") in DEPT_ROLES:                       # 組織架構: a department includes the ones under it
         from .roles import scope_departments
         from .org import expand_departments
         user["scope_expanded"] = await expand_departments(db, scope_departments(user))

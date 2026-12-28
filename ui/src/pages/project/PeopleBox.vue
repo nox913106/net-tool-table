@@ -12,8 +12,10 @@ const props = defineProps({ card: Object, board: Object });
 const emit = defineEmits(['close']);
 const me = props.board.meInfo.user?.id;
 const pms = computed(() => props.card.pms || []), members = computed(() => props.card.members || []);
-/** A project from before there were PMs: its creator may only name one once the board administrator has confirmed it. */
-const waits = computed(() => !props.card.can_pm && !pms.value.length && props.card.owner?.id === me);
+/** A project from before there were PMs, to its creator: why they cannot name one (app/pm.py waits), and who can */
+const WAITS = { ask: _t('這個專案在有 PM 功能之前就建立了，裡面有你看不到的卡片：要先由看板總管理者（RW）在「專案總覽」確認，才能設定 PM。'),
+  no: _t('看板總管理者確認過，這個專案先不設 PM。要指定 PM，請找看板總管理者（RW）。') };
+const waits = computed(() => (pms.value.length ? '' : WAITS[props.card.pm_wait] || ''));
 const when = p => (p.from || p.until ? `${p.from?.replace(/-/g, '/') || _t('即日起')} – ${p.until?.replace(/-/g, '/') || _t('沒有期限')}` : '');
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const off = p => (p.active ? '' : p.from && p.from > today() ? _t('還沒開始') : _t('已到期'));
@@ -60,7 +62,7 @@ async function again(p) {
   <Dialog :title="_t('PM 與成員')" icon="users" card="pj-ppl" cross stay refocus @close="busy || emit('close')">
     <section aria-label="PM">
       <h4>PM</h4>
-      <p class="hint">{{ _t('看得到專案裡的所有卡片，可以調整日期、里程碑、前置任務和優先順序，負責人會收到通知。說明、工時、狀態和刪除仍由負責人自己處理。PM 不是任何人的上級，也看不到專案以外的卡片。') }}</p>
+      <p class="hint">{{ _t('看得到專案裡的所有卡片，可以調整日期、里程碑、前置任務和優先順序，負責人會收到通知。說明、工時、狀態和刪除仍由負責人自己處理。這裡指定的 PM 看不到專案以外的卡片；也要看一般卡片的人，由管理員在「帳號管理」把權限設為「PM」。') }}</p>
       <p v-if="card.can_pm && pms.length" class="hint">{{ _t('只代理一段時間的話，填開始日和結束日；不填就一直有效。') }}</p>
       <ul v-if="pms.length" class="pj-ppl-list">
         <li v-for="p in pms" :key="p.id" :data-person="p.username">
@@ -73,7 +75,7 @@ async function again(p) {
           <IconBtn v-if="card.can_pm || p.id === me" icon="x" :disabled="busy" :title="_t('移除')" :aria-label="_t('移除 {0}', nameOf(p))" @click="drop('pm', p)" />
         </li>
       </ul>
-      <p v-else class="hint">{{ waits ? _t('這個專案在有 PM 功能之前就建立了：要先由看板總管理者在「專案總覽」確認，才能設定 PM。') : _t('還沒有 PM。') }}</p>
+      <p v-else class="hint">{{ waits || _t('還沒有 PM。') }}</p>
       <PersonSearch v-if="card.can_pm" :ref="x => { find.pm.value = x; }" class="input-sm" :disabled="busy" :placeholder="_t('加入 PM：輸入姓名或帳號')" :aria-label="_t('加入 PM')" @pick="p => add('pm', p)" />
     </section>
     <section :aria-label="_t('成員')">

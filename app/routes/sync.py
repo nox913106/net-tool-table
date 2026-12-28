@@ -682,7 +682,8 @@ class _Guard:
             t["id"] = rid
             return None if await can_delete(db, t, self.user) else "只能刪除自己建立的卡片"
         editor = await _can_edit(db, rid, self.user)
-        plan = not editor and bool(await pm.runs(db, rid, self.user))      # a PM of its project: when it is done (pm.PLAN)
+        reach = not editor and await pm.reaches(db, rid, self.user)       # an account whose level is PM looks after this card
+        plan = reach or not editor and bool(await pm.runs(db, rid, self.user))      # … or a PM of its project: when it is done (pm.PLAN)
         anyone = set()                                   # what anyone who sees the card sends through the board's routes
         if "updated_at" in changes:
             anyone.add("updated_at")                     # every change on a card (a comment, a subtask) touches it
@@ -699,9 +700,10 @@ class _Guard:
             self.strip("tasks", uid, changes, ("sort_order",))
         if plan:
             anyone |= pm.PLAN & set(changes)
-            if "project_id" in changes and changes["project_id"] is None:
-                anyone.add("project_id")                 # … and that it leaves the project
-                self.left[local["uid"]] = rid
+            if "project_id" in changes and (changes["project_id"] is None or reach):
+                anyone.add("project_id")                 # … and that it leaves the project (by level: any other too, _card_values)
+                if changes["project_id"] is None:
+                    self.left[local["uid"]] = rid
             if "repeat" in changes and "due_at" in changes and changes["due_at"] and (local["repeat"] or "").startswith("monthly") \
                     and changes["repeat"] == _monthly_anchor("monthly", changes["due_at"]):
                 anyone.add("repeat")                     # (update_task: a monthly card follows its due day)
@@ -844,7 +846,7 @@ class _Guard:
         from .tasks import MOVE_RIGHTS_MSG, _can_edit, _comment_rights, _owners_above, may_move, move_problem, sub_refused
         db, me = self.db, self.me
         editor = not hidden and (await _can_edit(db, card, self.user) or (op == "insert" and await self._spawned(card)))
-        adds = editor or (op == "insert" and bool(changes.get("is_task")) and not hidden and await pm.may_plan(db, card, self.user))
+        adds = editor or (op == "insert" and bool(changes.get("is_task")) and not hidden and await pm.may_add(db, card, self.user))
         if op == "insert":                         # add_comment / create_subtask (and what the person then changed on it)
             if hidden is False and changes.get("user_id") not in (None, me) and await self._former(card):
                 # 轉成卡片 on the copy (sync._left_under): the subtask that keeps the item's own time names its author;
@@ -1316,7 +1318,8 @@ class _Guard:
         """Whether this account may change this field of the card (kind t) or of its item row (kind s) here."""
         from .tasks import _can_edit, _comment_rights, sub_refused
         if kind == "t":
-            return await _can_edit(self.db, card, self.user) or (field in pm.PLAN and bool(await pm.runs(self.db, card, self.user)))
+            return (await _can_edit(self.db, card, self.user) or (field in pm.PLAN and bool(await pm.runs(self.db, card, self.user)))
+                    or (field in pm.PLAN | {"project_id"} and await pm.reaches(self.db, card, self.user)))
         c = await self._one("SELECT * FROM task_comments WHERE uid = ?", (row,))
         if c is None:
             return True                                 # (gone here: nothing to check it against)
@@ -1936,13 +1939,13 @@ async def pull(request: Request):
         cur = await db.execute("SELECT value FROM settings WHERE key = ?", (ACTIVITY_SINCE,))
         since_row = await cur.fetchone()
         # existing projects whose creator may not name a PM yet (app/pm.py): the copy must not offer it either
-        cur = await db.execute("SELECT t.uid FROM project_pm_ask a JOIN tasks t ON t.id = a.task_id")
-        ask = [r[0] for r in await cur.fetchall() if r[0] in vis]
+        cur = await db.execute("SELECT t.uid, t.id, t.owner_id, a.state FROM project_pm_ask a JOIN tasks t ON t.id = a.task_id")
+        ask = {r[0]: r[3] for r in await cur.fetchall() if r[0] in vis and (r[2] != user["id"] or await pm.waits(db, r[1], user))}
         cur = await db.execute("SELECT t.uid, p.uid FROM tasks t JOIN tasks p ON p.id = t.project_id")
         belongs = {r[0]: r[1] for r in await cur.fetchall() if r[0] in vis and r[1] in vis}
         await db.commit()
         out = {"rows": rows, "tombs": tombs, "visible": list(vis), "nodes_visible": pub_visible, "seq": seq, "users": people, "me": me, "now": _now_ms(),
-               "settings": board, "notes": notes, "activity_since": since_row[0] if since_row else None, "pm_ask": ask,
+               "settings": board, "notes": notes, "activity_since": since_row[0] if since_row else None, "pm_ask": list(ask), "pm_no": [u for u, state in ask.items() if state == "no"],
                "belongs": belongs}
         net = _net_of(request)
         if net:

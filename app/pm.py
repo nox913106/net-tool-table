@@ -1,5 +1,12 @@
 """
-A project's PM and members: who runs it, set per project — no level of an account and not part of the reporting line.
+PMs: whoever runs one project (named on it, below) and the accounts whose level is PM (roles.py). Neither is part of the
+reporting line: a PM is nobody's supervisor.
+
+The level reaches every card of its departments, or of the whole company, whether it is in a project or not: sees it,
+comments on it, may change when the work is done (PLAN) and which project the card belongs to. New subtasks and who does
+them take being PM of the card's project. Whose card it is is told about every change.
+
+A project's PM and members, set per project:
 
   pm      sees every card that belongs to the project, comments on them, and may change when the work is done (PLAN:
           dates, milestone, predecessors, shared window, priority), add work to them for the project's people and take
@@ -12,7 +19,7 @@ Both are rows of task_members on the project card, so they reach the standalone 
 the copies' changes are checked with these same functions (routes/sync._Guard).
 
 Projects that were there before this existed (project_pm_ask) have no PM until a board administrator confirms the
-list: their creators would see cards they could not see before.
+list, when their creators would see cards they could not see before.
 """
 import re
 from datetime import date
@@ -25,7 +32,8 @@ ROLES = (PM, MEMBER)
 PLAN = frozenset({"start_at", "due_at", "milestone", "deps", "win", "priority"})       # of a card and of a subtask
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TODAY = "date('now', 'localtime')"
-ONLY_PLAN_MSG = "你是這個專案的 PM：別人的卡片只能調整日期、里程碑、前置任務與優先順序，其他內容請由負責人修改"
+ONLY_PLAN_MSG = "PM 對別人的卡片只能調整日期、里程碑、前置任務與優先順序，其他內容請由負責人修改"
+OTHER_PROJECT = "其他專案"                                 # a project its name is not told of
 
 
 def active_sql(alias: str) -> str:
@@ -61,10 +69,38 @@ async def runs(db, card_id: Optional[int], user: dict) -> Optional[int]:
     return None
 
 
-async def may_plan(db, card_id: int, user: dict) -> bool:
-    """Whether the user, as PM of its project, may change when this card's work is done (not a history case)."""
+def reach_sql(alias: str, user: dict):
+    """The cards an account whose level is PM looks after (roles.board_access: plan)."""
+    acc = board_access(user)
+    if acc["plan"] == "all":
+        return "1 = 1", []
+    if acc["plan"] == "dept" and acc["depts"]:
+        from .routes.tasks import _dept_sql
+        return _dept_sql(alias, acc["depts"])
+    return "0 = 1", []
+
+
+async def reaches(db, card_id: Optional[int], user: dict) -> bool:
+    where, args = reach_sql("t", user)
+    return where != "0 = 1" and bool(await _val(db, f"SELECT 1 FROM tasks t WHERE t.id = ? AND {where}", (card_id, *args)))
+
+
+async def may_add(db, card_id: int, user: dict) -> bool:
+    """Whether the user, as PM of its project, may add work to this card (not a history case)."""
     from .routes.tasks import is_history
     return bool(await runs(db, card_id, user)) and not await is_history(db, card_id)
+
+
+async def may_plan(db, card_id: int, user: dict) -> bool:
+    """Whether the user, as PM of its project or by their level, may change when this card's work is done (not a history case)."""
+    from .routes.tasks import is_history
+    return bool(await runs(db, card_id, user) or await reaches(db, card_id, user)) and not await is_history(db, card_id)
+
+
+async def may_move(db, card_id: int, user: dict) -> bool:
+    """Whether the user may, by their level, say which project somebody else's card belongs to."""
+    from .routes.tasks import _can_edit, is_history
+    return await reaches(db, card_id, user) and not await _can_edit(db, card_id, user) and not await is_history(db, card_id)
 
 
 async def people(db, project_ids: Iterable[int]) -> dict:
@@ -104,7 +140,7 @@ async def crew(db, pid: int) -> set:
 
 async def can_appoint(db, pid: int, user: dict) -> bool:
     """Who names a project's PM: its creator, a board administrator (RW), a department board administrator (RW) of its
-    departments. While an existing project waits for the board administrator's word, its creator does not."""
+    departments. While an existing project waits for the board administrator's word, its creator does not (waits)."""
     if user.get("id") is None:
         return False
     acc = board_access(user)
@@ -116,7 +152,21 @@ async def can_appoint(db, pid: int, user: dict) -> bool:
         if await _val(db, f"SELECT 1 FROM tasks t WHERE t.id = ? AND {d}", (pid, *args)):
             return True
     return (await _val(db, "SELECT owner_id FROM tasks WHERE id = ?", (pid,)) == user["id"]
-            and not await _val(db, "SELECT 1 FROM project_pm_ask WHERE task_id = ?", (pid,)))
+            and not await waits(db, pid, user))
+
+
+async def waits(db, pid: int, user: dict) -> Optional[str]:
+    """Why its creator may not name the PM of a project from before there were PMs: "ask", nobody has confirmed it yet;
+    "no", the answer was no PM; None, they may. Nothing to confirm when they see every card in it anyway: it gives them
+    none they do not see today. (A copy does not know the cards they do not see: there it is what the server says.)"""
+    from . import config as C
+    state = await _val(db, "SELECT state FROM project_pm_ask WHERE task_id = ?", (pid,))
+    if state == "ask" and C.AUTH:
+        from .routes.tasks import _visible_sql
+        where, args = _visible_sql(user)
+        if not await _val(db, f"SELECT 1 FROM tasks t WHERE t.project_id = ? AND NOT ({where})", (pid, *args)):
+            return None
+    return state
 
 
 async def can_invite(db, pid: int, user: dict) -> bool:
@@ -179,9 +229,9 @@ def plan_text(row, fields) -> str:
 async def tell_plan(db, user: dict, card_id: int, item_id: Optional[int], before, fields):
     """A PM moved somebody else's work: its assignee and the card's people are told what it says now. Someone who has not
     read the last notice about that card yet gets one that covers both, not a second one."""
-    from .routes.tasks import _members, _who
+    from .routes.tasks import _can_edit, _members, _who
     pid = await runs(db, card_id, user)
-    if not pid:
+    if not pid and (not await reaches(db, card_id, user) or await _can_edit(db, card_id, user)):
         return
     cur = await db.execute("SELECT * FROM task_comments WHERE id = ?" if item_id else "SELECT * FROM tasks WHERE id = ?", (item_id or card_id,))
     row = await cur.fetchone()
@@ -196,7 +246,7 @@ async def tell_plan(db, user: dict, card_id: int, item_id: Optional[int], before
         tell.add(row["assignee_id"])
     title = (row["title"] or "子任務") if item_id else card["title"]
     where = f"（卡片「{card['title']}」）" if item_id else ""
-    head = f"{_who(user)}（專案 PM）調整了「{title}」"
+    head = f"{_who(user)}（{'專案 PM' if pid else 'PM'}）調整了「{title}」"
     text = f"{head}：{plan_text(row, changed)}{where}"[:300]
     for uid in {u for u in tell if u and u != user["id"]}:
         await put_plan_note(db, uid, card_id, user["id"], text)
@@ -204,7 +254,7 @@ async def tell_plan(db, user: dict, card_id: int, item_id: Optional[int], before
 
 # the parts of plan_text, in its order, by how they begin
 PARTS = (("開始 ", "不設開始日"), ("到期 ", "不設到期日"), ("設為里程碑", "取消里程碑"), ("前置任務",), ("共用時段",), ("優先順序：",))
-NOTE_RE = re.compile(r"^(?P<who>.*?（專案 PM）調整了)(?P<item>「.*」)：(?P<what>[^「」]*?)(?P<card>（卡片「.*」）)?$", re.S)
+NOTE_RE = re.compile(r"^(?P<who>.*?（(?:專案 )?PM）調整了)(?P<item>「.*」)：(?P<what>[^「」]*?)(?P<card>（卡片「.*」）)?$", re.S)
 
 
 def one_note(old: str, new: str, title: str) -> str:
@@ -223,14 +273,17 @@ def one_note(old: str, new: str, title: str) -> str:
     return f"{b['who']}{b['item']}：{'、'.join(now[k] for k in sorted(now))}{b['card'] or ''}"[:300]
 
 
+MOVES = ("移出專案「", "歸到專案「")                        # a card's project changed: a notice of its own, never one with a schedule
+
+
 async def put_plan_note(db, uid: int, card_id: int, actor_id: int, text: str, note_uid: Optional[str] = None, at: Optional[str] = None):
     """note_uid, at: of a notice made on a copy (routes/sync._notes_in)."""
     if note_uid and await _val(db, "SELECT 1 FROM notifications WHERE uid = ?", (note_uid,)):
         return
     cur = await db.execute("""SELECT id, text FROM notifications WHERE user_id = ? AND task_id = ? AND actor_id = ? AND kind = 'plan'
-                              AND read = 0 AND created_at > datetime('now', '-1 hour') AND text NOT LIKE '%移出專案「%' ORDER BY id""",
-                           (uid, card_id, actor_id))
-    old = await cur.fetchall() if "移出專案「" not in text else []
+                              AND read = 0 AND created_at > datetime('now', '-1 hour') ORDER BY id""", (uid, card_id, actor_id))
+    moves = lambda s: any(m in s for m in MOVES)
+    old = [] if moves(text) else [r for r in await cur.fetchall() if not moves(r["text"])]
     if old:
         title = await _val(db, "SELECT title FROM tasks WHERE id = ?", (card_id,))
         for r in reversed(old):
@@ -274,6 +327,29 @@ async def tell_moved(db, user: dict, into: dict, out: List[dict]):
         owner = await _val(db, "SELECT owner_id FROM tasks WHERE id = ?", (c["id"],))
         await notify(db, {owner} | await _members(db, c["id"], "assignee"), c["id"], user, "plan",
                      f"{_who(user)}（專案 PM）把「{c['title']}」移出專案「{title}」")
+
+
+async def tell_put(db, user: dict, cards: List[dict]):
+    """A PM (by their level) changed the project of somebody else's cards [{id, title, was, to}]: whose cards they are are
+    told, in one notice for all of theirs, and so are the PMs of a project they left. (The PMs of the one they went to:
+    tell_moved.) A project's name is told only to someone who may open it."""
+    from .aipm import sees
+    from .routes.tasks import _members, _who, notify
+    theirs, gone = {}, {}
+    for c in cards:
+        owner = await _val(db, "SELECT owner_id FROM tasks WHERE id = ?", (c["id"],))
+        for uid in ({owner} | await _members(db, c["id"], "assignee")) - {None, user["id"]}:
+            theirs.setdefault((uid, c["to"], None if c["to"] else c["was"]), []).append(c)
+        if c["was"]:
+            gone[c["was"]] = gone.get(c["was"], 0) + 1
+    for (uid, to, was), some in theirs.items():
+        title = await _val(db, "SELECT title FROM tasks WHERE id = ?", (to or was,)) if await sees(db, uid, [to or was]) else OTHER_PROJECT
+        what = f"「{some[0]['title']}」" if len(some) == 1 else f"你的 {len(some)} 張卡片"
+        names = "" if len(some) == 1 else "：" + "、".join(c["title"] for c in some)
+        await notify(db, {uid}, some[0]["id"], user, "plan", f"{_who(user)}（PM）把{what}{'歸到' if to else '移出'}專案「{title}」{names}")
+    for pid, n in gone.items():
+        title = await _val(db, "SELECT title FROM tasks WHERE id = ?", (pid,))
+        await notify(db, await active_pms(db, pid), pid, user, "project", f"{_who(user)}（PM）把 {n} 張卡片移出專案「{title}」")
 
 
 async def invite(db, user: dict, pid: int, person: dict):

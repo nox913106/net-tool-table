@@ -34,11 +34,12 @@ async function choose(v) {
 // ------------------------------------------------------------------ which cards
 const off = reactive(new Set(props.only ? props.cards.map(c => c.id) : [])), word = ref('');
 /** Why a card stays where it is, or null */
-const stays = c => ((c.kind || 'ops') === 'project' ? 'project' : c.can_edit === false && !(to.value === NONE && c.can_plan) ? (c.can_plan ? 'pm' : 'readonly') : to.value != null && to.value !== NEW && (c.project_id || null) === target.value ? 'same' : null);
+const stays = c => ((c.kind || 'ops') === 'project' ? 'project' : c.can_edit === false && !c.can_move && !(to.value === NONE && c.can_plan) ? (c.can_plan ? 'pm' : 'readonly') : to.value != null && to.value !== NEW && (c.project_id || null) === target.value ? 'same' : null);
 const rows = computed(() => props.cards.map(c => ({ c, why: stays(c), now: c.project_id ? title(c.project_id) || _t('其他專案') : '' })).sort((a, b) => !!a.why - !!b.why));
 const lines = computed(() => { const x = word.value.trim().toLowerCase(); return x ? rows.value.filter(r => r.c.title.toLowerCase().includes(x)) : rows.value; });
 const free = computed(() => rows.value.filter(r => !r.why).map(r => r.c));
 const going = computed(() => free.value.filter(c => !off.has(c.id)));
+const told = computed(() => going.value.filter(c => c.can_edit === false).length);                                // somebody else's: they are told
 const others = computed(() => (to.value === NONE ? 0 : going.value.filter(c => c.project_id).length));         // leave another project
 const tick = (id, on) => { if (on) off.delete(id); else off.add(id); };
 const near = computed(() => lines.value.filter(r => !r.why).map(r => r.c)), all1 = computed(() => near.value.every(c => !off.has(c.id)));       // those listed
@@ -118,6 +119,7 @@ onMounted(() => { if (to.value != null && !props.only) go.value.$el.focus(); });
             <label><input type="checkbox" :checked="!why && !off.has(c.id)" :disabled="!!why" @change="tick(c.id, $event.target.checked)"><span>{{ c.title }}</span><small>{{ why ? WHY[why] : now ? _t('目前在「{0}」', now) : '' }}</small></label>
           </li>
         </ul>
+        <p v-if="told" class="hint">{{ _t('其中 {0} 張是別人的卡片，負責人會收到通知。', told) }}</p>
         <p v-if="seen" class="kb-into-pm" role="note"><Icon name="user" /><span>{{ _t('這個專案的 PM（{0}）會看得到這些卡片，並可以調整時程。', seen) }}</span></p>
         <p class="hint">{{ _t('卡片底下的子任務會一起算進專案，不用另外設定。標籤、負責人和日期都不會變。') }}</p>
       </fieldset>

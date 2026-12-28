@@ -10,7 +10,7 @@ from test_sync import Copy, linked, until  # noqa: F401
 
 GO = "/api/tasks/projects/assign"
 USERS = "/api/users"
-ONLY_PLAN = "你是這個專案的 PM"
+ONLY_PLAN = "PM 對別人的卡片只能"
 
 
 def people(who, project, username, role="member", expect=200, **period):

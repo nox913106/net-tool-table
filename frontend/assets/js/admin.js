@@ -1752,26 +1752,28 @@
           else {
             const sel = el('select', { class: 'select role-select' }, data.roles.map(r => el('option', { value: r.key, text: r.label })));
             sel.value = u.role;
-            const scope = el('div', { class: 'scope-box', hidden: !['dept_admin', 'dept_viewer'].includes(u.role) });
+            const scope = el('div', { class: 'scope-box', hidden: !['dept_admin', 'dept_viewer', 'pm'].includes(u.role) });
             const paintScope = () => {
-              const mine = (u.scope_departments && u.scope_departments.length) ? u.scope_departments : (u.department ? [u.department] : []);
+              const pm = u.role === 'pm', everywhere = pm && !!u.scope_departments?.includes('*');      // * : the whole company, for a PM only (app/roles.py EVERYWHERE)
+              const some = (u.scope_departments || []).filter(d => d !== '*');
+              const mine = some.length ? some : u.department && !everywhere ? [u.department] : [];
               const all = [...new Set([...data.departments, ...mine])];
-              scope.replaceChildren(...[el('span', { class: 'scope-label', text: _t('管理部門：') }), ...all.map(d => {
-                const b = el('button', { type: 'button', class: 'scope-chip', 'aria-pressed': String(mine.includes(d)), text: d });
+              scope.replaceChildren(...[el('span', { class: 'scope-label', text: pm ? _t('看得到的範圍：') : _t('管理部門：') }), ...(pm ? ['*', ...all] : all).map(d => {
+                const b = el('button', { type: 'button', class: 'scope-chip', 'aria-pressed': String(d === '*' ? everywhere : mine.includes(d)), text: d === '*' ? _t('全公司') : d });
                 b.addEventListener('click', async () => {
-                  const next = mine.includes(d) ? mine.filter(x => x !== d) : [...mine, d];
+                  const next = d === '*' ? (everywhere ? [] : ['*']) : mine.includes(d) ? mine.filter(x => x !== d) : [...mine, d];
                   try { Object.assign(u, await api(`/api/users/${u.id}`, { method: 'PUT', body: { scope_departments: next } })); paintScope(); }
                   catch (e) { toast(e.message, true); }
                 });
                 return b;
-              }), all.length ? null : el('span', { class: 'hint', text: _t('此帳號在 AD 沒有部門，請勾選要管理的部門') })].filter(Boolean));
+              }), everywhere || mine.length ? null : el('span', { class: 'hint', text: pm ? _t('此帳號在 AD 沒有部門，請勾選看得到的部門，或選全公司') : _t('此帳號在 AD 沒有部門，請勾選要管理的部門') })].filter(Boolean));
             };
             paintScope();
             sel.addEventListener('change', async () => {
               try {
                 Object.assign(u, await api(`/api/users/${u.id}`, { method: 'PUT', body: { role: sel.value } }));
                 toast(`${u.display_name || u.username} → ${label(u.role)}`);
-                scope.hidden = !['dept_admin', 'dept_viewer'].includes(u.role);
+                scope.hidden = !['dept_admin', 'dept_viewer', 'pm'].includes(u.role);
                 paintScope();
               } catch (e) { toast(e.message, true); sel.value = u.role; }
               data = { ...data, ...(await api('/api/users')) };
@@ -1852,12 +1854,13 @@
           [_t('看板總管理者（RO）'), '—', _t('所有部門的卡片'), _t('只有自己的卡片；其他卡片可留言')],
           [_t('部門看板管理者（RW）'), '—', _t('管理部門的卡片 ＋ 自己的'), _t('管理部門的卡片（只能指派該部門的人）＋ 自己的')],
           [_t('部門看板管理者（RO）'), '—', _t('管理部門的卡片 ＋ 自己的'), _t('只有自己的卡片；其他卡片可留言')],
+          ['PM', '—', _t('範圍內（指定的部門或全公司）的所有卡片 ＋ 自己的'), _t('自己的卡片；別人的卡片只能調整日期、里程碑、前置任務和優先順序，以及歸到哪個專案，負責人會收到通知')],
           [_t('使用者'), '—', _t('自己建立、被指派、被 @ 的卡片'), _t('同左；自己建立的卡片可以指派給任何人（交接）')],
           [_t('訪客（未開通）'), '—', _t('只有入口的公用連結'), _t('無')],
           [_t('＋ 系統管理（使用者以上任何等級都可另外賦予）'), _t('全部設定與查詢'), _t('不增加：依原本的等級'), _t('不增加：依原本的等級')],
           [_t('＋ 上級（任何權限都適用）'), '—', _t('另外加上所有下級（多層）的卡片'), _t('依「外觀與設定 → 上級對下級卡片的權限」：可編輯（增刪修、指派給下級）／檢視＋留言')],
         ].map(r => el('tr', {}, ...r.map(c => el('td', { text: c })))))),
-      el('p', { class: 'hint', html: _t("卡片屬於「建立者」與「負責人」所在的部門（AD 的 department）。部門看板管理者預設管理自己的部門，可以在上面勾選其他部門。<br>「系統管理」是附加在等級上的身分：只能操作後台的設定與查詢，看板上看得到、能改什麼仍依原本的等級（例如「使用者＋系統管理」在看板上只看得到自己的卡片）；訪客不能被賦予。至少要保留一位 AD 帳號有系統管理。本機最高管理員（{0}）只在緊急時使用，密碼可在右上角選單修改，或在伺服器執行 <code>tool-table.sh reset-admin</code>。", esc((data.users.find(u => u.role === 'superadmin') || {}).username || 'localadmin')) }));
+      el('p', { class: 'hint', html: _t("卡片屬於「建立者」與「負責人」所在的部門（AD 的 department）。部門看板管理者預設管理自己的部門，可以在上面勾選其他部門。<br>「PM」看得到你指定的部門或全公司，但不是任何人的上級，也不能修改別人卡片的內容；只負責幾個專案的人維持「使用者」，在專案頁的「PM 與成員」指定就好。<br>「系統管理」是附加在等級上的身分：只能操作後台的設定與查詢，看板上看得到、能改什麼仍依原本的等級（例如「使用者＋系統管理」在看板上只看得到自己的卡片）；訪客不能被賦予。至少要保留一位 AD 帳號有系統管理。本機最高管理員（{0}）只在緊急時使用，密碼可在右上角選單修改，或在伺服器執行 <code>tool-table.sh reset-admin</code>。", esc((data.users.find(u => u.role === 'superadmin') || {}).username || 'localadmin')) }));
     paint();
   }
 

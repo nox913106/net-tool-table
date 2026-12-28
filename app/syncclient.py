@@ -684,7 +684,8 @@ async def _pull(cfg):
             if isinstance(res.get("pm_ask"), list):          # existing projects that wait for the board administrator (app/pm.py)
                 await db.execute("DELETE FROM project_pm_ask")
                 for u in res["pm_ask"]:
-                    await db.execute("INSERT OR IGNORE INTO project_pm_ask (task_id) SELECT id FROM tasks WHERE uid = ?", (str(u),))
+                    await db.execute("INSERT OR IGNORE INTO project_pm_ask (task_id, state) SELECT id, ? FROM tasks WHERE uid = ?",
+                                     ("no" if u in (res.get("pm_no") or []) else "ask", str(u)))
             if isinstance(res.get("belongs"), dict):
                 await _belongs(db, res["belongs"])
             if isinstance(res.get("seq"), int):
