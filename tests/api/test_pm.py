@@ -432,3 +432,26 @@ def test_a_card_that_reached_the_copy_before_its_project_is_put_into_it(linked, 
     got = until(lambda: copy.find(name + " 專案"), "the project reaches the copy")
     until(lambda: copy.find(name + " 工作")["project_id"] == got["id"], "the card is in its project")
     assert copy.find(name + " 工作")["can_plan"] and copy.me.get("/api/sync/client")["pending"] == 0
+
+
+def test_a_waiting_project_is_not_answered_by_making_it_anew(linked, name):
+    """Its creator turns it into an ordinary card and back, on the page of a copy: still no cards they could not see."""
+    server, _, copy = linked
+    amy, ben, boss = (server.user(u) for u in ("amy", "ben", "boss"))
+    p = amy.card(name + " 專案", kind="project")
+    c = ben.card(name + " 工作")
+    boss.post(GO, {"cards": [{"id": c, "project_id": p}]})
+    db = sqlite3.connect(server.data / "tool-table.db", timeout=20)            # as a project from before there were PMs
+    db.execute("DELETE FROM task_members WHERE task_id = ? AND role = 'pm'", (p,))
+    db.execute("INSERT INTO project_pm_ask (task_id) VALUES (?)", (p,))
+    db.commit()
+    db.close()
+    assert c not in amy.cards()
+    copy.sync()
+    here = until(lambda: copy.find(name + " 專案"), "the project on the copy")["id"]
+    for kind in ("ops", "project"):
+        copy.me.put(f"/api/tasks/{here}", {"kind": kind})
+        copy.sync()
+        until(lambda: copy.me.get("/api/sync/client")["pending"] == 0, "taken")
+        until(lambda: (boss.cards()[p]["kind"] or "ops") == kind, "the server has it")
+    assert c not in amy.cards() and boss.cards()[p]["pms"] == []
