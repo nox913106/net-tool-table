@@ -149,6 +149,7 @@ bothVersions(vue => {
     await page.fill('#password', 'Test-only-password-1');
     await page.keyboard.press('Enter');
     await expect(page.locator('#view h1')).toHaveText('我的工作');
+    await page.goto('about:blank');                                            // the portal finds out by itself, and would go to the sign-in page too
     await context.clearCookies();
     await openLogin(page, { at: '/login?next=%2F#/card/12', status: { ...AD, entra: true } });
     await expect(page.locator('.login-ms'), 'with Microsoft too').toHaveAttribute('href', '/api/auth/entra/start?next=' + encodeURIComponent('/#/card/12'));

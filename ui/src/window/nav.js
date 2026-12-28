@@ -77,11 +77,11 @@ export function makeNav(kit, first, startId) {
     if (n?.tagName === 'TEXTAREA') setTimeout(() => n.isConnected && n.focus(), 0);      // a text box: its editor is put in place first
     else n?.focus({ preventScroll: true });
   }
-  /** once it is drawn. late: after an answer; not when the person has gone on to something else by now */
+  /** once it is drawn. late: after an answer; not when the person has gone on to something else by now, e.g. the next box of the same form */
   async function focusOn(k, { late = false } = {}) {
     await nextTick();
     const n = !gone && nodeOf(k), f = n && (n.matches('button, input, select, textarea, [tabindex]') ? n : n.querySelector('textarea, input, select, button')), a = document.activeElement;
-    if (f && !(late && mine(a) && !f.parentNode.contains(a))) land(f);
+    if (f && !(late && mine(a) && (!f.parentNode.contains(a) || a.matches('input, select')))) land(f);
   }
   /** the row of the item shown, else its title */
   function focusCurrent(scroll = true) {

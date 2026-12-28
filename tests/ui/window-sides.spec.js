@@ -409,6 +409,25 @@ test.describe('time', () => {
       await expect(win).toHaveCount(0);
     });
 
+    test('the note after the timer: somebody who is in another box by the time the items have been read stays there', async ({ page, api, name }) => {
+      const c = await api.card(name), s = await api.sub(c, '甲'), win = await openWindow(page, c, s), timer = at(win, `timer:${s}`);
+      await timer.click();
+      await expect(timer).toHaveText('■ 停止計時');
+      await expect(timer).toBeEnabled();
+      let go; const wait = new Promise(r => { go = r; });
+      await page.route(new RegExp(`/api/tasks/${c}/comments$`), async r => { if (r.request().method() === 'GET') await wait; return r.fallback(); });
+      await timer.click();
+      await expect(box(win, '做了什麼')).toBeFocused();
+      await page.keyboard.type('接線');
+      await box(win, '小時').click();
+      const read = page.waitForResponse(r => r.url().endsWith(`/api/tasks/${c}/comments`) && r.request().method() === 'GET');
+      go();
+      await read;
+      await page.waitForTimeout(400);
+      await expect(box(win, '小時')).toBeFocused();
+      await expect(box(win, '做了什麼')).toHaveValue('接線');
+    });
+
     test('the timer keeps the focus, also when the window is drawn again before its items have been read', async ({ page, api, name }) => {
       const c = await api.card(name), s = await api.sub(c, '甲'), win = await openWindow(page, c, s), timer = at(win, `timer:${s}`);
       let started = false;
