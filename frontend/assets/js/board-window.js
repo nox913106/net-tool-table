@@ -262,7 +262,8 @@ export function openNavigator(card, startPath = []) {
     try {
       const at = Date.now();
       const list = await api(base);
-      if (my < shownSeq || !wrap.isConnected) return;
+      if (!wrap.isConnected) return;
+      if (my < shownSeq) { if (force) paintAll(true); return; }        // newer ones are here, but not painted while a box was typed in
       shownSeq = my;
       lastSig = says;                                                  // as the card was before they were asked for: what came after it is not in them for certain
       nav.threads = list; nav.fetchedAt = Date.now();

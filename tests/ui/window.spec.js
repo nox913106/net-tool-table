@@ -542,6 +542,24 @@ bothVersions(vue => {
     if (vue) await expect(at(win, `add:col:${a}`)).toBeFocused();             // the one before may have drawn the box anew meanwhile
   });
 
+  test('added while somebody else changes the card, and the answers come in the wrong order: shown, and the box is ready', async ({ page, api, boss, name }) => {
+    const c = await api.card(name), win = await openWindow(page, c), box = at(win, 'add:col:card'), late = [];
+    let first = true;
+    await page.route(new RegExp(`/api/tasks/${c}/comments(\\?|$)`), async r => { if (first && r.request().method() === 'GET') { first = false; await new Promise(ok => { late.push(ok); }); } return r.fallback(); });
+    await box.fill('甲');
+    await box.press('Enter');
+    await expect.poll(() => late.length).toBe(1);                                    // the items with 甲 are on their way …
+    const other = page.waitForResponse(r => /comments(\?|$)/.test(r.url()) && r.request().method() === 'GET');
+    await boss.call('POST', `/api/tasks/${c}/comments`, { body: '別人說' });
+    await other;                                                                     // … and those asked for after them are here first
+    await page.waitForTimeout(200);
+    late.forEach(ok => ok());
+    await expect(list(win, 'col2')).toHaveText(['甲']);
+    await expect(box).toBeEnabled();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue('');
+  });
+
   test('typed and not sent: it stays while the person looks at other items, and is asked about when the window closes', async ({ page, api, name }) => {
     const c = await api.card(name), a = await api.sub(c, '甲'), b = await api.sub(c, '乙');
     const win = await openWindow(page, c, a), ask = page.getByRole('alertdialog');

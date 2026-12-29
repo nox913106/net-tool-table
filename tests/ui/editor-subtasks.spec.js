@@ -272,6 +272,32 @@ bothVersions(vue => {
     await expect(rows(ed)).toHaveCount(2);
   });
 
+  test('added while a field is still being saved, and the answers come in the wrong order: shown, and the box is ready', async ({ page, api, name }) => {
+    const c = await api.card(name), a = await api.sub(c, '甲');
+    await page.route('**/api/sync/wait*', () => {});
+    const ed = await openEditor(page, name), box = at(ed, 'newtop'), save = [], late = [];
+    await at(ed, `title:${a}`).click();
+    await page.waitForTimeout(1500);                       // what is read when it opens is over
+    await page.route(`**/comments/${a}/task`, async r => { await new Promise(ok => { save.push(ok); }); return r.fallback(); });
+    await at(ed, `est:${a}`).fill('2');
+    await at(ed, `est:${a}`).press('Tab');
+    await expect.poll(() => save.length).toBe(1);
+    await page.route(`**/api/tasks/${c}/comments`, async r => { if (!late.length && r.request().method() === 'GET') await new Promise(ok => { late.push(ok); }); return r.fallback(); });
+    await at(ed, 'addtop').click();
+    await box.fill('乙');
+    await box.press('Enter');
+    await expect.poll(() => late.length).toBe(1);          // the items with 乙 are on their way …
+    const other = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith(`/api/tasks/${c}/comments`));
+    save.forEach(ok => ok());
+    await other;                                           // … and those asked for after the save are here first
+    await page.waitForTimeout(200);
+    late.forEach(ok => ok());
+    await shows(ed, ['甲', '乙']);
+    await expect(box).toBeEnabled();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue('');
+  });
+
   test('a change made elsewhere shows in the tree, not in the box being typed in', async ({ page, api, name }) => {
     const c = await api.card(name), a = await api.sub(c, '甲'), b = await api.sub(c, '乙');
     const ed = await openEditor(page, name);

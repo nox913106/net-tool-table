@@ -180,7 +180,7 @@ export function cardThreads(dlg) {
     try {
       const asked = Date.now();
       const list = await api(`/api/tasks/${dlg.task.id}/comments`);
-      if (my < shownSeq) return;
+      if (my < shownSeq) { if (force) paint(true); return; }               // newer ones are here, but not painted while a box was typed in
       shownSeq = my;
       lastSig = says;                                                      // as the card was before they were asked for: what came after it is not in them for certain
       th.allThreads = list;
