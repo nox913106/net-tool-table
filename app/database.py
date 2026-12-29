@@ -558,6 +558,16 @@ async def init_db():
                 user_agent TEXT
             )
         """)
+        # AD 人員名冊 (app/roster.py): people AD knows who need not have an account here
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS directory_people (
+                username TEXT PRIMARY KEY,
+                display_name TEXT, email TEXT, department TEXT,
+                manager TEXT,                                 -- their 上級's account name
+                state TEXT NOT NULL DEFAULT '',               -- '' | off (disabled in AD) | gone (AD did not name them any more)
+                since REAL                                    -- when that was first seen
+            )
+        """)
         # Card people: assignees (set by admins) and @mentioned collaborators
         await db.execute("""
             CREATE TABLE IF NOT EXISTS task_members (

@@ -37,7 +37,7 @@
   const VUE_PAGES = {
     get content() { return { confirmDialog, site: SITE, drops: DROPS }; }, get quick() { return { confirmDialog, site: SITE, drops: DROPS }; }, get icons() { return { confirmDialog, site: SITE, drops: DROPS }; },
     get home() { return { site: SITE, kinds: SECTION_INFO }; }, get settings() { return { confirmDialog, site: SITE, groups: SETTINGS_GROUPS }; },
-    status: { healthBanner }, auth: {}, org: { confirmDialog }, users: {}, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, delivery: {},
+    status: { healthBanner }, auth: {}, org: { confirmDialog }, users: { confirmDialog }, reports: { confirmDialog }, tutorials: { confirmDialog }, audit: {}, backup: { confirmDialog, reloadPortal }, delivery: {},
     tls: { confirmDialog, get auth() { return !!state.me?.auth; } }, ai: { confirmDialog, get auth() { return !!state.me?.auth; } }, sysinfo: {}, versions: { confirmDialog },
   };
   /** The folders, links, icons and settings: read here, because the pages below use them too. A page made with Vue sets `told` to hear of it when they are read again. */

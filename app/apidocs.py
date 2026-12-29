@@ -172,6 +172,11 @@ SUMMARY = {
     "GET /api/users": "帳號管理清單（管理員）",
     "POST /api/users": "新增帳號（管理員）",
     "PUT /api/users/{user_id}": "修改帳號角色、管理部門（scope_departments；角色 pm 為看得到的範圍，[\"*\"] 是全公司）、上級、啟用（管理員）",
+    "GET /api/roster": "AD 人員名冊與每個人是否已有帳號（管理員）",
+    "POST /api/roster/read": "從 AD 讀取人員，回傳各部門人數；還不會存（管理員；沒有服務帳號時帶自己的 AD 帳號密碼，不會儲存）",
+    "POST /api/roster/save": "把剛才讀到的人員存進名冊，skip 是不要的部門（管理員）",
+    "POST /api/roster/enable": "把名冊裡的人開通為指定的權限，一次最多 500 人（管理員）",
+    "DELETE /api/roster": "清空 AD 人員名冊；已開通的帳號不受影響（管理員）",
     "GET /api/people": "人員搜尋（已知帳號＋AD 目錄）",
     # 公開儀表板
     "GET /api/public/dashboard": "部門 › 帳號 › 狀態的工作統計（免登入）",

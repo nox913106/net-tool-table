@@ -4,6 +4,7 @@ Active Directory / LDAP sign-in and account directory.
 authenticate(username, password) → dict(username, display_name, email, department) or None
 search_directory(text)          → accounts matching a name (needs the read-only service account)
 lookup(username)                → one account by login name (service account)
+read_everybody()                → every person's account (AD 人員名冊, app/roster.py)
 
 Settings come from the admin UI (sysconfig.ldap()); every function also takes an explicit
 config so "test connection" can try settings that are not saved yet.
@@ -308,6 +309,65 @@ def lookup_many(usernames: List[str], cfg=None, bind: Optional[tuple] = None) ->
         log.warning("LDAP directory refresh failed: %s", e)
         return None
     return out
+
+
+PAGE, MOST = 500, 20000                   # AD answers at most 1000 at a time; more people than MOST are not read
+PAGED = "1.2.840.113556.1.4.319"
+
+
+def _switched_off(entry) -> bool:
+    """Disabled in AD: bit 2 of userAccountControl (other directories have no such attribute)."""
+    try:
+        return bool(int(_first(entry, "userAccountControl") or 0) & 2)
+    except ValueError:
+        return False
+
+
+def read_everybody(cfg=None, bind: Optional[tuple] = None) -> dict:
+    """Every person's account within the base DN and the allowed filter, page by page. Only read.
+    → {people: [account + {off: disabled in AD, manager: login}], more: there are more than MOST, odd: accounts whose
+    name cannot sign in here}. bind: as with lookup_many. A refused account raises PermissionError, anything else ConnectionError."""
+    c = _cfg(cfg)
+    if not (enabled(c) if bind else directory_enabled(c)):
+        raise ConnectionError("尚未設定 AD 連線")
+    # in AD a computer is a person too; contacts have no account name
+    computers = "(!(objectClass=computer))" if c.login_attr.lower() == "samaccountname" else ""
+    flt = _user_filter(f"({c.login_attr}=*){computers}", c)
+    people, by_dn, odd, more, cookie = [], {}, 0, False, None
+    conn = _connect(bind_name(bind[0], c), bind[1], c) if bind else _connect(c.bind_dn, c.bind_password, c)
+    try:
+        while True:
+            conn.search(c.base_dn, flt, attributes=[*_attrs(c), "userAccountControl"], paged_size=PAGE, paged_cookie=cookie)
+            res = conn.result or {}
+            for e in conn.entries:
+                a = _account(e, c)
+                if a["username"]:
+                    by_dn[a["dn"].lower()] = a["username"]
+                if not USERNAME_RE.match(a["username"]):
+                    odd += 1
+                    continue
+                people.append({**a, "off": _switched_off(e)})
+            if res.get("result") == 4:                    # a server that hands out only so many
+                more = True
+                break
+            if res.get("result") != 0:
+                raise ConnectionError(f"AD 沒有提供人員清單：{res.get('description') or res.get('message') or '—'}")
+            cookie = (((res.get("controls") or {}).get(PAGED) or {}).get("value") or {}).get("cookie")
+            if not cookie:
+                break
+            if len(people) >= MOST:
+                more = True
+                break
+    except ConnectionError:
+        raise
+    except Exception as e:                                # network / time-out / protocol
+        log.warning("LDAP: reading everybody failed: %s", e)
+        raise ConnectionError(f"無法連線到 AD：{e}") from e
+    finally:
+        conn.unbind()
+    for a in people:
+        a["manager"] = by_dn.get(a["manager_dn"].lower(), "") if a["manager_dn"] else ""
+    return {"people": people, "more": more, "odd": odd}
 
 
 def login_of_dn(dn: str, cfg=None) -> Optional[str]:

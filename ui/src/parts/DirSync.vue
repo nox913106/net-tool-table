@@ -1,15 +1,14 @@
 <script setup>
 /* 「立即從 AD 更新」 and when that last ran. AD / Entra is only read, never written.
    `read`: the accounts have been read again, and may have changed. */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
+import AdPassword from './AdPassword.vue';
 import Btn from './Btn.vue';
-import Dialog from './Dialog.vue';
 
 const props = defineProps({ info: Object });
 const emit = defineEmits(['read']);
-const last = ref(null), busy = ref(''), ask = ref(false), who = ref(''), password = ref('');
-const whoBox = ref(null), passwordBox = ref(null);
+const last = ref(null), busy = ref(''), ask = ref(false);
 watch(() => props.info.last, l => { last.value = l; }, { immediate: true });
 
 const usable = computed(() => props.info.available || props.info.with_password);
@@ -39,20 +38,8 @@ async function run(body) {
   } catch (e) { toast(e.message, true); }        // said even when another page is open by now, as it was asked for here
   busy.value = '';
 }
-async function start() {
-  if (props.info.available) { run(); return; }
-  who.value = props.info.me || '';
-  password.value = '';
-  ask.value = true;
-  await nextTick();
-  (who.value ? passwordBox : whoBox).value.focus();
-}
-function answer() {
-  if (!who.value.trim()) { whoBox.value.focus(); return; }
-  if (!password.value) { passwordBox.value.focus(); return; }
-  ask.value = false;
-  run({ username: who.value.trim(), password: password.value });
-  password.value = '';
+function start() {
+  if (props.info.available) run(); else ask.value = true;
 }
 
 // opening the page: AD is read first when the last time is longer ago than a few minutes (service account only)
@@ -72,16 +59,7 @@ if (props.info.available && (props.info.age == null || props.info.age > (props.i
       :title="usable ? _t('重新讀取所有 AD／Entra 帳號的姓名、信箱、部門與上級（只讀取，不寫回 AD）') : _t('需要先在「AD 驗證」設定服務帳號（或 Microsoft Entra 目錄查詢）')">
       {{ busy === 'now' ? _t('更新中…') : _t('立即從 AD 更新') }}</Btn>
     <span class="hint" :title="(last?.details || []).join('\n')">{{ text }}</span>
-    <Dialog v-if="ask" :title="_t('用你的 AD 帳號讀取')" @close="ask = false">
-      <p class="hint">{{ _t('沒有設定 AD 服務帳號：用你的 AD 帳號密碼查詢所有帳號一次（一般 AD 帳號就能讀取）。密碼只用這一次，不保存、不記錄；要自動定期更新，請在「AD 驗證」設定唯讀服務帳號。') }}</p>
-      <label class="field"><span class="field-label">{{ _t('AD 帳號') }}</span>
-        <input ref="whoBox" :value="who" @input="who = $event.target.value" class="input" autocomplete="username" :placeholder="_t('AD 帳號')" @keydown.enter="answer"></label>
-      <label class="field"><span class="field-label">{{ _t('密碼') }}</span>
-        <input ref="passwordBox" :value="password" @input="password = $event.target.value" class="input" type="password" autocomplete="current-password" :placeholder="_t('密碼')" @keydown.enter="answer"></label>
-      <template #foot>
-        <Btn kind="ghost" @click="ask = false">{{ _t('取消') }}</Btn>
-        <Btn kind="primary" @click="answer">{{ _t('讀取') }}</Btn>
-      </template>
-    </Dialog>
+    <AdPassword v-if="ask" :me="info.me" :text="_t('沒有設定 AD 服務帳號：用你的 AD 帳號密碼查詢所有帳號一次（一般 AD 帳號就能讀取）。密碼只用這一次，不保存、不記錄；要自動定期更新，請在「AD 驗證」設定唯讀服務帳號。')"
+      @answer="ask = false; run($event)" @close="ask = false" />
   </div>
 </template>

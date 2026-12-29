@@ -1,11 +1,21 @@
 <script setup>
-/* 後台「帳號管理」 (/admin#users): the list, adding an account, reading AD again. One account: UserRow.vue. */
+/* 後台「帳號管理」 (/admin#users): the list, adding an account, reading AD again. One account: UserRow.vue.
+   With AD also AD 人員名冊, to enable people who never signed in: Roster.vue. */
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { _t, api, esc, toast } from '../tt.js';
 import Btn from '../parts/Btn.vue';
 import DirSync from '../parts/DirSync.vue';
 import PersonSearch from '../parts/PersonSearch.vue';
+import Segmented from '../parts/Segmented.vue';
+import Roster from './Roster.vue';
 import UserRow from './UserRow.vue';
+
+defineProps({ confirmDialog: Function });
+const view = ref('accounts'), roster = ref(null), opened = ref(false);
+watch(view, v => {                                // read when it is first looked at, and again each time: accounts may have changed
+  if (v !== 'roster') return;
+  if (opened.value) roster.value.load(); else opened.value = true;
+});
 
 const data = ref(null), error = ref(''), q = ref(''), adding = ref('');
 
@@ -86,34 +96,38 @@ const LEVELS = [
 <template>
   <p v-if="error" class="hint">{{ error }}</p>
   <template v-if="data">
-    <div class="users-tools">
-      <input class="input" :value="q" @input="q = $event.target.value" :placeholder="_t('篩選帳號、姓名或部門…')">
-      <div class="users-summary">
-        <span class="badge">{{ _t('{0} 個帳號', data.users.length) }}</span>
-        <span class="badge" :class="{ 'badge-alert': !data.ad_admins }">{{ _t('{0} 位 AD 系統管理', data.ad_admins) }}</span>
-        <span v-if="guests" class="badge badge-warn" :title="_t('AD 帳號第一次登入時是「訪客」：只能看入口連結。把權限改成「使用者」或以上即可開通')">{{ _t('{0} 位訪客待開通', guests) }}</span>
+    <Segmented v-if="data.ldap" v-model="view" class="users-views" :options="[['accounts', _t('帳號')], ['roster', _t('AD 人員名冊')]]" />
+    <div v-if="data.ldap && opened" v-show="view === 'roster'"><Roster ref="roster" :me="data.dirsync?.me" :roles="data.roles" :confirm-dialog="confirmDialog" @enabled="load()" /></div>
+    <div v-show="view === 'accounts'">
+      <div class="users-tools">
+        <input class="input" :value="q" @input="q = $event.target.value" :placeholder="_t('篩選帳號、姓名或部門…')">
+        <div class="users-summary">
+          <span class="badge">{{ _t('{0} 個帳號', data.users.length) }}</span>
+          <span class="badge" :class="{ 'badge-alert': !data.ad_admins }">{{ _t('{0} 位 AD 系統管理', data.ad_admins) }}</span>
+          <span v-if="guests" class="badge badge-warn" :title="_t('AD 帳號第一次登入時是「訪客」：只能看入口連結。把權限改成「使用者」或以上即可開通')">{{ _t('{0} 位訪客待開通', guests) }}</span>
+        </div>
       </div>
-    </div>
-    <DirSync v-if="data.dirsync" :info="data.dirsync" @read="load()" />
-    <div class="users-add">
-      <template v-if="data.directory">
-        <PersonSearch v-model="adding" at :placeholder="_t('輸入 @ 搜尋 AD 帳號，預先加入（還沒登入過的人）')" />
-        <Btn icon="plus" @click="add">{{ _t('加入') }}</Btn>
-      </template>
-      <p v-else-if="data.ldap" class="hint">{{ _t('AD 帳號在第一次登入後才會出現在這裡。（設定 AD 服務帳號 TOOL_TABLE_LDAP_BIND_DN 後，就能在這裡預先加入、在看板 @ 還沒登入過的人。）') }}</p>
-      <p v-else class="hint">{{ _t('尚未設定 AD 連線：請在 /etc/tool-table/tool-table.env 填入 TOOL_TABLE_LDAP_* 設定後重新啟動服務。') }}</p>
-    </div>
-    <div class="users-list panel">
-      <div class="users-row users-head">
-        <span v-for="t in [_t('帳號'), _t('部門'), _t('上級'), _t('卡片'), _t('最後登入'), _t('權限'), _t('啟用')]" :key="t">{{ t }}</span>
+      <DirSync v-if="data.dirsync" :info="data.dirsync" @read="load()" />
+      <div class="users-add">
+        <template v-if="data.directory">
+          <PersonSearch v-model="adding" at :placeholder="_t('輸入 @ 搜尋 AD 帳號，預先加入（還沒登入過的人）')" />
+          <Btn icon="plus" @click="add">{{ _t('加入') }}</Btn>
+        </template>
+        <p v-else-if="data.ldap" class="hint">{{ _t('AD 帳號第一次登入後會出現在這裡。還沒登入過的人，可以先從上面的「AD 人員名冊」開通。') }}</p>
+        <p v-else class="hint">{{ _t('尚未設定 AD 連線：請在 /etc/tool-table/tool-table.env 填入 TOOL_TABLE_LDAP_* 設定後重新啟動服務。') }}</p>
       </div>
-      <UserRow v-for="u in rows" :key="u.id" :user="shown(u)" :roles="data.roles" :departments="data.departments" @save="save(u.id, $event)" />
+      <div class="users-list panel">
+        <div class="users-row users-head">
+          <span v-for="t in [_t('帳號'), _t('部門'), _t('上級'), _t('卡片'), _t('最後登入'), _t('權限'), _t('啟用')]" :key="t">{{ t }}</span>
+        </div>
+        <UserRow v-for="u in rows" :key="u.id" :user="shown(u)" :roles="data.roles" :departments="data.departments" @save="save(u.id, $event)" />
+      </div>
+      <table class="role-table">
+        <thead><tr><th v-for="t in [_t('權限'), _t('後台'), _t('看板：看得到'), _t('看板：可編輯 / 刪除 / 指派')]" :key="t">{{ t }}</th></tr></thead>
+        <tbody><tr v-for="r in LEVELS" :key="r[0]"><td v-for="(c, i) in r" :key="i">{{ c }}</td></tr></tbody>
+      </table>
+      <!-- eslint-disable-next-line vue/no-v-html -- our own text; the account name in it is escaped -->
+      <p class="hint" v-html="_t('卡片屬於「建立者」與「負責人」所在的部門（AD 的 department）。部門看板管理者預設管理自己的部門，可以在上面勾選其他部門。<br>「PM」看得到你指定的部門或全公司，但不是任何人的上級，也不能修改別人卡片的內容；只負責幾個專案的人維持「使用者」，在專案頁的「PM 與成員」指定就好。<br>「系統管理」是附加在等級上的身分：只能操作後台的設定與查詢，看板上看得到、能改什麼仍依原本的等級（例如「使用者＋系統管理」在看板上只看得到自己的卡片）；訪客不能被賦予。至少要保留一位 AD 帳號有系統管理。本機最高管理員（{0}）只在緊急時使用，密碼可在右上角選單修改，或在伺服器執行 <code>tool-table.sh reset-admin</code>。', esc(root))" />
     </div>
-    <table class="role-table">
-      <thead><tr><th v-for="t in [_t('權限'), _t('後台'), _t('看板：看得到'), _t('看板：可編輯 / 刪除 / 指派')]" :key="t">{{ t }}</th></tr></thead>
-      <tbody><tr v-for="r in LEVELS" :key="r[0]"><td v-for="(c, i) in r" :key="i">{{ c }}</td></tr></tbody>
-    </table>
-    <!-- eslint-disable-next-line vue/no-v-html -- our own text; the account name in it is escaped -->
-    <p class="hint" v-html="_t('卡片屬於「建立者」與「負責人」所在的部門（AD 的 department）。部門看板管理者預設管理自己的部門，可以在上面勾選其他部門。<br>「PM」看得到你指定的部門或全公司，但不是任何人的上級，也不能修改別人卡片的內容；只負責幾個專案的人維持「使用者」，在專案頁的「PM 與成員」指定就好。<br>「系統管理」是附加在等級上的身分：只能操作後台的設定與查詢，看板上看得到、能改什麼仍依原本的等級（例如「使用者＋系統管理」在看板上只看得到自己的卡片）；訪客不能被賦予。至少要保留一位 AD 帳號有系統管理。本機最高管理員（{0}）只在緊急時使用，密碼可在右上角選單修改，或在伺服器執行 <code>tool-table.sh reset-admin</code>。', esc(root))" />
   </template>
 </template>

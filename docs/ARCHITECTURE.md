@@ -179,6 +179,7 @@ IPMS 是公司內部的工作與專案管理系統：待辦看板（卡片、子
 │   ├── sysconfig.py           系統設定 dataclass + AES-GCM 密鑰
 │   ├── ldapauth.py / entra.py AD/LDAP 與 Entra ID 登入（只讀）
 │   ├── dirsync.py             定期重讀目錄帳號
+│   ├── roster.py              AD 人員名冊（還不是帳號的人）與批次開通
 │   ├── org.py / team.py       組織架構、上下級
 │   ├── audit.py               稽核紀錄
 │   ├── health.py / monitor.py / sysinfo.py   系統狀態、監控告警、系統資訊
@@ -381,6 +382,8 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 
 **目錄同步（`app/dirsync.py`）**：定期重讀已知帳號資料，只讀，不停用帳號。
 
+**AD 人員名冊（`app/roster.py`、`app/routes/roster.py`）**：`ldapauth.read_everybody` 分頁讀取所有人員（每頁 500、最多 20,000），排除電腦與已停用的帳號；讀到的內容先留在記憶體（30 分鐘），管理員選好部門才寫進 `directory_people`。名冊裡的人不是 `users`，所以不影響 @ 名單、組織架構與訪客清單；按「開通」才建立帳號，每個人各記一筆稽核。沒有服務帳號時用操作者自己的帳密 bind，不儲存；有的話背景工作每 24 小時更新，失敗後隔 1 小時再試。AD 已停用或找不到的人標示後保留 30 天。測試用 `tests/fake_ad.py`（說真的 LDAP 協定的小伺服器）。
+
 ### 5.7 權限模型（`app/roles.py` + `app/auth.py` gate）
 
 | 角色 | 標籤 | 權限 |
@@ -448,7 +451,7 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 |---|---|---|
 | 每分鐘 | `backup.run_scheduled`（executor）、`projects.run_daily_if_due` | 兩版 |
 | 每分鐘 | `monitor.tick` | 伺服器 |
-| 每 5 分鐘（`tick % 5 == 3`） | `dirsync`（依 AD 驗證設定的間隔） | 伺服器 |
+| 每 5 分鐘（`tick % 5 == 3`） | `dirsync`（依 AD 驗證設定的間隔）、`roster`（有服務帳號時每 24 小時） | 伺服器 |
 | 每 10 分鐘（`tick % 10 == 3`） | `aipm.start_tick`（AI PM 審視與巡檢） | 伺服器 |
 | 每小時（`tick % 60` = 5 / 7 / 9 / 11） | 孤兒圖片清理／儀表板 snapshot／稽核清除檢查／健康檢查 | 兩版 |
 | 每 10 秒（`_teams_loop`） | `teams.flush()`，每 3 輪 `teams.digest()` | 伺服器 |
@@ -1082,6 +1085,7 @@ python3 scripts/i18n.py check
 |---|---|
 | `settings` | key → JSON text；`_` 開頭私密、`_migr_*` 遷移標記 |
 | `users` | username UNIQUE、source（local/ldap/entra/demo）、display_name、email、department、role、sys_admin、password_hash（只有 local）、active、must_change_password、lang、scope_departments、manager_id、unit_id、last_login |
+| `directory_people` | AD 人員名冊：username（主鍵）、display_name、email、department、manager、state（空／off 已停用／gone 找不到）、since；不參與單機版同步，單機版沒有這個功能 |
 | `sessions` | token_hash PK、user_id、created、last_seen、ip、user_agent |
 | `audit_log` | at（本地時間）、actor_id、actor、action、target、detail、ip、ok |
 | `org_units` / `org_members` | 部門樹（parent_id、head_id、sort_order）／兼任與代理（date_from、date_to） |

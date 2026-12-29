@@ -258,7 +258,7 @@ for (const vue of [true, false]) {
 
     test('without a directory to search', async ({ page }) => {
       await open(page, vue, { directory: false, sync: { available: false } });
-      await expect(page.locator('.users-add')).toContainText('AD 帳號在第一次登入後才會出現在這裡');
+      await expect(page.locator('.users-add')).toContainText(vue ? '可以先從上面的「AD 人員名冊」開通' : 'AD 帳號在第一次登入後才會出現在這裡');
       await expect(page.locator('.dirsync-bar')).toContainText('沒有設定 AD 服務帳號：姓名、部門與上級只在本人登入時更新。');
       await expect(page.getByRole('button', { name: '立即從 AD 更新' })).toBeDisabled();
       await page.unrouteAll();

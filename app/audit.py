@@ -27,6 +27,10 @@ LABELS = {
     "password": ("變更密碼", "Password change"),
     "user_create": ("新增帳號", "Account created"),
     "user_update": ("帳號權限變更", "Account changed"),
+    "user_enable": ("從名冊開通帳號", "Account enabled from the directory list"),
+    "roster_read": ("讀取 AD 人員", "People read from AD"),
+    "roster_save": ("更新 AD 人員名冊", "AD directory list saved"),
+    "roster_clear": ("清空 AD 人員名冊", "AD directory list cleared"),
     "ldap": ("AD 驗證設定", "AD settings"),
     "entra": ("Microsoft 登入設定", "Microsoft sign-in settings"),
     "security": ("登入安全設定", "Sign-in security settings"),
@@ -108,6 +112,9 @@ ROUTES = {
     ("POST", "/api/tutorials/order"): "tutorial_order",
     ("DELETE", "/api/tutorials/{tid}"): "tutorial_delete",
     ("POST", "/api/users/refresh"): "directory_refresh",
+    ("POST", "/api/roster/read"): "roster_read",
+    ("POST", "/api/roster/save"): "roster_save",
+    ("DELETE", "/api/roster"): "roster_clear",          # /api/roster/enable logs one row for each account
     ("PUT", "/api/system/ldap"): "ldap",
     ("PUT", "/api/system/entra"): "entra",
     ("PUT", "/api/system/security"): "security",
@@ -205,6 +212,13 @@ async def log(action: str, user: Optional[dict] = None, target: str = "", detail
             await db.close()
     except Exception:
         pass
+
+
+async def log_each(db, action: str, user: Optional[dict], rows: list, ip: str = ""):
+    """One row for each (target, detail), with the caller's change: both are saved, or neither."""
+    uid, name = _who(user)
+    await db.executemany("INSERT INTO audit_log (actor_id, actor, action, target, detail, ip, ok) VALUES (?, ?, ?, ?, ?, ?, 1)",
+                         [(uid, name, action, t[:256], d[:1000], (ip or "")[:64]) for t, d in rows])
 
 
 def keep_days() -> int:
