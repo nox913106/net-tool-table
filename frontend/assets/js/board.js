@@ -10,8 +10,8 @@
    bell, in the sidebar, as highlighted cards and — when allowed — as desktop
    notifications.
    ============================================================================= */
-import { afterPress, boards, canceledAbove, CLOSED, confirmClosing, expanded, ime, involvement, isBlocked, isSummary, leadOf, loading, meInfo, openSubs, progressOf,
-  putMeInfo, putSettings, putStarted, SEP, setTagFilter, started, STATUS, STATUSES, stName, tagChip, tagColor, tagFilter, tagPass, tasks, wipLevel } from './board-core.js';
+import { afterPress, boards, canceledAbove, CLOSED, commentsOf, confirmClosing, expanded, ime, involvement, isBlocked, isSummary, leadOf, loading, meInfo, openBelow, openSubs, progressOf,
+  now, pad, putMeInfo, putSettings, putStarted, SEP, setTagFilter, SUMMARY_HINT, started, STATUS, STATUSES, stName, tagChip, tagColor, tagFilter, tagPass, tasks, wipLevel } from './board-core.js';
 import { blockedText, fmt, fmtMin, fmtMoment, nextDue, remindMoment, repeatText, timing } from './board-dates.js';
 import { all, byStatus, deleteCard, find, historyHours, historyText, isProject, load, loadNotes, moveTo, openTask, askMember, projectAnalysis, projectPerson, projHealth, remember, save,
   setCollabDone, sweep } from './board-data.js';
@@ -19,7 +19,7 @@ import { baselineText, ganttRows, PROBLEM_ZH, projectBlock, TIPS } from './board
 import { alerts, mountBell, pressBell, refreshAlerts, watchBell } from './board-alerts.js';
 import { range, rangeChip, rangeKit, rangeOf, rangeText, rangeTools, rangeWhy, setRange } from './board-period.js';
 import { exportByPeople, exportReport, exportXlsx, importXlsx, intoProject, putMine, paintColCheck, selecting, selection, setSelecting, toggleSelect } from './board-export.js';
-import { askBox } from './board-controls.js';
+import { askBox, menuButton } from './board-controls.js';
 import { openEditor } from './board-editor.js';
 import { openNavigator, openTaskWindow } from './board-window.js';
 
@@ -517,9 +517,10 @@ function mount(root, opts = {}) {
 
   function cardPeople(t) {
     const people = t.assignees?.length ? t.assignees : t.owner ? [t.owner] : [];
-    if (!people.length && !t.comments && !t.mentions?.length) return null;
+    const said = commentsOf(t);
+    if (!people.length && !said && !t.mentions?.length) return null;
     return el('div', { class: 'kb-people' },
-      t.comments ? el('span', { class: 'kb-meta', title: _t("{0} 則留言", t.comments), html: svg('message') + t.comments }) : null,
+      said ? el('span', { class: 'kb-meta', title: _t("{0} 則留言", said), html: svg('message') + said }) : null,
       whoLine(t),
       el('span', { class: 'spacer' }),
       el('span', { class: 'avatars' + (t.assignees?.length ? '' : ' is-owner'), title: (t.assignees?.length ? _t('負責：') : _t('建立：')) + people.map(TT.nameOf).join(SEP) },
@@ -639,6 +640,7 @@ function refresh() {
  *  a value taken once would stay as it was. */
 const kit = { STATUS, STATUSES, CLOSED, SEP, boards, selection, ime, stName, wipLevel, involvement, isBlocked, isSummary, leadOf, progressOf, tagPass, tagColor, setTagFilter,
   blockedText, fmt, fmtMin, fmtMoment, remindMoment, repeatText, timing, byStatus, isProject, moveTo, projHealth, PROBLEM_ZH, rangeOf, rangeWhy, toggleSelect, intoProject,
+  menuButton, commentsOf, confirmClosing, canceledAbove, openBelow, SUMMARY_HINT, openNavigator, deleteCard, now, pad,
   period: rangeKit, get tagFilter() { return tagFilter; } };
 
 window.TTBoard = { kit, afterPress, confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, exportByPeople, exportReport, ganttRows, baselineText, save, askBox, askMember, projectPerson, putMine, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, pressBell, watchBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, hitText, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };

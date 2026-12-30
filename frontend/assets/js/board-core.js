@@ -124,6 +124,8 @@ export function involvement(t) {
 export const isSummary = t => (t.subtasks?.items || []).some(s => s.status !== 'canceled');
 export const SUMMARY_HINT = _t('有子任務：子任務或協作人有變動時，狀態會自動更新；也可以自己改');
 /** still open under a card, at every level */
+/** How many comments a card has. t.comments also counts its subtasks: they are kept in the same place. */
+export const commentsOf = t => Math.max(0, (t.comments || 0) - (t.subtasks?.items || []).length - (t.subtasks?.below || []).length);
 export const openSubs = t => [...(t.subtasks?.items || []), ...(t.subtasks?.below || [])].filter(s => !CLOSED.has(s.status)).length;
 /** Closing (complete / canceled) also closes everything still open below: say so first. n: how many are open. */
 export function confirmClosing(status, title, n) {

@@ -2390,10 +2390,12 @@ async def gantt(request: Request, project: Optional[int] = None):
         where = f"{where} AND NOT {hist_sql()}"
     db = await get_db()
     try:
-        cur = await db.execute(f"""SELECT c.id, c.task_id, c.task_parent_id, c.title, c.status, c.priority, c.start_at, c.due_at,
+        cur = await db.execute(f"""SELECT c.id, c.uid, c.user_id, c.body, c.task_id, c.task_parent_id, c.title, c.status, c.priority, c.start_at, c.due_at,
                                           c.milestone, c.deps, c.base_start, c.base_due, c.started_at, c.completed_at, c.win,
                                           c.estimate_minutes, c.sort_order, c.assignee_id, u.username, u.display_name,
-                                          (SELECT COALESCE(SUM(minutes), 0) FROM task_time tt WHERE tt.comment_id = c.id) AS spent
+                                          (SELECT COALESCE(SUM(minutes), 0) FROM task_time tt WHERE tt.comment_id = c.id) AS spent,
+                                          (SELECT COUNT(*) FROM task_comments r WHERE r.parent_id = c.id) AS replies,
+                                          (SELECT COUNT(*) FROM task_images i WHERE i.task_id = c.task_id AND i.comment_id = c.id AND i.pending = 0) AS files
                                    FROM task_comments c JOIN tasks t ON t.id = c.task_id LEFT JOIN users u ON u.id = c.assignee_id
                                    WHERE c.is_task = 1 AND c.parent_id IS NULL AND {where}
                                    ORDER BY c.task_id, COALESCE(c.sort_order, c.id), c.id""", args)
@@ -2409,7 +2411,12 @@ async def gantt(request: Request, project: Optional[int] = None):
                     got.add(by[cid]["assignee_id"])
                 cid, n = by[cid]["task_parent_id"], n + 1
             return got
-        return [{"id": r["id"], "card": r["task_id"], "parent": r["task_parent_id"], "title": r["title"],
+
+        def text(r):                                     # the start of its description (a comment made into a subtask has its title there)
+            body = (r["body"] or "").strip()
+            return richtext.excerpt(body, 300) if body and body != (r["title"] or "").strip() else None
+        return [{"id": r["id"], "uid": r["uid"], "card": r["task_id"], "parent": r["task_parent_id"], "title": r["title"], "text": text(r),
+                 "comments": r["replies"], "files": r["files"], "by_me": me is not None and r["user_id"] == me,
                  "status": r["status"] or "new", "priority": r["priority"] or "normal",
                  "start_at": r["start_at"], "due_at": r["due_at"], "milestone": bool(r["milestone"]),
                  "deps": dep_map.get(r["deps"] or "", []), "base_start": r["base_start"], "base_due": r["base_due"],

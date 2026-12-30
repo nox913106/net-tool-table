@@ -110,13 +110,13 @@ export default function model(k, board, f, { ranged = true } = {}) {
   /** Who is on it: "<creator> 與其他 N 人" when the creator is one of them, else "N 位負責人"; the faces of those who do it. */
   function crew(t) {
     if (!board.meInfo.people) return null;
-    const own = !!t.assignees?.length, faces = own ? t.assignees : t.owner ? [t.owner] : [], same = p => p.id ?? p.username;
-    if (!faces.length && !t.comments && !t.mentions?.length) return null;
+    const own = !!t.assignees?.length, faces = own ? t.assignees : t.owner ? [t.owner] : [], same = p => p.id ?? p.username, comments = k.commentsOf(t);
+    if (!faces.length && !comments && !t.mentions?.length) return null;
     const by = new Map();
     [...(t.assignees || []), ...(t.mentions || [])].forEach(p => { if (p && !by.has(same(p))) by.set(same(p), p); });
     const all = [...by.values()];
     const lead = t.owner && all.find(p => same(p) === same(t.owner));
-    return { comments: t.comments, own, faces: faces.slice(0, 4), names: (own ? _t('負責：') : _t('建立：')) + faces.map(nameOf).join(SEP),
+    return { comments, own, faces: faces.slice(0, 4), names: (own ? _t('負責：') : _t('建立：')) + faces.map(nameOf).join(SEP),
       all: all.length ? _t('負責與協作：') + all.map(nameOf).join(SEP) : '', lead: lead ? nameOf(lead) : '',
       rest: !lead ? _t('{0} 位負責人', all.length) : all.length > 1 ? _t(' 與其他 {0} 人', all.length - 1) : '' };
   }

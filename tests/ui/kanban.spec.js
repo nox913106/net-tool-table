@@ -710,7 +710,7 @@ for (const vue of [true, false]) {
     test('a board for one: nobody to choose, no rows by person', async ({ page }) => {
       await open(page, { me: { user: { id: null, username: 'local' }, auth: false, people: false, is_admin: true, board: { view: 'all', edit: 'all', depts: [] } } });
       await expect(page.locator('.board-who')).toHaveCount(0);
-      await expect(page.locator('.board-layout button')).toHaveText(['看板', '甘特圖', '看板＋甘特']);
+      await expect(page.locator('.board-layout button')).toHaveText(['看板', ...(vue ? ['展開清單'] : []), '甘特圖', '看板＋甘特']);
       await expect(bar(page)).toHaveCount(0);
       await expect(shown(page)).toHaveCount(7);
       await expect(item(page, '換機櫃').locator('.kb-people')).toHaveCount(0);
@@ -718,7 +718,7 @@ for (const vue of [true, false]) {
 
     test('in English; on a phone nothing sticks out', async ({ page }) => {
       await open(page, { lang: 'en' });
-      await expect(page.locator('.board-layout button')).toHaveText(['Board', 'By person', 'Gantt', 'Board + Gantt']);
+      await expect(page.locator('.board-layout button')).toHaveText(['Board', ...(vue ? ['Toggle list'] : []), 'By person', 'Gantt', 'Board + Gantt']);
       await expect(col(page, 'ongoing').locator('.kb-zh')).toHaveText('');
       await expect(item(page, '換機櫃').locator('.kb-chip')).toHaveText(['3d overdue']);
       for (const width of [1100, 390]) {

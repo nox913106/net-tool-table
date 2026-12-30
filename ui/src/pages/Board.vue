@@ -11,6 +11,7 @@ import Kanban from './board/Kanban.vue';
 import Period from './board/Period.vue';
 import PeriodList from './board/PeriodList.vue';
 import Strip from './board/Strip.vue';
+import Toggles from './board/Toggles.vue';
 import usePeriod from './board/period.js';
 
 // me: who is signed in; asked: what the address asks for, as the links from the war room (/dashboard) do: { user: id | dept: name, kind: ops | project, status: a column }
@@ -22,7 +23,7 @@ let gone = false;                                  // the page has been left
 
 // ------------------------------------------------------------------ what is shown: kept for the account, but not what the address asks for
 const KINDS = [['all', _t('全部')], ['ops', _t('一般')], ['project', _t('專案')]];
-const LAYOUTS = [['cols', _t('看板'), 'kanban'], ...(people ? [['lanes', _t('依人員'), 'users']] : []), ['gantt', _t('甘特圖'), 'calendar'], ['split', _t('看板＋甘特'), 'layout']];
+const LAYOUTS = [['cols', _t('看板'), 'kanban'], ['list', _t('展開清單'), 'toggles'], ...(people ? [['lanes', _t('依人員'), 'users']] : []), ['gantt', _t('甘特圖'), 'calendar'], ['split', _t('看板＋甘特'), 'layout']];
 const known = (list, v, other) => (list.some(([x]) => x === v) ? v : other);
 const mode = ref(known(LAYOUTS, store.get('board-layout', store.get('board-lanes', false) ? 'lanes' : 'cols'), 'cols'));
 const { user, dept, kind, status } = props.asked;
@@ -87,6 +88,7 @@ const from = computed(() => {
 });
 
 // ------------------------------------------------------------------ the Gantt: made when it is first looked at, then kept
+const toggles = ref(null), typed = reactive(new Map());                              // 展開清單; typed: the new items that are typed there
 const kanban = ref(null), ganttBox = ref(null), solo = ref(false);         // solo: it does not follow the board
 const period = usePeriod(kit.period, () => kanban.value);                    // 時段: a button and the list of what falls in it
 const drawn = ref(false);
@@ -115,7 +117,7 @@ onMounted(async () => {
   if (gone) return;
   if (there || board.tasks.length) changed(); else failed.value = true;
   if (!whose.value.some(([v]) => v === f.who)) f.who = 'all';               // someone without cards, or a department that is gone
-  if (status) { await nextTick(); kanban.value?.showStatus(status); }
+  if (status) { await nextTick(); (mode.value === 'list' ? toggles : kanban).value?.showStatus(status); }
 });
 onBeforeUnmount(() => { gone = true; kit.boards.delete(changed); document.removeEventListener('tt:tasks', read); });
 </script>
@@ -141,7 +143,8 @@ onBeforeUnmount(() => { gone = true; kit.boards.delete(changed); document.remove
     <div v-if="linked" class="board-from"><span class="board-strip-l">{{ _t('戰情室') }}</span><span>{{ from }}</span><a href="#/board">{{ _t('顯示全部卡片') }}</a></div>
     <Strip :board="board" />
     <PeriodList :period="period" :who="people" :kit="kit" />
-    <Kanban ref="kanban" :f="f" :board="board" :kit="kit" :failed="failed" :hidden="mode === 'gantt' || failed" />
+    <Kanban ref="kanban" :f="f" :board="board" :kit="kit" :failed="failed" :hidden="mode === 'gantt' || mode === 'list' || failed" />
+    <Toggles v-if="mode === 'list' && !failed" ref="toggles" :f="f" :board="board" :kit="kit" :me="people ? me.user : null" :keep="typed" />
     <Gantt v-if="chart && drawn" class="board-gantt" :chart="chart" :board="kanban" :find="board.find" :hidden="mode !== 'gantt' && mode !== 'split'" @linked="solo = !$event" />
     <div v-if="!chart" ref="ganttBox" class="board-gantt" :hidden="mode !== 'gantt' && mode !== 'split'" />
   </div>
