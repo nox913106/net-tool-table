@@ -23,14 +23,17 @@ let gone = false;
 
 // ------------------------------------------------------------------ the cards and their subtasks, read again when something has changed
 const turn = ref(0), rows = shallowRef(null), failed = ref(false), selecting = ref(board.selecting), picked = shallowRef(new Set(kit.selection));
-let asked = 0;
-async function read() {
-  const my = ++asked;
-  let got = null;
-  try { got = await board.ganttRows(); } catch { /* what was read before stays */ }
-  if (gone || my !== asked) return;
-  if (got) rows.value = got;
-  failed.value = !got;
+let last = null;                                   // the newest reading: an older one that comes later is not shown
+function read() {
+  const mine = last = (async () => {
+    let got = null;
+    try { got = await api('/api/tasks/gantt?detail=1'); } catch { /* what was read before stays */ }
+    if (gone) return;
+    if (mine !== last) { await last; return; }
+    if (got) rows.value = got;
+    failed.value = !got;
+  })();
+  return mine;
 }
 const changed = () => { turn.value++; selecting.value = board.selecting; };
 const pick = () => { picked.value = new Set(kit.selection); };
@@ -90,15 +93,19 @@ function put(r, body, view = body, was = null) {
       q.jobs.forEach(j => { j.off = true; });                     // they were based on this one
       q.jobs.clear();
     }
+    const was = board.find(r.card.id)?.status;
     if (r.sub || job.off) await fresh();
     show();
+    const then = r.sub && !job.off && board.find(r.card.id)?.status;       // it follows its subtasks: all of them finished, so is the card
+    if (then && then !== was) landed({ id: r.card.id, title: r.card.title }, then, true);
   });
   return q.last;
 }
 /** The cards and the subtasks as they are now */
 async function fresh() {
-  await board.load(true).catch(() => {});          // tells everybody (tt:tasks): the subtasks are being read again
-  await read();
+  const before = last;
+  await board.load(true).catch(() => {});          // tells everybody (tt:tasks), this list as well: it is reading the subtasks again
+  await (last === before ? read() : last);
 }
 
 function setStatus(r, v) {
@@ -112,9 +119,9 @@ function above(r) {
   for (let x = byId.get(r.sub.parent); x && out.length < 1000; x = byId.get(x.parent)) out.push(x);
   return out;
 }
-/** It went to another group: said, when that one is folded. (「完成」 is said by the board itself.) */
-function landed(r, v) {
-  if (by.value !== 'status' || v === 'complete' || board.find(r.id)?.status !== v) return;
+/** It went to another group: said, when that one is folded. (That a card was finished by hand is said by the board itself.) */
+function landed(r, v, byItself) {
+  if (by.value !== 'status' || (v === 'complete' && !byItself) || board.find(r.id)?.status !== v) return;
   if (!list.value.find(l => l.key === `g:${v}`)?.open) toast(_t('「{0}」移到「{1}」', r.title, statusName(STATUS[v])));
 }
 

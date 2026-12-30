@@ -443,6 +443,20 @@ test.describe('with the real server', () => {
     expect(Object.values(await api.subs(c)).map(x => x.status)).toEqual(['complete', 'complete']);
   });
 
+  test('the last open subtask is finished: the card goes with it to a folded group, and that is said', async ({ page, api, name }) => {
+    const c = await api.card(name, { status: 'ongoing' });
+    await api.sub(c, `${name}-一`);
+    await start(page);
+    await go(page);
+    await fold(page, name).click();
+    await choose(page, `${name}-一`, '完成');
+    await expect(toast(page, `「${name}」移到「完成」`)).toBeVisible();
+    await expect(line(page, name)).toHaveCount(0);
+    expect((await api.get(c)).status).toBe('complete');
+    await group(page, '完成').locator('.tg-chev').click();
+    await expect(line(page, `${name}-一`)).toBeVisible();                              // still open as it was left
+  });
+
   test('changed by somebody else meanwhile: not overwritten', async ({ page, api, name }) => {
     const c = await api.card(name), s = await api.sub(c, `${name}-一`);
     await undisturbed(page);

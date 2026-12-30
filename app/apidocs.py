@@ -146,7 +146,7 @@ SUMMARY = {
     "POST /api/tasks/projects/events/run": "立刻送出今天的專案通知（管理員）",
     "GET /api/tasks/{task_id}/watch": "我在這個專案的通知模式",
     "PUT /api/tasks/{task_id}/watch": "設定我在這個專案的通知模式",
-    "GET /api/tasks/gantt": "甘特圖與展開清單的資料（所有子任務：排程欄位、說明開頭、留言與附件數）",
+    "GET /api/tasks/gantt": "甘特圖資料（所有子任務與排程欄位）；detail=1 另含說明開頭、留言與附件數（展開清單）",
     "POST /api/tasks/{task_id}/baseline": "設定／清除基準線",
     "POST /api/tasks/shift": "多個項目一起順延 N 天",
     # 附件

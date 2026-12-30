@@ -46,8 +46,9 @@ def test_what_the_toggle_list_shows_of_a_subtask(me, name):
     me.put(f"/api/tasks/{c}/comments/{a}", {"body": "先問 **三家**\n再決定" + "。" * 400})
     me.post(f"/api/tasks/{c}/comments", {"body": "回覆", "parent_id": a})
     me.call("POST", f"/api/tasks/{c}/images", data={"target": "comment", "comment_id": a}, files={"file": ("說明.txt", b"text", "text/plain")})
-    rows = {x["id"]: x for x in me.get("/api/tasks/gantt") if x["card"] == c}
+    rows = {x["id"]: x for x in me.get("/api/tasks/gantt?detail=1") if x["card"] == c}
     assert rows[a]["text"].startswith("先問") and len(rows[a]["text"]) <= 301
     assert (rows[a]["comments"], rows[a]["files"]) == (1, 1)
     assert (rows[b]["text"], rows[b]["comments"]) == (None, 0)          # no description: its title is not said twice
     assert rows[a]["uid"] and rows[a]["uid"] != rows[b]["uid"]
+    assert "text" not in me.get("/api/tasks/gantt")[0]                  # the other pages do not wait for it

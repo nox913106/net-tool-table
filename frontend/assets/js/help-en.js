@@ -99,9 +99,18 @@ window.TT_HELP_EN = [
         </ul>` },
       { h: 'Layouts', b: `<ul>
         <li><b>Board</b>: one column per status.</li>
+        <li><b>Toggle list</b>: one line per card that opens in place (see the next section).</li>
         <li><b>By person</b>: one row per person with status columns; drag to change status, click the row\'s “Add” to create a card assigned to them.</li>
         <li><b>Gantt</b> and <b>Board + Gantt</b>: see “Gantt and scheduling”.</li>
       </ul>` },
+      { h: 'Toggle list', b: `<p>Choose “Toggle list” in the layout switch at the top right of the board. Every card is one line; press <b>▶</b> to open it in place: first the description and the number of comments and files (press it for the full window), then the subtasks, each of which opens the same way. A paler arrow means there is nothing inside yet; open it to add a subtask.</p><ul>
+          <li><b>Groups</b>: by status (the columns of the board; Complete and Canceled start folded), by project or by owner. “＋” at the right of a group adds a card to it.</li>
+          <li><b>Expand to</b>: groups, cards or all, opened or folded to that level at once; you can still change it line by line. The grouping and what is open are kept with your account.</li>
+          <li><b>Change it there</b>: press the status, the owner or the dates; it is saved at once. Dates worked out from the subtasks cannot be pressed. For the time of day, reminders, predecessors and the other fields, press the name to open the window.</li>
+          <li><b>Add there</b>: type a name in the line under the subtasks and press <kbd>Enter</kbd>, then go on with the next one. “⋯” also has “New subtask”.</li>
+          <li><b>Filters</b>: the same as on the board, and so are selecting and exporting. With a period, only what matches is listed, already open; clear the period and the list is as it was.</li>
+          <li><b>Keyboard</b>: <kbd>↑</kbd><kbd>↓</kbd> from line to line, <kbd>→</kbd> opens, <kbd>←</kbd> folds or goes up a level.</li>
+        </ul><p>Nothing can be dragged here: change the status by pressing it, change the order of cards on the board and that of subtasks in the card or the task window. Cards you may only view cannot be changed here either.</p>` },
       { h: 'People bar', b: 'Above the board: each person with their workload (status-colored squares; ⛔ counts their blocked cards). Click a person to <b>focus</b>: only the cards they own, plus cards they take part in (dashed border, saying what they do). Click again or press <kbd>Esc</kbd> to leave. Managers see all their reports.' },
       { h: 'Project strip', b: 'One line above the board: how many projects are running, how many are late (by up to how many days), how many have problems, this week\'s milestones; click it to open Projects.' },
       { h: 'Workload thresholds', b: 'When a column holds more cards than the threshold, its header says “Heavy” or “Over” (set by administrators; 6 and 9 cards by default).' },
