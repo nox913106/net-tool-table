@@ -49,20 +49,24 @@ const more = button => { const x = c.value; return [
 <template>
   <div class="kb-ed-trow" :class="{ 'is-open': open, 'is-closed': CLOSED.has(key), 'is-main': !x.depth, dragging: held, 'drop-before': drop === 'before', 'drop-after': drop === 'after' }" :style="{ '--d': x.depth }" :data-id="c.id"
     :draggable="movable" :data-drop="movable ? _t('放在這裡') : null" @click="row" @keydown="keys" @dragstart="act.take($event, c)" @dragend="act.end()" @dragover="act.over($event, c)" @drop="act.drop($event, c)">
-    <span v-if="movable" class="kb-ed-tgrip" aria-hidden="true" :title="_t('拖曳調整順序（或 Alt+↑/↓）')"><Icon name="grip" /></span>
-    <button v-if="x.has" class="kb-ed-tchev" type="button" :data-k="'chev:' + c.id" :aria-expanded="x.exp" :aria-label="x.exp ? _t('收合 {0}', code || s.title) : _t('展開 {0}', code || s.title)" @click="act.chevron(x)">{{ x.exp ? '▾' : '▸' }}</button>
-    <span v-else class="kb-ed-tchev" aria-hidden="true" />
-    <span class="kb-ed-tcode">{{ code }}</span>
-    <span class="kb-ed-tst" :style="{ '--c': st.color }">{{ lang === 'en' ? st.label : st.zh }}</span>
-    <Rename v-if="th.renaming.value === c.id" :c="c" />
-    <button v-else class="kb-ed-ttitle" type="button" :data-k="'title:' + c.id" :aria-expanded="open" :title="rename ? _t('點一下改名（Esc 收起）') : open ? _t('收起') : movable ? _t('點一下展開編輯；Alt+↑/↓ 調整順序') : _t('點一下展開編輯')" @click="press">{{ title }}</button>
-    <span v-if="s.priority === 'high'" class="kb-ed-tflag" :title="_t('高優先')"><Icon name="flag" /></span>
-    <span v-if="due && s.remind != null && !CLOSED.has(key)" class="kb-ed-tbell kb-ed-rowmeta" :title="_t('提醒：{0}', kit.fmtMoment(kit.remindMoment({ ...s, due_at: due })))"><Icon name="bell" /></span>
-    <span v-if="x.folded && x.has" class="kb-ed-tplus" :title="_t('已結案，下層收合')">+{{ th.below(c.id).length }}</span>
-    <span v-if="time.due === 'overdue'" class="kb-ed-tlate">{{ time.dueText }}</span>
-    <template v-if="kit.meInfo.people"><Avatar v-if="who" class="kb-ed-rowmeta" :of="who" :size="20" /><span v-else class="kb-ed-tnobody kb-ed-rowmeta" aria-hidden="true" /></template>
-    <span class="kb-ed-tdue kb-ed-rowmeta" :class="'due-' + (time.due || '')">{{ due ? kit.fmt(due) : '' }}</span>
-    <span class="kb-ed-tprog kb-ed-rowmeta">{{ x.has ? `${kids.filter(k => k.task.status === 'complete').length}/${kids.length}` : '' }}</span>
-    <MenuButton v-if="open" class="kb-ed-tmore" :data-k="'more:' + c.id" :aria-label="_t('更多：{0}', code || s.title)" :title="_t('更多')" :items="more" :name="_t('更多')">⋯</MenuButton>
+    <span class="kb-ed-tmain">
+      <span v-if="movable" class="kb-ed-tgrip" aria-hidden="true" :title="_t('拖曳調整順序（或 Alt+↑/↓）')"><Icon name="grip" /></span>
+      <button v-if="x.has" class="kb-ed-tchev" type="button" :data-k="'chev:' + c.id" :aria-expanded="x.exp" :aria-label="x.exp ? _t('收合 {0}', code || s.title) : _t('展開 {0}', code || s.title)" @click="act.chevron(x)">{{ x.exp ? '▾' : '▸' }}</button>
+      <span v-else class="kb-ed-tchev" aria-hidden="true" />
+      <span class="kb-ed-tcode">{{ code }}</span>
+      <span class="kb-ed-tst" :style="{ '--c': st.color }">{{ lang === 'en' ? st.label : st.zh }}</span>
+      <Rename v-if="th.renaming.value === c.id" :c="c" />
+      <button v-else class="kb-ed-ttitle" type="button" :data-k="'title:' + c.id" :aria-expanded="open" :title="rename ? _t('點一下改名（Esc 收起）') : open ? _t('收起') : movable ? _t('點一下展開編輯；Alt+↑/↓ 調整順序') : _t('點一下展開編輯')" @click="press">{{ title }}</button>
+    </span>
+    <span class="kb-ed-tmeta">
+      <span v-if="s.priority === 'high'" class="kb-ed-tflag" :title="_t('高優先')"><Icon name="flag" /></span>
+      <span v-if="due && s.remind != null && !CLOSED.has(key)" class="kb-ed-tbell kb-ed-rowmeta" :title="_t('提醒：{0}', kit.fmtMoment(kit.remindMoment({ ...s, due_at: due })))"><Icon name="bell" /></span>
+      <span v-if="x.folded && x.has" class="kb-ed-tplus" :title="_t('已結案，下層收合')">+{{ th.below(c.id).length }}</span>
+      <span v-if="time.due === 'overdue'" class="kb-ed-tlate">{{ time.dueText }}</span>
+      <template v-if="kit.meInfo.people"><Avatar v-if="who" class="kb-ed-rowmeta" :of="who" :size="20" /><span v-else class="kb-ed-tnobody kb-ed-rowmeta" aria-hidden="true" /></template>
+      <span class="kb-ed-tdue kb-ed-rowmeta" :class="'due-' + (time.due || '')">{{ due ? kit.fmt(due) : '' }}</span>
+      <span class="kb-ed-tprog kb-ed-rowmeta">{{ x.has ? `${kids.filter(k => k.task.status === 'complete').length}/${kids.length}` : '' }}</span>
+      <MenuButton v-if="open" class="kb-ed-tmore" :data-k="'more:' + c.id" :aria-label="_t('更多：{0}', code || s.title)" :title="_t('更多')" :items="more" :name="_t('更多')">⋯</MenuButton>
+    </span>
   </div>
 </template>

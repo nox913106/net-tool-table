@@ -217,12 +217,12 @@ export function threadTree(dlg, th) {
     const who = subSv.view(c, 'assignee');
     let av = null;
     if (meInfo.people) { av = who ? TT.avatar(who, 20) : el('span', { class: 'kb-ed-tnobody', 'aria-hidden': 'true' }); av.classList.add('kb-ed-rowmeta'); }
-    row.append(...[
+    row.append(el('span', { class: 'kb-ed-tmain' }, ...[
       canDrag ? el('span', { class: 'kb-ed-tgrip', 'aria-hidden': 'true', title: _t('拖曳調整順序（或 Alt+↑/↓）'), html: svg('grip') }) : null,
       chev,
       el('span', { class: 'kb-ed-tcode', text: code }),
       el('span', { class: 'kb-ed-tst', style: { '--c': st.color }, text: TT_LANG === 'en' ? st.label : st.zh }),
-      titleEl,
+      titleEl].filter(Boolean)), el('span', { class: 'kb-ed-tmeta' }, ...[
       s.priority === 'high' ? el('span', { class: 'kb-ed-tflag', title: _t('高優先'), html: svg('flag') }) : null,
       due && s.remind != null && !CLOSED.has(stKey) ? el('span', { class: 'kb-ed-tbell kb-ed-rowmeta', title: _t("提醒：{0}", fmtMoment(remindMoment({ ...s, due_at: due }))), html: svg('bell') }) : null,
       folded && has ? el('span', { class: 'kb-ed-tplus', title: _t('已結案，下層收合'), text: `+${below(c.id)}` }) : null,
@@ -230,7 +230,7 @@ export function threadTree(dlg, th) {
       av,
       el('span', { class: `kb-ed-tdue kb-ed-rowmeta due-${tm.due || ''}`, text: due ? fmt(due) : '' }),
       el('span', { class: 'kb-ed-tprog kb-ed-rowmeta', text: has ? `${live.filter(k => k.task.status === 'complete').length}/${live.length}` : '' }),
-      more].filter(Boolean));
+      more].filter(Boolean)));
     row.addEventListener('click', e => { if (!e.target.closest('button, input, a, textarea, select, .rt')) toggleOpen(c); });
     row.addEventListener('keydown', e => {
       if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.target.matches('input, textarea, select')) return;

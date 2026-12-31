@@ -913,8 +913,12 @@ button.kb-ed-pv:hover { background: var(--surface-hover); }
 .kb-ed-fold input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
 .kb-ed-newsub { height: 34px; }
 .kb-ed-tree { border: 1px solid var(--border); min-width: 0; }
-.kb-ed-trow { --step: 26px; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px 9px calc(12px + var(--d, 0) * var(--step));
+/* The title comes first: what the row says beside it (late, who, due, …) moves to a line of its own when both do not fit */
+.kb-ed-trow { --step: 26px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; padding: 9px 12px 9px calc(12px + var(--d, 0) * var(--step));
   border-bottom: 1px solid var(--surface-hover); cursor: pointer; }
+.kb-ed-tmain, .kb-ed-tmeta { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.kb-ed-tmain { flex: 1 1 auto; }
+.kb-ed-tmeta { flex: none; max-width: 100%; margin-left: auto; }
 .kb-ed-trow:hover, .kb-ed-trow.is-open { background: var(--surface-raised); }
 .kb-ed-trow.dragging { opacity: .45; }
 .kb-ed-trow.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
@@ -927,11 +931,11 @@ button.kb-ed-pv:hover { background: var(--surface-hover); }
 .kb-ed-tcode:empty { display: none; }
 .kb-ed-tst { flex: none; min-width: 58px; padding: 0 4px; box-sizing: border-box; border: 1px solid var(--c); color: color-mix(in srgb, var(--c) 70%, var(--text));
   font-size: 11px; line-height: 18px; text-align: center; white-space: nowrap; }
-.kb-ed-ttitle { flex: 1; min-width: 0; padding: 0; background: none; border: 0; color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.kb-ed-ttitle { flex: 1 1 auto; min-width: 0; padding: 0; background: none; border: 0; color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .kb-ed-trow.is-main .kb-ed-ttitle { font-weight: 700; }
 .kb-ed-trow.is-closed .kb-ed-ttitle { color: var(--text-2); }
 .kb-ed-trow.is-open .kb-ed-ttitle[title] { cursor: text; }
-.kb-ed-tren { flex: 1; min-width: 0; }
+.kb-ed-tren { flex: 1 1 auto; width: auto; min-width: 0; field-sizing: content; }
 .kb-ed-tflag, .kb-ed-tbell { flex: none; display: grid; color: var(--danger); }
 .kb-ed-tbell { color: var(--text-3); }
 .kb-ed-tflag svg, .kb-ed-tbell svg { width: 13px; height: 13px; }
@@ -1062,7 +1066,8 @@ span.kb-ed-file-name { cursor: default; }
   .kb-ed-foot { position: sticky; bottom: 0; z-index: 3; padding: 10px 16px; gap: 8px; }
   /* the tree as in the mockup: who / due / done-of hide, deep rows indent less, an open row uses the width */
   .kb-ed-rowmeta { display: none; }
-  .kb-ed-trow { --step: 14px; gap: 6px; padding-right: 8px; }
+  .kb-ed-trow { --step: 14px; padding-right: 8px; }
+  .kb-ed-trow, .kb-ed-tmain, .kb-ed-tmeta { column-gap: 6px; }
   .kb-ed-tst { min-width: 0; }
   .kb-ed-ttitle { overflow-wrap: break-word; }
   .kb-ed-tedit { margin: 0 0 10px; padding: 12px; }

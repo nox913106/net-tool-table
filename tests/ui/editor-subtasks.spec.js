@@ -348,6 +348,35 @@ bothVersions(vue => {
     await expect.poll(async () => (await api.subs(c))[s].status).toBe('ongoing');
   });
 
+  // What a row says beside its title (overdue, who, due, ⋯) used to come off the title's width, down to one character to a line
+  for (const [width, height] of [[1920, 940], [1024, 768], [390, 844]]) test(`a title has room beside what else the row says, ${width} wide`, async ({ page, api, name }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, { 'kb-fold-closed': false });
+    const c = await api.card(name), full = { status: 'ongoing', priority: 'high', due_at: day(-62), assignee: 'boss', remind: 1440 };
+    const a = await api.sub(c, 'B. FW-5220 汰換 → FW-3410 ×2（HA A-S）', full);
+    const b = await api.sub(c, 'B1 FW-5220 介面盤點與收容規劃', { ...full, parent: a });
+    const d = await api.sub(c, '第三層的介面盤點與收容規劃', { ...full, parent: b });
+    const e = await api.sub(c, '短', full);
+    const ed = await openEditor(page, name);
+    await at(ed, `chev:${b}`).click();
+    await expect(rows(ed)).toHaveCount(4);
+    const lines = id => row(ed, id).locator('.kb-ed-ttitle').evaluate(t => { const r = document.createRange(); r.selectNodeContents(t); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; });
+    const inside = () => rows(ed).evaluateAll(all => all.every(r => [...r.querySelectorAll('*')].every(x => x.getBoundingClientRect().right <= r.getBoundingClientRect().right + 1)));
+    for (const open of [null, a, b, d]) {
+      if (open) await row(ed, open).locator('.kb-ed-tst').click();
+      if (open) await expect(row(ed, open)).toHaveClass(/is-open/);
+      for (const id of [a, b, d]) expect(await lines(id), `lines of ${id}, open ${open}`).toBeLessThanOrEqual(width < 500 ? 3 : 2);
+      expect(await lines(e)).toBe(1);
+      expect(await inside(), 'nothing sticks out').toBe(true);
+    }
+    const said = row(ed, d).locator('.kb-ed-tlate');
+    await expect(said).toHaveText('逾期 62 天');
+    await expect(said).toBeInViewport({ ratio: 1 });
+    // Renaming: the box is as wide as the title was
+    await at(ed, `title:${d}`).click();
+    expect((await at(ed, `ren:${d}`).boundingBox()).width).toBeGreaterThan(width < 500 ? 120 : 190);
+  });
+
   test('the column follows what is remembered: 已完成的主項收合', async ({ page, api, name }) => {
     await start(page, { 'kb-fold-closed': false });
     const c = await api.card(name), a = await api.sub(c, '甲', { status: 'complete' });
