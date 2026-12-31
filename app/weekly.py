@@ -312,7 +312,7 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
             fresh = (x is None and card_new) or (added and card_new)
             # ---- 規劃中
             plan = None
-            if held and not changed and not hot and (fresh or why):
+            if held and not changed and not hot and not late and (fresh or why):
                 plan = "hold"
             elif fresh and not hot and e["status"] == "new" and not e["start"] and not e["due"] and not any(minutes.get(q) for q in (k, *(z["id"] for z in under))) \
                     and all(q["status"] == "new" and not day_of(q["start_at"]) and not day_of(q["due_at"]) for q in under):

@@ -112,6 +112,15 @@ def test_all_of_it_on_hold_is_one_line(server, owner):
     assert lists == {amy: ["講師"], card: ["停辦"]}
 
 
+def test_a_card_on_hold_with_something_late_in_it_is_not_put_away(server, owner):
+    """Its dates come from below, so it is late with its subtask. That one is talked about, the other one is put away."""
+    card = owner.card("延宕", kind="project")
+    owner.sub(card, "逾期的", status="onhold", due_at="2025-03-03T00:00:00")
+    owner.sub(card, "以後的", status="onhold", start_at=f"{on(1)}T01:00:00")
+    older(server, card)
+    assert mine(owner, card) == {"changed": [], "new": [], "next": [], "plan": ["以後的"], "hot": ["逾期的"]}
+
+
 def test_late_or_changed_stays_where_it_is(server, owner):
     late = owner.card("過期的", status="onhold", due_at="2025-03-03T00:00:00")
     older(server, late)
