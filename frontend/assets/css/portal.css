@@ -2264,7 +2264,9 @@ button.kb-nav-st:hover { background: var(--surface-hover); }
 .pj-tab { padding: 8px 16px; border: 1px solid transparent; border-bottom: 0; background: none; cursor: pointer; color: var(--text-2); font: inherit; }
 .pj-tab[aria-selected="true"] { border-color: var(--border); background: var(--surface); color: var(--text); font-weight: 700; margin-bottom: -1px; }
 .pj-pane .hint { margin-bottom: 8px; }
-.pj-kb { grid-auto-columns: minmax(200px, 1fr); }
+.pj-kb { --pj-col: 200px; grid-auto-columns: minmax(var(--pj-col), 1fr); }
+.pj-kb > .kb-col-empty { cursor: default; }
+@media (min-width: 1200px) { .pj-kb { --pj-col: 160px; } }   /* its six columns fit beside the side bar */
 .pj-item { cursor: pointer; }
 .pj-phase { color: var(--proj); }
 @media (max-width: 720px) { .pj-mw { grid-template-columns: 48px minmax(0, 1fr); } .pj-mw-when, .pj-mw .pj-st { grid-column: 2; } .pj-mw .pj-st { justify-self: start; } }

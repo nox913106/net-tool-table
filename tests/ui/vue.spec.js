@@ -80,7 +80,7 @@ test('the pages keep to the content rules of nginx', async ({ page, api, name })
   await expect(page.locator('.vue-page .users-row').nth(1)).toBeVisible();
   expect(await page.evaluate(() => window.refused)).toEqual([]);
   await page.goto('/dashboard?rotate=1');
-  await expect(page.locator('#front > .vue-page .dash-total')).toHaveCount(7);
+  await expect(page.locator('#front > .vue-page .dash-total')).toHaveCount(8);
   expect(await page.evaluate(() => window.refused)).toEqual([]);
   await page.goto('/link?code=NONE');
   await expect(page.locator('#front > .vue-page .login-brand h1')).toHaveText('無法連結');

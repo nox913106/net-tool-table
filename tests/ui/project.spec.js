@@ -107,7 +107,18 @@ for (const vue of [true, false]) {
       return [b.x + b.width / 2, b.y + Math.min(b.height / 2, 40)];
     };
     const take = async (page, x) => { await expect(() => x.scrollIntoViewIfNeeded({ timeout: 1000 })).toPass(); await page.mouse.move(...await mid(page, x)); await page.mouse.down(); };
-    const over = async (page, k) => { const at = await mid(page, col(page, k)); await page.mouse.move(...at, { steps: 8 }); await page.mouse.move(at[0] + 2, at[1] + 2); await expect(col(page, k)).toHaveClass(/drop-over/); };
+    // A real browser says "dragover" again and again while the pointer rests. This one only when it moves within one element, so it moves on
+    // until the column has noticed.
+    const over = async (page, k) => {
+      const at = await mid(page, col(page, k));
+      await page.mouse.move(...at, { steps: 8 });
+      let n = 0;
+      await expect(async () => {
+        n += 1;
+        await page.mouse.move(at[0] + (n % 5), at[1] + 2);
+        await expect(col(page, k)).toHaveClass(/drop-over/, { timeout: 200 });
+      }).toPass({ timeout: 7000 });
+    };
     const drag = async (page, x, k) => { await take(page, x); await over(page, k); await page.mouse.up(); await expect(page.locator('body')).not.toHaveClass(/kb-is-dragging/); };
 
     test.describe('its head', () => {
@@ -354,6 +365,20 @@ for (const vue of [true, false]) {
         await expect(col(page, 'pending').locator('.kb-empty')).toHaveText('拖曳到這裡');
         await expect(page.locator('.pj-legend .help-tip')).toHaveCount(5);
         await expect(page.locator('.pj-pane > .hint')).toContainText('拖到其他欄改狀態');
+      });
+
+      test('every column fits on the screen; an empty one is a strip that takes a card', async ({ page }) => {
+        const s = await open(page, { tab: '專案看板', on: { 'PUT /api/tasks/10/comments/5/task': q => { s.rows = s.rows.map(r => r.id === 5 ? { ...r, ...q.postDataJSON() } : r); return { ok: true }; } } });
+        const box = page.locator('.pj-kb'), width = async k => Math.round((await col(page, k).boundingBox()).width);
+        expect(await box.evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
+        onlyVue(vue, 'the page before Vue has columns of one width');
+        expect(await width('planning')).toBe(52);
+        await expect(col(page, 'planning')).toHaveAttribute('title', 'Planning（規劃中）');
+        await drag(page, item(page, '標示'), 'planning');
+        await expect(names(page, 'planning')).toHaveText(['標示']);
+        expect(s.sent).toEqual([['PUT /api/tasks/10/comments/5/task', { status: 'planning' }]]);
+        await expect.poll(() => width('planning')).toBeGreaterThan(150);
+        expect(await box.evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
       });
 
       test('the prefix the project has chosen', async ({ page }) => {

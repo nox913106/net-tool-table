@@ -40,6 +40,10 @@ const items = computed(() => {
 const cols = computed(() => ['planning', 'new', 'ongoing', 'pending', 'onhold', 'complete'].map(key => ({ key, ...st(key),
   items: items.value.filter(x => column(x.status) === key) })));
 
+/** Empty columns are strips, as on the main board, so that the others fit on the screen; a card can be dropped on a strip. */
+const strip = c => !c.items.length && items.value.length > 0;
+const grid = computed(() => (cols.value.some(strip) ? cols.value.map(c => (strip(c) ? '52px' : 'minmax(var(--pj-col), 1fr)')).join(' ') : ''));
+
 // ------------------------------------------------------------------ dragging
 function start(e, x) {
   e.dataTransfer.setData('text/plain', x.key);
@@ -95,8 +99,9 @@ keepFocus(box);
     <span><span class="kb-chip pj-sum">{{ _t('摘要') }}</span><HelpTip :text="TIP.summary" /></span>
     <span><span class="kb-chip">{{ _t('一般卡') }}</span><HelpTip :text="TIP.ops" /></span>
   </div>
-  <div ref="box" class="kb pj-kb">
-    <section v-for="c in cols" :key="c.key" class="kb-col" :class="{ 'drop-over': over === c.key }" :style="{ '--st': c.color }" :data-status="c.key"
+  <div ref="box" class="kb pj-kb" :style="{ gridTemplateColumns: grid }">
+    <section v-for="c in cols" :key="c.key" class="kb-col" :class="{ 'drop-over': over === c.key, 'kb-col-empty': strip(c) }" :style="{ '--st': c.color }" :data-status="c.key"
+      :title="strip(c) ? `${c.label}${c.zh ? `（${c.zh}）` : ''}` : null"
       @dragover.prevent="over = c.key" @dragleave="leave($event, c.key)" @drop.prevent="drop($event, c.key)">
       <header class="kb-col-head">
         <span class="kb-dot" /><span class="kb-name"><strong>{{ c.label }}</strong><span class="kb-zh">{{ c.zh }}</span></span>

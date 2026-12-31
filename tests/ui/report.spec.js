@@ -209,7 +209,7 @@ bothVersions(vue => {
     await search.fill('');
     await expect(people(page).locator('.kb-exp-name input:checked')).toHaveCount(2);
     await people(page).locator('.kb-exp-st', { hasText: '進行中' }).locator('input').check();
-    await expect(people(page).locator('.kb-exp-st')).toHaveCount(7);
+    await expect(people(page).locator('.kb-exp-st')).toHaveCount(8);
     await people(page).locator('.segmented').getByRole('button', { name: '專案' }).click();
     await people(page).locator('.switch').click();
     await go.click();

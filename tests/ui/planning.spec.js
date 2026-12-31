@@ -47,7 +47,7 @@ test.describe('a card that is there already', () => {
     await page.goto('/#/weekly');
     await expect(page.locator('.wk-sec', { hasText: '規劃中' })).toContainText('狀態是「規劃中」的項目');
     for (const x of await page.locator('.wk-main .wk-fold[aria-expanded="false"]').all()) await x.click();              // several are one line until it is opened
-    await expect(page.locator('.wk-main .wk-row', { hasText: name })).toContainText('規劃中');
+    await expect(page.locator('.wk-main .wk-row:not(.wk-fold)', { hasText: name })).toContainText('規劃中');       // the line of several names them too
     expect(await page.locator('.wk-main').evaluate((m, t) => {                      // under that heading, and under no other
       let head = ''; const under = [];
       for (const x of m.querySelectorAll('.wk-sec, .wk-row')) { if (x.matches('.wk-sec')) head = x.textContent.slice(0, 3); else if (x.textContent.includes(t)) under.push(head); }
