@@ -1,6 +1,6 @@
 /* IPMS — task board: what the card editor and the task window made with Vue (ui/src/editor, ui/src/window) use of these files. They must not import them
    themselves: the build would put a second copy of them, with a state of its own, into its file. What changes while the page is open is read through a getter. */
-import { afterPress, canceledAbove, CLOSED, confirmClosing, DOT, holdBelow, holding, holdSubs, ime, isSummary, knownTags, meInfo, now, openBelow, openSubs, pad, PRIORITIES, REMINDS,
+import { afterPress, canceledAbove, CLOSED, confirmClosing, DOT, alongBelow, choosing, alongSubs, ime, isSummary, knownTags, meInfo, now, openBelow, openSubs, pad, PRIORITIES, REMINDS,
   REPEATS, SEP, STATUS, STATUSES, stName, SUMMARY_HINT, tagColor, tagFilter, tasks, UNIT, WEEK } from './board-core.js';
 import { blockedText, dayDiff, fmt, fmtMin, fmtMoment, hm, isoDay, nextDue, parse, remindMoment, repeatText, timing } from './board-dates.js';
 import { assignProjects, changed, deleteCard, find, historyText, isProject, load, openTask, otherPms, remember, reread, save } from './board-data.js';
@@ -25,7 +25,7 @@ export const editorKit = () => (kit ||= {
   // as people read them
   baselineText, blockedText, dayDiff, dayNum, fmt, fmtMin, fmtMoment, historyText, hm, isoDay, logDate, logText, nextDue, now, pad, parse, remindMoment, repeatText, showVal, stName, statusText: stText, subValue, timing,
   // saving, questions, menus, the keyboard
-  afterDelete, afterPress, askBox, askDeleteComment, askDeleteSub, askPermission, canceledAbove, canMoveSub, confirmClosing, holdBelow, holding, holdSubs, depsOut, fieldSaver, ime, leaving, menuButton, movePicker,
+  afterDelete, afterPress, askBox, askDeleteComment, askDeleteSub, askPermission, canceledAbove, canMoveSub, confirmClosing, alongBelow, choosing, alongSubs, depsOut, fieldSaver, ime, leaving, menuButton, movePicker,
   openBelow, refocus, scheduleBlock, scheduleText, subtaskSaver, tabInside, timerOff, toCard,
   // files
   attachFiles, extOf, localItem, openFile, pendingFile, pickFiles, sizeText, thumbs, uploadFile, viewImages,

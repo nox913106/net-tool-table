@@ -3,7 +3,7 @@ const { test, expect, bothVersions, onlyVue, fits } = require('./app');
 
 test.use({ who: null });
 
-const SHOWN = ['overdue', 'new', 'ongoing', 'pending', 'onhold', 'complete', 'canceled'];
+const SHOWN = ['overdue', 'planning', 'new', 'ongoing', 'pending', 'onhold', 'complete', 'canceled'];
 const counts = c => Object.fromEntries(SHOWN.map(s => [s, c[s] || 0]));
 const due = (overdue = 0, today = 0, soon = 0, week = 0) => ({ overdue, today, soon, week });
 const sum = c => Object.values(c).reduce((a, b) => a + b, 0);
@@ -12,7 +12,7 @@ function dept(department, people, trend = null) {
   const totals = Object.fromEntries(SHOWN.map(s => [s, people.reduce((a, p) => a + p.counts[s], 0)]));
   return { department, label: department, people, totals, total: sum(totals), due: Object.fromEntries(Object.keys(due()).map(k => [k, people.reduce((a, p) => a + p.due[k], 0)])), trend };
 }
-const rising = Object.fromEntries(SHOWN.map((s, i) => [s, [null, 1, 2, 3 + (i % 2 ? 2 : 0), 3]]));
+const rising = Object.fromEntries(SHOWN.map(s => [s, [null, 1, 2, ['new', 'pending', 'complete'].includes(s) ? 5 : 3, 3]]));
 
 /** What the server answers, with two departments and two projects. */
 function answer(change = {}) {
@@ -62,7 +62,7 @@ bothVersions(vue => {
     await openWall(page);
     await expect(page.locator('#dash-title')).toHaveText('IPMS · 任務進度');
     await expect(page).toHaveTitle('任務進度 · IPMS');
-    await expect(page.locator('.dash-total')).toHaveCount(7);
+    await expect(page.locator('.dash-total')).toHaveCount(8);
     await expect(tile(page, '進行中').locator('.dash-total-n')).toHaveText('4');
     await expect(tile(page, '進行中').locator('svg.dash-spark')).toHaveCount(1);
     await expect(tile(page, '新建').locator('.dash-delta')).toHaveText('▼ 比上週 -2');
@@ -256,7 +256,7 @@ bothVersions(vue => {
     await expect(page.locator('#dash-main')).toContainText('公開進度看板已被管理員關閉');
     s.now = answer();                                                      // the same numbers as before
     await s.next();
-    await expect(page.locator('.dash-total')).toHaveCount(7);
+    await expect(page.locator('.dash-total')).toHaveCount(8);
     await expect(page.locator('.dash-rotor')).toBeVisible();
   });
 
@@ -280,7 +280,7 @@ bothVersions(vue => {
 
   test('the wall button, the theme, and the page of this server without an account', async ({ page }) => {
     await page.goto('/dashboard');
-    await expect(page.locator('.dash-total')).toHaveCount(7);                 // the real answer of the test server
+    await expect(page.locator('.dash-total')).toHaveCount(8);                 // the real answer of the test server
     await expect(page.locator('#dash-login')).toBeVisible();
     await expect(page.locator('#dash-login')).toHaveAttribute('href', '/');
     const was = await page.locator('html').getAttribute('data-theme');

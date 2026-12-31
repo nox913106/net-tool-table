@@ -32,6 +32,7 @@ export const afterPress = fn => {
 export const STATUSES = [
   { key: 'recurring', label: 'Recurring', zh: _tc('status', '週期工作'), color: '#14b8a6' },
   { key: 'overdue', label: 'Overdue', zh: _tc('status', '過期未結案'), color: '#e11d48' },
+  { key: 'planning', label: 'Planning', zh: _tc('status', '規劃中'), color: '#4f46e5' },
   { key: 'new', label: 'New', zh: _tc('status', '新建'), color: '#64748b' },
   { key: 'ongoing', label: 'On going', zh: _tc('status', '進行中'), color: '#3b82f6' },
   { key: 'pending', label: 'Pending', zh: _tc('status', '待確認'), color: '#f59e0b' },
@@ -135,14 +136,16 @@ export function confirmClosing(status, title, n) {
 }
 /** still open under an item, at every level (kids: id → the items right below; st: an item's status) */
 export const openBelow = (kids, id, st) => kids(id).reduce((n, k) => n + !CLOSED.has(st(k) || 'new') + openBelow(kids, k.id, st), 0);
-/** What 暫緩 can take along: still open below and not on hold yet; under a card, or under an item (kids, st as for openBelow) */
-export const holdSubs = t => [...(t.subtasks?.items || []), ...(t.subtasks?.below || [])].filter(s => !CLOSED.has(s.status) && s.status !== 'onhold').length;
-export const holdBelow = (kids, id, st) => openBelow(kids, id, k => (st(k) === 'onhold' ? 'complete' : st(k)));
-/** A status was chosen. 暫緩 with n of those below: asks whether they go along (ui/src/report/AskHold.vue). go(more): change it, `more` is sent with it;
- *  no(): it stays as it is. was: the status now; 暫緩 chosen once more is about those below only. item: a subtask, not a card. */
-export function holding(status, was, title, n, go, { item = false, no = () => {} } = {}) {
+/** The statuses that can take what is below along, when one says so (closing always does) */
+export const TAKES = new Set(['onhold', 'planning']);
+/** What such a status can take along: still open below and not at it yet; under a card, or under an item (kids, st as for openBelow) */
+export const alongSubs = (t, status) => (TAKES.has(status) ? [...(t.subtasks?.items || []), ...(t.subtasks?.below || [])].filter(s => !CLOSED.has(s.status) && s.status !== status).length : 0);
+export const alongBelow = (kids, id, st, status) => (TAKES.has(status) ? openBelow(kids, id, k => (st(k) === status ? 'complete' : st(k))) : 0);
+/** A status was chosen. One of TAKES with n of those below: asks whether they go along (ui/src/report/AskAlong.vue). go(more): change it, `more` is sent
+ *  with it; no(): it stays as it is. was: the status now; the same chosen once more is about those below only. item: a subtask, not a card. */
+export function choosing(status, was, title, n, go, { item = false, no = () => {} } = {}) {
   const answer = a => (a == null ? no() : go(a ? { below: true } : {}));
-  if (status === 'onhold' && n && vue('askHold', { title, n, item, held: was === status, answer })) return undefined;
+  if (TAKES.has(status) && n && vue('askAlong', { status, title, n, item, same: was === status, answer })) return undefined;
   return status === was ? undefined : go({});
 }
 /** An item under something canceled cannot be open: what is above it has to change first. above: the statuses of

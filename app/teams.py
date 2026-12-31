@@ -188,7 +188,7 @@ T = {   # (zh, en)
     "project_id": ("歸屬專案", "Project"), "description": ("說明", "Description"), "deps": ("前置任務", "Predecessors"),
     "win": ("時段", "Window"), "assignee_id": ("負責人", "Owner"), "assignee": ("負責人", "Owner"), "body": ("說明", "Description"),
 }
-STATUS = {"recurring": ("週期工作", "Recurring"), "overdue": ("過期未結案", "Overdue"), "new": ("新建", "New"), "ongoing": ("進行中", "On going"),
+STATUS = {"recurring": ("週期工作", "Recurring"), "overdue": ("過期未結案", "Overdue"), "planning": ("規劃中", "Planning"), "new": ("新建", "New"), "ongoing": ("進行中", "On going"),
           "pending": ("待確認", "Pending"), "onhold": ("暫緩", "On hold"), "complete": ("完成", "Complete"), "canceled": ("取消", "Canceled")}
 PRIORITY = {"low": ("低", "Low"), "normal": ("一般", "Normal"), "high": ("高", "High")}
 WORDS = {

@@ -12,17 +12,17 @@ const WHY = { gone: _t('已經不在看板上'), history: _t('歷史案件，已
 const nameOf = k => kit.stName(kit.STATUSES.find(s => s.key === k) || kit.STATUSES[0]);
 
 const to = ref(null), below = ref(true), off = reactive(new Set());
-const closing = computed(() => kit.CLOSED.has(to.value)), holds = computed(() => to.value === 'onhold');
+const closing = computed(() => kit.CLOSED.has(to.value)), takes = computed(() => kit.TAKES.has(to.value));
 /** how many below a card would change with it */
-const along = c => (closing.value ? kit.openSubs(c) : holds.value ? kit.holdSubs(c) : 0);
-const stays = c => (c.history ? 'history' : c.can_edit === false ? 'readonly' : c.status === to.value && !(below.value && holds.value && along(c)) ? 'same' : null);
+const along = c => (closing.value ? kit.openSubs(c) : kit.alongSubs(c, to.value));
+const stays = c => (c.history ? 'history' : c.can_edit === false ? 'readonly' : c.status === to.value && !(below.value && takes.value && along(c)) ? 'same' : null);
 const rows = computed(() => props.cards.map(c => ({ c, why: stays(c) })).sort((a, b) => !!a.why - !!b.why));
 const free = computed(() => rows.value.filter(r => !r.why).map(r => r.c));
 const going = computed(() => free.value.filter(c => !off.has(c.id)));
 const subs = computed(() => going.value.reduce((n, c) => n + along(c), 0));
-const maySubs = computed(() => (holds.value ? props.cards.filter(c => !['history', 'readonly'].includes(stays(c)) && !off.has(c.id)).reduce((n, c) => n + along(c), 0) : 0));      // also of cards that are on hold already
+const maySubs = computed(() => (takes.value ? props.cards.filter(c => !['history', 'readonly'].includes(stays(c)) && !off.has(c.id)).reduce((n, c) => n + along(c), 0) : 0));      // also of cards that have this status already
 const again = computed(() => (to.value === 'complete' ? going.value.filter(c => c.repeat).length : 0));
-const follow = computed(() => !!to.value && !closing.value && !holds.value && going.value.some(kit.isSummary));
+const follow = computed(() => !!to.value && !closing.value && !takes.value && going.value.some(kit.isSummary));
 const tick = (id, on) => { if (on) off.delete(id); else off.add(id); };
 const all = computed(() => free.value.every(c => !off.has(c.id)));
 const tickAll = on => free.value.forEach(c => tick(c.id, on));
@@ -33,7 +33,7 @@ async function run() {
   if (!going.value.length || busy.value) return;
   busy.value = true;
   try {
-    const r = await props.put(going.value.map(c => c.id), to.value, holds.value && below.value);
+    const r = await props.put(going.value.map(c => c.id), to.value, takes.value && below.value);
     if (!r.skipped.length) { toast(said(r)); props.done(); props.end(); return; }
     made.value = r;
     await nextTick();
@@ -57,7 +57,7 @@ function close() {
         <div class="kb-into-list kb-to">
           <label v-for="s in CHOICES" :key="s.key" class="kb-into-p" :style="{ '--st': s.color }"><input v-model="to" type="radio" name="kb-to" :value="s.key"><i class="kb-dot" /><span>{{ kit.stName(s) }}</span></label>
         </div>
-        <label v-if="maySubs" class="kb-into-p kb-to-below"><input v-model="below" type="checkbox"><span>{{ _t('沒完成的子任務也一起暫緩（{0} 個）', maySubs) }}</span></label>
+        <label v-if="maySubs" class="kb-into-p kb-to-below"><input v-model="below" type="checkbox"><span>{{ to === 'onhold' ? _t('沒完成的子任務也一起暫緩（{0} 個）', maySubs) : _t('沒完成的子任務也一起改成規劃中（{0} 個）', maySubs) }}</span></label>
         <p v-if="closing && subs" class="kb-into-pm" role="note"><Icon name="alert" /><span>{{ _t('底下 {0} 個沒結案的子任務會一起改成「{1}」。', subs, nameOf(to)) }}</span></p>
         <p v-if="again" class="hint">{{ _t('其中 {0} 張是週期工作，完成後會自動排入下一次。', again) }}</p>
         <p v-if="follow" class="hint">{{ _t('有子任務的卡片，之後子任務有變動時，狀態會再依子任務自動更新。') }}</p>

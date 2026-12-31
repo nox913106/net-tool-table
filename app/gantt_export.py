@@ -19,9 +19,9 @@ from xml.sax.saxutils import escape
 
 from .i18n import tr
 
-STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
+STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "planning": "規劃中", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
-COLOR = {"recurring": "14B8A6", "overdue": "E11D48", "new": "94A3B8", "ongoing": "3B82F6", "pending": "F59E0B",
+COLOR = {"recurring": "14B8A6", "overdue": "E11D48", "planning": "4F46E5", "new": "94A3B8", "ongoing": "3B82F6", "pending": "F59E0B",
          "onhold": "A855F7", "complete": "10B981", "canceled": "CBD5E1"}
 CLOSED = ("complete", "canceled")
 

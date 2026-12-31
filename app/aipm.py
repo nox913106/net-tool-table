@@ -226,7 +226,7 @@ def signals(items: List[Dict], today: date) -> List[Dict]:
             add(it, "blocked", "high", f"卡住{f' {(today - since).days} 天' if since else ''}：{it['blocked']}")
         if it.get("milestone") and it["due"] and 0 <= (it["due"] - today).days <= 7:
             add(it, "milestone", "medium", f"里程碑 {A._md(it['due'])}（{(it['due'] - today).days} 天後）")
-        if not leaf:
+        if not leaf or it["status"] == "planning":                # 規劃中: only written down, nothing has to be filled in yet
             continue
         if it["status"] == "ongoing" and it.get("last_act") and (today - it["last_act"]).days >= STALE_DAYS:
             add(it, "stale", "medium", f"進行中但 {(today - it['last_act']).days} 天沒有任何更新")
@@ -271,7 +271,7 @@ SCHEMA = """請只輸出一個 JSON 物件（不要 Markdown 圍欄、不要其�
  "proposals": [{"action": "append_note|add_subtask|set_dates|set_status|set_assignee|set_priority|set_blocked",
                 "code": "要改的項目編號（add_subtask 時是上層項目）", "title": "add_subtask 的新工作名稱",
                 "text": "append_note 要補進說明的內容（驗收條件、截圖清單、注意事項…，可多行）／add_subtask 的做法說明／set_blocked 的原因",
-                "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "status": "new|ongoing|pending|onhold|complete|canceled",
+                "start": "YYYY-MM-DD", "due": "YYYY-MM-DD", "status": "planning|new|ongoing|pending|onhold|complete|canceled",
                 "assignee": "帳號", "priority": "high|normal|low", "reason": "為什麼要這樣改"}],
  "tracking": [{"code": "項目編號", "title": "要追蹤的事", "detail": "追什麼、問誰、什麼時候", "due": "YYYY-MM-DD 或空"}],
  "resolve": [已經完成、不用再追的「待追蹤事項」id 數字]
@@ -461,7 +461,7 @@ def normalize(raw: Dict, snap: Dict) -> Dict:
             act["old"] = {"start": it["start"].isoformat() if it["start"] else None, "due": it["due"].isoformat() if it["due"] else None}
             title = f"{c} 日期改為 {act['start'] or '—'} → {act['due'] or '—'}"
         elif a == "set_status":
-            if pr.get("status") not in ("new", "ongoing", "pending", "onhold", "complete", "canceled") or pr["status"] == it["status"]:
+            if pr.get("status") not in ("planning", "new", "ongoing", "pending", "onhold", "complete", "canceled") or pr["status"] == it["status"]:
                 continue
             act.update(status=pr["status"], old=it["status"])
             title = f"{c} 狀態改為 {A.ZH.get(pr['status'], pr['status'])}"
@@ -1035,7 +1035,7 @@ async def tick():
         projects = await _rows(db, """SELECT t.id, t.title, t.owner_id, r.last_at, r.seen_update, r.patrol_day,
                                              (SELECT MAX(x.updated_at) FROM tasks x WHERE x.id = t.id OR x.project_id = t.id) AS changed
                                       FROM tasks t LEFT JOIN aipm_runs r ON r.card_id = t.id
-                                      WHERE t.kind = 'project' AND t.status NOT IN ('complete', 'canceled', 'onhold')""")
+                                      WHERE t.kind = 'project' AND t.status NOT IN ('complete', 'canceled', 'onhold', 'planning')""")
     finally:
         await db.close()
     for p in projects:

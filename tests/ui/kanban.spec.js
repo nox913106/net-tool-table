@@ -40,8 +40,8 @@ for (const vue of [true, false]) {
     // ---------------------------------------------------------------- columns
     test('columns: in their order, with counts; empty ones are folded and open with a click', async ({ page }) => {
       const s = await open(page);
-      await expect(page.locator('.kb-col .kb-name strong')).toHaveText(['Recurring', 'New', 'On going', 'Pending', 'On hold', 'Complete', 'Canceled']);      // no Overdue: nothing is in it
-      await expect(page.locator('.kb-col .kb-count')).toHaveText(['1', '1', '3', '1', '0', '1', '0']);
+      await expect(page.locator('.kb-col .kb-name strong')).toHaveText(['Recurring', 'Planning', 'New', 'On going', 'Pending', 'On hold', 'Complete', 'Canceled']);      // no Overdue: nothing is in it
+      await expect(page.locator('.kb-col .kb-count')).toHaveText(['1', '0', '1', '3', '1', '0', '1', '0']);
       await expect(names(page, 'ongoing')).toHaveText(['換機櫃', '盤點交換器', '機房搬遷']);
       await expect(col(page, 'onhold')).toHaveClass(/kb-col-empty/);
       await expect(col(page, 'onhold')).toHaveAttribute('title', 'On hold（暫緩）：沒有卡片，點一下展開');
@@ -76,7 +76,7 @@ for (const vue of [true, false]) {
       const s = await open(page);
       const sw = page.locator('.board-tools .switch', { hasText: '隱藏完成／取消' });
       await sw.click();
-      await expect(page.locator('.kb-col .kb-name strong')).toHaveText(['Recurring', 'New', 'On going', 'Pending', 'On hold']);
+      await expect(page.locator('.kb-col .kb-name strong')).toHaveText(['Recurring', 'Planning', 'New', 'On going', 'Pending', 'On hold']);
       await expect.poll(() => s.kept['board-hide-closed']).toBe(true);
       await sw.click();
       await expect(col(page, 'complete')).toHaveCount(1);
@@ -299,7 +299,7 @@ for (const vue of [true, false]) {
       await expect(lane(page, 3).locator('small')).toHaveText('工程部 · 下級');
       await expect(cell(page, 2, 'ongoing').locator('.kb-card')).toHaveCount(2);
       await expect(cell(page, 3, 'ongoing').locator('.kb-card')).toHaveCount(1);
-      await expect(page.locator('.kb-lane-head .kb-count')).toHaveText(['1', '2', '3', '1', '0', '1', '0']);
+      await expect(page.locator('.kb-lane-head .kb-count')).toHaveText(['1', '0', '2', '3', '1', '0', '1', '0']);
       await expect(lane(page, 'none').getByRole('button', { name: '新增' })).toHaveCount(0);
       await lane(page, 4).getByRole('button', { name: '新增' }).click();
       await expect(page.locator('.modal:not([hidden])')).toContainText('測試乙');              // already the assignee
@@ -371,7 +371,25 @@ for (const vue of [true, false]) {
       expect(s.sent.map(x => x[1].moved)).toEqual([5, 6]);
     });
 
+    if (vue) test('by person: a column nobody has a card in is narrow, takes a card, and is as wide as the others then', async ({ page }) => {
+      const s = await open(page), head = k => page.locator('.kb-lane-head .kb-lane-col').nth(['recurring', 'planning', 'new'].indexOf(k));
+      await layout(page, '依人員');
+      const width = async at => Math.round((await at.boundingBox()).width);
+      expect([await width(head('planning')), await width(cell(page, 2, 'planning'))]).toEqual([64, 64]);
+      expect(await width(head('new'))).toBeGreaterThanOrEqual(190);
+      await expect(head('planning')).toHaveAttribute('title', 'Planning（規劃中）');
+      await expect(head('planning').locator('.kb-zh')).toBeVisible();
+      await take(page, item(page, '換機櫃'));
+      await over(page, cell(page, 2, 'planning'));
+      await expect(cell(page, 2, 'planning')).toHaveClass(/drop-over/);
+      await drop(page);
+      expect(s.sent).toEqual([['POST /api/tasks/reorder', { status: 'planning', ids: [1], moved: 1 }]]);
+      await expect(cell(page, 2, 'planning').locator('.kb-card')).toHaveCount(1);
+      await expect.poll(() => width(head('planning'))).toBeGreaterThanOrEqual(190);
+      await fits(page);
+    });
     test('by person: a card moves within its row, not into the row of somebody else', async ({ page }) => {
+      if (!vue) await page.setViewportSize({ width: 1700, height: 800 });                  // there an empty column is as wide as the others
       const s = await open(page);
       await layout(page, '依人員');
       await take(page, item(page, '換機櫃'));
@@ -799,6 +817,7 @@ for (const vue of [true, false]) {
       await drop(page);
       await expect(names(page, 'onhold')).toHaveText(['印標籤']);
       expect(s.sent).toHaveLength(1);
+      if (!vue) await page.setViewportSize({ width: 1700, height: 800 });
       await layout(page, '依人員');
       await take(page, item(page, '換機櫃'));
       await over(page, cell(page, 2, 'pending'));

@@ -23,7 +23,7 @@ from .i18n import tr
 from .numbering import child
 from .period import Zone, local_day_of_stamp
 
-ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
+ZH = {"recurring": "週期工作", "overdue": "過期未結案", "planning": "規劃中", "new": "新建", "ongoing": "進行中", "pending": "待確認",
       "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
 CLOSED = ("complete", "canceled")
 KINDS = ("summary", "blocked", "week", "next_week")

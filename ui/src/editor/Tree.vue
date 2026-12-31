@@ -36,7 +36,7 @@ const span = computed(() => {
   return { text: a || b ? `${a ? kit.fmt(a) : '—'} → ${b ? kit.fmt(b) : '—'}` : '—',
     left: left == null ? _t('未設定') : left > 0 ? _t('還有 {0} 天', left) : left === 0 ? _t('今天到期') : _t('已過 {0} 天', -left) };
 });
-const segments = computed(() => ['complete', 'ongoing', 'pending', 'onhold', 'new', 'canceled']
+const segments = computed(() => ['complete', 'ongoing', 'pending', 'onhold', 'new', 'planning', 'canceled']
   .map(k => ({ s: STATUS[k], n: items.value.filter(c => (c.task.status || 'new') === k).length })).filter(x => x.n));
 const said = computed(() => segments.value.map(x => `${kit.stName(x.s)} ${x.n}`).join(kit.SEP));
 const canceled = computed(() => items.value.length - live.value.length);

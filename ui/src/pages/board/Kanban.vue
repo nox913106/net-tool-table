@@ -48,6 +48,9 @@ const left = c => !!lifted.value?.alone && lifted.value.from === c.key;
 const folded = c => !f.lanes && (empty(c) || left(c)) && !(lifted.value && over.value?.key === c.key);
 const unfold = c => { if (folded(c)) opened.add(c.key); };
 const grid = computed(() => (!f.lanes && cols.value.some(folded) ? cols.value.map(c => (folded(c) ? '52px' : 'minmax(var(--kb-col-min), 1fr)')).join(' ') : ''));
+/** By person: a column with no card in any row is narrow (still a place to drop one), so that the others stay on the screen. */
+const thin = c => !c.cards.length;
+const tracks = computed(() => (f.lanes ? { '--kb-lane-cols': cols.value.map(c => (thin(c) ? '64px' : 'var(--kb-lane-w)')).join(' '), '--kb-lane-min': cols.value.reduce((w, c) => w + (thin(c) ? 72 : 198), 210) + 'px' } : {}));
 const wip = c => (CLOSED.has(c.key) || c.key === 'recurring' ? null : kit.wipLevel(c.cards.length));
 
 /** Only one project is shown: a new card belongs to it, else it would be gone as soon as it is there. */
@@ -195,7 +198,7 @@ keepFocus(root);
   </div>
   <p v-if="failed" class="hint">{{ _t('無法讀取資料') }}</p>
   <div ref="root" v-bind="$attrs" class="kb" :class="{ 'kb-full': !small, 'kb-lanes': f.lanes, 'kb-focus': f.focus != null && !f.lanes, 'kb-has-folded': !f.lanes && cols.some(empty), 'is-selecting': selecting }"
-    :style="{ '--kb-cols': cols.length, gridTemplateColumns: grid }" @dragenter="enter($event, !f.lanes && colAt($event.clientX))" @dragover="overBoard" @dragleave="outOf($event)" @drop="dropOnBoard">
+    :style="{ '--kb-cols': cols.length, gridTemplateColumns: grid, ...tracks }" @dragenter="enter($event, !f.lanes && colAt($event.clientX))" @dragover="overBoard" @dragleave="outOf($event)" @drop="dropOnBoard">
     <template v-if="!f.lanes">
       <section v-for="c in cols" :key="c.key" class="kb-col" :class="{ 'kb-col-empty': folded(c), 'kb-drag-folded': left(c) && folded(c), 'drop-over': over?.key === c.key, 'kb-flash': flashCol === c.key }" :style="{ '--st': c.color }" :data-status="c.key" :data-key="c.key"
         :title="empty(c) ? _t('{0}：沒有卡片，點一下展開', stName(c)) : null" :tabindex="empty(c) ? 0 : null" @click="unfold(c)" @keydown.enter.self="unfold(c)" @keydown.space.self="empty(c) && ($event.preventDefault(), unfold(c))">
@@ -224,7 +227,7 @@ keepFocus(root);
     <template v-else>
       <div class="kb-lane kb-lane-head">
         <div class="kb-lane-who"><strong>{{ _t('人員') }}</strong></div>
-        <div v-for="c in cols" :key="c.key" class="kb-lane-col" :style="{ '--st': c.color }"><span class="kb-dot" /><strong>{{ c.label }}</strong><span class="kb-zh">{{ c.zh }}</span><span class="kb-count">{{ c.cards.length }}</span></div>
+        <div v-for="c in cols" :key="c.key" class="kb-lane-col" :class="{ 'is-thin': thin(c) }" :style="{ '--st': c.color }" :title="thin(c) ? `${c.label}${c.zh ? `（${c.zh}）` : ''}` : null"><span class="kb-dot" /><strong v-if="!thin(c) || !c.zh">{{ c.label }}</strong><span class="kb-zh">{{ c.zh }}</span><span class="kb-count">{{ c.cards.length }}</span></div>
       </div>
       <div v-for="r in rows" :key="r.id" class="kb-lane" :class="{ 'has-late': r.late }" :data-person="r.id">
         <div class="kb-lane-who">

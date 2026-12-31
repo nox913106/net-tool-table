@@ -6,7 +6,7 @@ import { useNav } from './nav.js';
 
 const nav = useNav(), { t, kit, items } = nav, { STATUS } = kit;
 const st = computed(() => STATUS[t.value.status] || STATUS.new), sum = computed(() => nav.roll(null));
-const bar = computed(() => ['complete', 'ongoing', 'pending', 'onhold', 'new'].map(key => ({ key, n: items.value.items.filter(c => nav.statusOf(c) === key).length })).filter(x => x.n));
+const bar = computed(() => ['complete', 'ongoing', 'pending', 'onhold', 'new', 'planning'].map(key => ({ key, n: items.value.items.filter(c => nav.statusOf(c) === key).length })).filter(x => x.n));
 const days = f => items.value.items.map(c => nav.view(c, f)).filter(Boolean).sort();
 const from = computed(() => days('start_at')[0] || t.value.start_at), to = computed(() => days('due_at').at(-1) || t.value.due_at);
 </script>

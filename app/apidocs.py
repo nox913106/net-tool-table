@@ -109,10 +109,10 @@ SUMMARY = {
     # 待辦看板
     "GET /api/tasks": "看得到的所有卡片",
     "POST /api/tasks": "新增卡片",
-    "PUT /api/tasks/{task_id}": "修改卡片（只送要改的欄位；可加 if_match {欄位: 上次看到的值}，別人已改過時回 409、不寫入；status 改成 onhold 時加 below: true，底下沒完成的子任務一起暫緩）",
+    "PUT /api/tasks/{task_id}": "修改卡片（只送要改的欄位；可加 if_match {欄位: 上次看到的值}，別人已改過時回 409、不寫入；status 改成 onhold 或 planning 時加 below: true，底下沒完成的子任務一起改）",
     "DELETE /api/tasks/{task_id}": "刪除卡片",
-    "POST /api/tasks/reorder": "拖曳後的欄位與順序（moved：被拖的卡片，只有它會改狀態；回傳這一欄目前的順序；status 是 onhold 時可加 below: true，底下沒完成的子任務一起暫緩）",
-    "POST /api/tasks/status": "一次把多張卡片改成同一個狀態：ids、status（週期工作與過期未結案除外）、below（onhold 時底下沒完成的子任務一起暫緩；結案時一定會一起）；不能改的略過並回傳原因",
+    "POST /api/tasks/reorder": "拖曳後的欄位與順序（moved：被拖的卡片，只有它會改狀態；回傳這一欄目前的順序；status 是 onhold 或 planning 時可加 below: true，底下沒完成的子任務一起改）",
+    "POST /api/tasks/status": "一次把多張卡片改成同一個狀態：ids、status（週期工作與過期未結案除外）、below（onhold、planning 時底下沒完成的子任務一起改；結案時一定會一起）；不能改的略過並回傳原因",
     "POST /api/tasks/sweep": "把過期的單次卡片移到「過期未結案」",
     "POST /api/tasks/{task_id}/complete": "結案（週期工作會排下一次）",
     "POST /api/tasks/{task_id}/blocked": "標記／解除卡住",
@@ -160,7 +160,7 @@ SUMMARY = {
     "POST /api/tasks/export.xlsx": "匯出工作進度報告",
     "POST /api/tasks/import.xlsx": "匯入報告（先預覽，再套用）",
     # 每週回顧
-    "GET /api/weekly": "每週回顧：一週內每個人、每個專案的異動、新建、下週預計、規劃中與要討論的項目（week 為該週任一天）",
+    "GET /api/weekly": "每週回顧：一週內每個人、每個專案的異動、新建、下週預計、規劃中、暫緩與要討論的項目（week 為該週任一天）",
     "GET /api/weekly/mailbook": "週報收件人搜尋：姓名、帳號或信箱（系統帳號＋AD／Entra 的人員與群組、AD 聯絡人，只讀）",
     "POST /api/weekly/export.xlsx": "每週回顧匯出 Excel（一個人、一個專案或全部）",
     # 通知

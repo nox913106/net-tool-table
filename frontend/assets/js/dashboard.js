@@ -15,7 +15,7 @@
   const $ = id => document.getElementById(id);
   const { api, el, svg, tile } = TT;
   const LABEL = {
-    overdue: [_tc('status', '過期未結案'), '#e11d48'], new: [_tc('status', '新建'), '#64748b'], ongoing: [_tc('status', '進行中'), '#3b82f6'],
+    overdue: [_tc('status', '過期未結案'), '#e11d48'], planning: [_tc('status', '規劃中'), '#4f46e5'], new: [_tc('status', '新建'), '#64748b'], ongoing: [_tc('status', '進行中'), '#3b82f6'],
     pending: [_tc('status', '待確認'), '#f59e0b'], onhold: [_tc('status', '暫緩'), '#a855f7'], complete: [_tc('status', '完成'), '#10b981'],
     canceled: [_tc('status', '取消'), '#ef4444'],
   };

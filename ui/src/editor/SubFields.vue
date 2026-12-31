@@ -26,7 +26,7 @@ function setStatus(e) {
   const v = e.target.value, above = [t.value.status, ...th.upward(props.c).slice(1).map(x => x.task?.status)];
   const no = () => { e.target.value = key.value; }, st = k => k.task.status;
   if (kit.canceledAbove(above, v) || !kit.confirmClosing(v, s.value.title, kit.openBelow(th.kidsOf, id, st))) { no(); return; }
-  kit.holding(v, key.value, s.value.title, kit.holdBelow(th.kidsOf, id, st), more => put({ status: v, ...more }, { status: v }), { item: true, no });
+  kit.choosing(v, key.value, s.value.title, kit.alongBelow(th.kidsOf, id, st, v), more => put({ status: v, ...more }, { status: v }), { item: true, no });
 }
 
 // ---- 負責: 指派 / 改派 opens a box that closes when it is left

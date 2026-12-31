@@ -202,7 +202,7 @@ test.describe('many cards', () => {
     const { c } = await tree(api, `${name}-甲`), b = await api.card(`${name}-乙`, { status: 'new' }), out = await api.card(`${name}-丙`), held = await api.card(`${name}-丁`, { status: 'onhold' });
     const d = await pick(page, [c, b, out, held]), sent = sentBy(page);
     await expect(d).toContainText('把 4 張卡片改狀態');
-    await expect(d.locator('input[type=radio]')).toHaveCount(6);                    // not 週期工作, not 過期未結案: those come from the dates
+    await expect(d.locator('input[type=radio]')).toHaveCount(7);                    // not 週期工作, not 過期未結案: those come from the dates
     await expect(button(d, '改狀態')).toBeDisabled();
     await expect(d).toContainText('先選狀態');
     await d.getByRole('radio', { name: /暫緩/ }).check();

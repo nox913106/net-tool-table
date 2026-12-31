@@ -37,7 +37,7 @@ const items = computed(() => {
       r.due_at && (late ? [_t('逾期 {0} 天', today - day(r.due_at)), 'due-overdue'] : [_t('{0} 到期', md(r.due_at))])].filter(Boolean) };
   }), ...cards.filter(t => !shows.has(t.id)).map(t => ({ key: 't:' + t.id, title: t.title, status: t.status, open: () => props.openCard(t), chips: cardChips(t) }))];
 });
-const cols = computed(() => ['new', 'ongoing', 'pending', 'onhold', 'complete'].map(key => ({ key, ...st(key),
+const cols = computed(() => ['planning', 'new', 'ongoing', 'pending', 'onhold', 'complete'].map(key => ({ key, ...st(key),
   items: items.value.filter(x => column(x.status) === key) })));
 
 // ------------------------------------------------------------------ dragging
@@ -78,7 +78,7 @@ function drop(e, status) {
   } else if (kind === 't') {
     const t = props.board.find(+id);
     if (t && !props.board.confirmClosing(status, t.title, props.board.openSubs(t))) return;
-    props.board.holding(status, was, t?.title, t ? props.board.holdSubs(t) : 0, more => send(() => props.board.save(+id, { status, ...more })));
+    props.board.choosing(status, was, t?.title, t ? props.board.alongSubs(t, status) : 0, more => send(() => props.board.save(+id, { status, ...more })));
   }                                                // else something else was dropped here
 }
 

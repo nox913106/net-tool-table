@@ -2,7 +2,7 @@
 /* 每週回顧 (#/weekly): one week per person or per project, for going through it together in a meeting, and for the weekly mail.
    The lists are worked out by the server (app/weekly.py); how they are folded, the mail and the files are in weekly.js (`kit`). */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import { _t, api, cardAt, store, toast, topModal } from '../tt.js';
+import { _t, _tc, api, cardAt, store, toast, topModal } from '../tt.js';
 import Btn from '../parts/Btn.vue';
 import PageHead from '../parts/PageHead.vue';
 import AskExcel from './weekly/AskExcel.vue';
@@ -13,7 +13,7 @@ import Top from './weekly/Top.vue';
 import { S, useWeek } from './weekly/week.js';
 
 const props = defineProps({ board: Object, kit: Object });
-const { zone, range, shift, gid, foldDone, foldNext, foldPlan, planSub } = props.kit;
+const { zone, range, shift, gid, foldDone, foldNext, foldPlan, planSub, holdSub } = props.kit;
 const NARROW = matchMedia('(max-width: 860px)');
 
 // ------------------------------------------------------------------ the week
@@ -115,20 +115,21 @@ watch([at, groups, seen], async () => {
 // ------------------------------------------------------------------ the lists
 const plan = computed(() => {
   const hot = new Set(g.value.hot), chg = foldDone(data.value, g.value.changed.filter(k => !hot.has(k)));
-  return { chg, fresh: g.value.new.filter(k => !hot.has(k)), later: foldPlan(g.value.plan), ...foldNext(data.value, g.value.next, new Set([...g.value.hot, ...g.value.changed, ...g.value.new])) };
+  return { chg, fresh: g.value.new.filter(k => !hot.has(k)), later: foldPlan(g.value.plan.filter(k => !hot.has(k))), held: foldPlan(g.value.hold, 'hold'),
+    ...foldNext(data.value, g.value.next, new Set([...g.value.hot, ...g.value.changed, ...g.value.new])) };
 });
 /** [{ key, title, sub, list }], list: keys of items and folded lines */
 const sections = computed(() => {
-  const w = data.value.week, { chg, fresh, list: next, again, later } = plan.value, above = again ? _t('另有 {0} 項延續，上面已列出', again) : '';
+  const w = data.value.week, { chg, fresh, list: next, again, later, held } = plan.value, above = again ? _t('另有 {0} 項延續，上面已列出', again) : '';
   return [
     { key: 'hot', title: _t('要討論的'), sub: _t('過期、卡住或一再延期'), list: g.value.hot },
     ...(S.hot ? [] : [
       { key: 'changed', title: _t('本週異動'), sub: '', list: chg }, { key: 'new', title: _t('本週新建'), sub: '', list: fresh },
       { key: 'next', title: _t('下週預計'), sub: [next.length ? range(w.next_from, w.next_to) : '', above].filter(Boolean).join('　'), list: next, said: !!above },
-      { key: 'plan', title: _t('規劃中'), sub: planSub(), list: later }]),
+      { key: 'plan', title: _t('規劃中'), sub: planSub(), list: later }, { key: 'hold', title: _tc('status', '暫緩'), sub: holdSub(), list: held }]),
   ].filter(s => s.list.length || s.said);
 });
-const folds = computed(() => S.hot ? [] : [...plan.value.chg, ...plan.value.list, ...plan.value.later].filter(x => x.keys).map(f => gid(g.value) + '|' + f.id));
+const folds = computed(() => S.hot ? [] : [...plan.value.chg, ...plan.value.list, ...plan.value.later, ...plan.value.held].filter(x => x.keys).map(f => gid(g.value) + '|' + f.id));
 const unfolded = computed(() => folds.value.every(x => S.folds.has(x)));
 function foldAll() {
   const off = unfolded.value;

@@ -37,13 +37,13 @@ from .i18n import seeded_name, sys_mark, tr
 from .numbering import TOKEN, child, from_path, to_path
 from .period import Zone, local_day_of_stamp
 
-STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
+STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "planning": "規劃中", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
 PRIORITY = {"low": "低", "normal": "一般", "high": "高"}
 KIND = {"card": "主任務", "sub": "子任務", "collab": "協作", "time": "工時"}   # 工時 = a work log row (report only)
 COLLAB_DONE, COLLAB_OPEN = "完成", "未完成"
 ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")           # characters Excel refuses
-STATUS_FILL = {"recurring": "CCFBF1", "overdue": "FFE4E6", "new": "F1F5F9", "ongoing": "DBEAFE", "pending": "FEF3C7",
+STATUS_FILL = {"recurring": "CCFBF1", "overdue": "FFE4E6", "planning": "E0E7FF", "new": "F1F5F9", "ongoing": "DBEAFE", "pending": "FEF3C7",
                "onhold": "F3E8FF", "complete": "D1FAE5", "canceled": "FEE2E2"}
 HEAD_FILL = PatternFill("solid", fgColor="1E3A8A")
 CARD_FILL = PatternFill("solid", fgColor="EEF2FF")
@@ -419,7 +419,7 @@ def build_report(cards: List[dict], subtasks: Dict[int, list], comments: Dict[in
     else:
         ws["A2"] = _txt(f"製表人：{author or '—'}　　製表時間：{now:%Y-%m-%d %H:%M}　　範圍：{scope_txt}")
     ws["A2"].font = Font(color="475569")
-    order = ["overdue", "ongoing", "pending", "onhold", "new", "recurring", "complete", "canceled"]
+    order = ["overdue", "ongoing", "pending", "onhold", "new", "planning", "recurring", "complete", "canceled"]
     parts = [f"{STATUS_ZH[k]} {tally[k]}" for k in order if tally.get(k)]
     overall = f"整體完成率 {round(done_all / total_all * 100)}%" if total_all else ""
     ws["A3"] = _txt("　".join(x for x in ["／".join(parts), overall, f"逾期 {late_n} 項" if late_n else "",
@@ -795,11 +795,12 @@ WEEKLY_COLS = {                                        # list → [(header, widt
     "changed": ("本週異動", ["本週異動", "目前狀態", "到期"]),
     "new": ("本週新建", ["建立", "目前狀態", "到期"]),
     "next": ("下週預計", ["原因", "目前狀態", "預計日期"]),
-    "plan": ("規劃中", ["建立", "目前狀態", "預計日期"])}
+    "plan": ("規劃中", ["建立", "目前狀態", "預計日期"]),
+    "hold": ("暫緩", ["建立", "目前狀態", "預計日期"])}
 
 
 def add_weekly_sheet(wb, author: str, now: datetime, data: dict, groups: List[dict], who: str, by: str):
-    """Sheet 1 of the 每週回顧 file: per person (or project) 本週異動 / 本週新建 / 下週預計 / 規劃中, worded as on the page
+    """Sheet 1 of the 每週回顧 file: per person (or project) 本週異動 / 本週新建 / 下週預計 / 規劃中 / 暫緩, worded as on the page
     (app/weekly.py). Written in the reader's language, the statuses as they were at the end of the week."""
     from .i18n import lang
     en, w, items = lang() == "en", data["week"], data["items"]
@@ -845,16 +846,19 @@ def add_weekly_sheet(wb, author: str, now: datetime, data: dict, groups: List[di
             for k in g[key]:
                 it = items[k]
                 sep = "; " if en else "；"
-                what = {"changed": sep.join(it["changes"]), "new": it["created"]["on"], "next": it["next_text"], "plan": it["created"]["on"]}[key]
-                if key in ("new", "plan") and it["created"]["by"] and it["created"]["by_id"] != it["lead"]:
+                what = {"changed": sep.join(it["changes"]), "new": it["created"]["on"], "next": it["next_text"]}.get(key, it["created"]["on"])
+                told = key == "plan" and bool(it["changes"])                     # changed in the week: that instead of when it was made
+                if told:
+                    what = sep.join(it["changes"])
+                elif key in ("new", "plan", "hold") and it["created"]["by"] and it["created"]["by_id"] != it["lead"]:
                     what += f" ({it['created']['by']})" if en else f"（{it['created']['by']}）"
-                if it["subs"] and key in ("new", "plan"):
+                if it["subs"] and key in ("new", "plan", "hold"):
                     what += sep + tr("含 {0} 項子任務", it["subs"])
                 if key != "new" and it["hot"]:
-                    what = sep.join(x for x in [what, *it["brief" if key == "changed" else "hot"]] if x)
+                    what = sep.join(x for x in [what, *it["brief" if key == "changed" or told else "hot"]] if x)
                 place = [it["project_title"] if it["project"] and not it["is_project"] else "", it["trail"]]
                 vals = [it["title"], " › ".join(x for x in place if x), (", " if en else "、").join(names[p] for p in it["people"] if p in names),
-                        what, it["status_text"] + ((" ({0})" if en else "（{0}）").format(tr("現在：{0}", it["now"])) if it["now"] else ""), it["span"] if key in ("next", "plan") else it["due_text"]]
+                        what, it["status_text"] + ((" ({0})" if en else "（{0}）").format(tr("現在：{0}", it["now"])) if it["now"] else ""), it["span"] if key in ("next", "plan", "hold") else it["due_text"]]
                 for i, v in enumerate(vals, start=1):
                     c = ws.cell(row=row, column=i, value=_txt(v) or None)
                     c.border = BOX

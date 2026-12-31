@@ -337,7 +337,7 @@ for (const vue of [true, false]) {
         await expect(names(page, 'ongoing')).toHaveText(['佈線施工', '拉線', '年度盤點']);
         await expect(names(page, 'pending')).toHaveText([]);
         await expect(names(page, 'complete')).toHaveText(['規劃', '現勘', '測試', '印標籤']);
-        await expect(page.locator('.pj-kb .kb-count')).toHaveText(['2', '3', '0', '0', '4']);
+        await expect(page.locator('.pj-kb .kb-count')).toHaveText(['0', '2', '3', '0', '0', '4']);
       });
 
       test('what a card says', async ({ page }) => {
@@ -414,7 +414,7 @@ for (const vue of [true, false]) {
       });
 
       // everyday cards in every state the main board knows; 65 has only a milestone below it
-      const STATES = [card(10, '機房搬遷'), daily(60, '卡 new', { status: 'new' }), daily(61, '卡 ongoing'), daily(62, '卡 pending', { status: 'pending' }), daily(63, '卡 onhold', { status: 'onhold' }),
+      const STATES = [card(10, '機房搬遷'), daily(59, '卡 planning', { status: 'planning' }), daily(60, '卡 new', { status: 'new' }), daily(61, '卡 ongoing'), daily(62, '卡 pending', { status: 'pending' }), daily(63, '卡 onhold', { status: 'onhold' }),
         daily(64, '卡 complete', { status: 'complete' }), daily(66, '卡 canceled', { status: 'canceled' }), daily(67, '卡 overdue', { status: 'overdue', due_at: day(-3) }),
         daily(68, '卡 recurring', { status: 'recurring', repeat: 'weekly', repeat_every: 1, due_at: day(4) }), daily(65, '只有里程碑', { subtasks: { total: 1, done: 0, canceled: 0 } })];
       const BELOW = [row(70, 65, null, '簽收', 'new', { milestone: true, due_at: day(6) }), row(71, 10, null, '不做了', 'canceled')];
@@ -423,12 +423,13 @@ for (const vue of [true, false]) {
       test('an everyday card of any status is in one column', async ({ page }) => {
         await states(page);
         const all = await page.evaluate(() => TTBoard.STATUSES.map(s => `卡 ${s.key}`));
-        expect(all).toHaveLength(8);
+        expect(all).toHaveLength(9);
         for (const title of all) await expect(item(page, title), title).toHaveCount(1);
+        await expect(names(page, 'planning')).toHaveText(['卡 planning']);
         await expect(names(page, 'new')).toHaveText(['卡 new']);
         await expect(names(page, 'ongoing')).toHaveText(['卡 ongoing', '卡 overdue', '卡 recurring', '只有里程碑']);
         await expect(names(page, 'complete')).toHaveText(['不做了', '卡 complete', '卡 canceled']);
-        await expect(page.locator('.pj-kb .kb-count')).toHaveText(['1', '4', '1', '1', '3']);
+        await expect(page.locator('.pj-kb .kb-count')).toHaveText(['1', '1', '4', '1', '1', '3']);
         await expect(item(page, '卡 overdue').locator('.kb-chip')).toHaveText(['一般卡', '逾期 3 天']);
         await expect(item(page, '卡 overdue').locator('.kb-chip').last()).toHaveClass(/due-overdue/);
         await expect(item(page, '卡 recurring').locator('.kb-chip')).toHaveText(['一般卡', '週期工作', `${md(4)} 到期`]);

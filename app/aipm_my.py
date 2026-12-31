@@ -538,6 +538,8 @@ def daily_text(items: list, d0: date, lang: str = "zh-TW") -> tuple:
         if due and due < d0:
             groups["attn"].append((due, x, T("⚠ 逾期 {0} 天", (d0 - due).days)))
             continue
+        if x.get("status") == "planning":                # only written down: nothing to do yet
+            continue
         when = due if due and due <= end else (start if start and d0 <= start <= end else None)
         if not when:
             if x.get("status") == "ongoing" and (not start or start <= d0):    # under way now, due later

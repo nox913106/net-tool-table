@@ -1102,9 +1102,9 @@ FIELD_LABELS = {
 }
 TABLE_LABELS = {"net": "網路", "tasks": "卡片", "task_comments": "留言／子任務", "task_members": "協作人", "task_watch": "專案通知設定", "task_time": "工時", "task_images": "附件",
                 "task_activity": "活動紀錄"}
-STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
+STATUS_ZH = {"recurring": "週期工作", "overdue": "過期未結案", "planning": "規劃中", "new": "新建", "ongoing": "進行中", "pending": "待確認",
              "onhold": "暫停", "complete": "完成", "canceled": "取消"}
-STATUS_EN = {"recurring": "Recurring", "overdue": "Overdue", "new": "New", "ongoing": "On going", "pending": "Pending",
+STATUS_EN = {"recurring": "Recurring", "overdue": "Overdue", "planning": "Planning", "new": "New", "ongoing": "On going", "pending": "Pending",
              "onhold": "On hold", "complete": "Complete", "canceled": "Canceled"}   # the board's own names
 
 

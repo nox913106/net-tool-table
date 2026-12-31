@@ -1,6 +1,6 @@
 /* IPMS — task board: loading, saving, moving, closing and deleting cards; project analysis; finding a card. */
 
-import { CLOSED, putTasks, tasks, settings, loading, putLoading, boards, now, openSubs, confirmClosing, holding, holdSubs, meInfo,
+import { CLOSED, putTasks, tasks, settings, loading, putLoading, boards, now, openSubs, confirmClosing, choosing, alongSubs, meInfo,
   putNotes, readHere } from './board-core.js';
 import { localNow, fmt, isoDate } from './board-dates.js';
 import { ganttCache, ganttRows } from './board-schedule.js';
@@ -173,7 +173,7 @@ export async function moveTo(id, status, before, shown, moved = () => {}) {
   const t = tasks.find(x => x.id === id);
   if (!t) return;
   if (t.status === status) await place(id, status, before, shown, {}, moved);
-  else await holding(status, t.status, t.title, holdSubs(t), more => place(id, status, before, shown, more, moved), { no: changed });
+  else await choosing(status, t.status, t.title, alongSubs(t, status), more => place(id, status, before, shown, more, moved), { no: changed });
 }
 async function place(id, status, before, shown, more, moved) {
   const t = tasks.find(x => x.id === id);               // as it is now: a question may have come before this

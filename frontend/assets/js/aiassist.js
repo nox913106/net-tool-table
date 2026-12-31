@@ -220,7 +220,7 @@
   }
 
   function itemList(title, xs) {
-    const ST = { recurring: _t('週期工作'), overdue: _t('過期未結案'), new: _t('新建'), ongoing: _t('進行中'), pending: _t('待確認'), onhold: _t('暫緩'), complete: _t('完成'), canceled: _t('取消') };
+    const ST = { recurring: _t('週期工作'), overdue: _t('過期未結案'), planning: _t('規劃中'), new: _t('新建'), ongoing: _t('進行中'), pending: _t('待確認'), onhold: _t('暫緩'), complete: _t('完成'), canceled: _t('取消') };
     return el('details', { class: 'ai-list', open: xs.length && xs.length <= 12 }, el('summary', { text: _t('{0}（{1}）', title, xs.length) }),
       xs.length ? el('ul', {}, ...xs.slice(0, 200).map(x => el('li', {}, el('code', { text: x.code }), ' ', el('span', { text: x.title }),
         el('small', { class: 'hint', text: ` · ${ST[x.status] || x.status}${x.who ? ' · ' + x.who : ''}${x.due ? ' · ' + _t('到期 {0}', x.due.slice(5)) : ''}${x.done_at && x.status === 'complete' ? ' · ' + _t('完成 {0}', x.done_at.slice(5)) : ''}${x.blocked ? ' · ⛔ ' + x.blocked : ''}` }))))

@@ -1557,7 +1557,7 @@ async def _recompute(db, guard: "_Guard", rep: sync.Report):
                 # its actual start: the day work below it really started (on a copy, maybe days before this push), not
                 # the day of the push (the database's own trigger, which also gives one to a card that has none yet)
                 begun = None
-                if want != "new" and not c["started_at"]:
+                if want not in ("new", "planning") and not c["started_at"]:
                     begun = (await one("""SELECT COALESCE(MIN(started_at), CASE WHEN ? = 'ongoing'
                                             THEN MIN(date(completed_at, 'localtime')) END) FROM task_comments
                                             WHERE task_parent_id = ? AND is_task = 1""", (want, cid)))[0]

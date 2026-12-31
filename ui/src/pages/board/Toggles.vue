@@ -112,12 +112,12 @@ function setStatus(r, v) {
   const send = more => put(r, { status: v, ...more }, { status: v }, { status: r.status });
   if (!r.sub) {
     if (v !== r.status) kit.moveTo(r.id, v, null, [], () => landed(r, v));
-    else kit.holding(v, v, r.title, kit.holdSubs(now(r)), send);
+    else kit.choosing(v, v, r.title, kit.alongSubs(now(r), v), send);
     return;
   }
   const kids = id => r.kidsOf.get(id) || [], st = x => x.status;
   if (v !== r.status && (kit.canceledAbove([r.card.status, ...above(r).map(st)], v) || !kit.confirmClosing(v, r.title, kit.openBelow(kids, r.id, st)))) return;
-  kit.holding(v, r.status, r.title, kit.holdBelow(kids, r.id, st), send, { item: true });
+  kit.choosing(v, r.status, r.title, kit.alongBelow(kids, r.id, st, v), send, { item: true });
 }
 function above(r) {
   const byId = new Map([...r.kidsOf.values()].flat().map(x => [x.id, x])), out = [];

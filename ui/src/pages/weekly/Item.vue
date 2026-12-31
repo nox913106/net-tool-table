@@ -20,8 +20,8 @@ const small = computed(() => [where.value, names.value].filter(Boolean).join('�
 const what = computed(() => {
   const x = i.value;
   if (props.sec === 'next') return [x.next_text];
-  if (props.sec === 'new' || props.sec === 'plan') return [kit.madeText(x), ...(x.subs ? [kit.subsText(x)] : [])];
-  return x.changed ? kit.did(x) : x.new ? [kit.madeText(x)] : x.brief.length ? [] : [_t('本週沒有異動')];
+  if (['new', 'plan', 'hold'].includes(props.sec)) return kit.madeOf(x);
+  return x.changed || (x.plan && x.changes.length) ? kit.did(x) : x.new ? [kit.madeText(x)] : x.brief.length ? [] : [_t('本週沒有異動')];
 });
 const warn = computed(() => props.sec === 'hot' || (props.sec !== 'next' && i.value.hot.length) ? i.value.brief : []);
 </script>
@@ -31,7 +31,7 @@ const warn = computed(() => props.sec === 'hot' || (props.sec !== 'next' && i.va
     <span class="wk-t"><b>{{ i.title }}</b><span v-if="i.added && (sec === 'hot' || sec === 'changed')" class="wk-new">{{ _t('新') }}</span><small v-if="small">{{ small }}</small></span>
     <span class="wk-c"><span v-for="(t, n) in what" :key="n">{{ t }}</span><span v-for="(t, n) in warn" :key="'w' + n" class="wk-late">{{ t }}</span></span>
     <span class="wk-s"><span class="wk-st" :style="{ '--c': kit.color(i.status) }">{{ i.status_text }}</span><small v-if="i.now">{{ _t('現在：{0}', i.now) }}</small></span>
-    <span class="wk-d" :class="{ 'wk-late': i.late, 'wk-nil': !i.late && sec !== 'next' && !i.due_text }">{{ sec === 'next' || sec === 'plan' ? i.span : i.due_text || '—' }}</span>
+    <span class="wk-d" :class="{ 'wk-late': i.late, 'wk-nil': !i.late && sec !== 'next' && !i.due_text }">{{ ['next', 'plan', 'hold'].includes(sec) ? i.span : i.due_text || '—' }}</span>
   </button>
   <More v-if="on" :i="i" />
 </template>

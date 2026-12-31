@@ -27,8 +27,8 @@ test.describe('cards made up here', () => {
 
   test('the groups are the columns of the board; the finished ones are folded', async ({ page }) => {
     await open(page);
-    await expect(groups(page)).toHaveText(['週期工作', '新建', '進行中', '待確認', '暫緩', '完成', '取消']);
-    await expect(list(page).locator('.tg-n')).toHaveText(['1', '1', '3', '1', '0', '1', '0']);
+    await expect(groups(page)).toHaveText(['週期工作', '規劃中', '新建', '進行中', '待確認', '暫緩', '完成', '取消']);
+    await expect(list(page).locator('.tg-n')).toHaveText(['1', '0', '1', '3', '1', '0', '1', '0']);
     await expect(names(page)).toHaveText(['每週備份', '寫月報', '換機櫃', '盤點交換器', '機房搬遷', '印標籤']);
     await expect(group(page, '暫緩').locator('.tg-chev')).toBeDisabled();
     await expect(group(page, '進行中').locator('.tg-late')).toHaveText('逾期 1');
@@ -123,7 +123,7 @@ test.describe('cards made up here', () => {
     await fold(page, '機房搬遷').click();
     await fold(page, '規劃').click();
     await page.locator('.switch', { hasText: '隱藏完成／取消' }).click();
-    await expect(groups(page)).toHaveText(['週期工作', '新建', '進行中', '待確認', '暫緩']);
+    await expect(groups(page)).toHaveText(['週期工作', '規劃中', '新建', '進行中', '待確認', '暫緩']);
     await expect(line(page, '比價')).toHaveCount(0);
     await expect(list(page).locator('.tg-note')).toHaveText('另有 1 個子任務因為篩選沒有顯示');
     await line(page, '換機櫃').locator('.kb-tag').click();
@@ -144,7 +144,7 @@ test.describe('cards made up here', () => {
     s.sent.length = 0;
     s.rows = many.map(r => (r.id === 44 ? { ...r, status: 'onhold' } : r));
     await status(page, '搬運').click();
-    await expect(page.getByRole('menuitemradio')).toHaveText([/新建$/, '進行中', '待確認', '暫緩', '完成', '取消']);     // not 週期工作, not 過期未結案
+    await expect(page.getByRole('menuitemradio')).toHaveText(['規劃中', /新建$/, '進行中', '待確認', '暫緩', '完成', '取消']);     // not 週期工作, not 過期未結案
     await page.getByRole('menuitemradio', { name: '暫緩' }).click();
     await expect.poll(() => s.sent).toEqual([['PUT /api/tasks/4/comments/44/task', { status: 'onhold', if_match: { status: 'new' } }]]);
     await expect(status(page, '搬運')).toHaveText('暫緩');
@@ -339,7 +339,7 @@ test.describe('cards made up here', () => {
   test('very many cards: the first of each group, the others when asked for', async ({ page }) => {
     const cards = [...CARDS, ...Array.from({ length: 400 }, (_, i) => card(1000 + i, `大量 ${i}`, 'new'))];
     await open(page, { cards });
-    await expect(list(page).locator('.tg-n').nth(1)).toHaveText('401');
+    await expect(list(page).locator('.tg-n').nth(2)).toHaveText('401');
     await expect(names(page)).toHaveCount(305);
     await page.getByRole('button', { name: '還有 101 張卡片，再顯示一些' }).click();
     await expect(names(page)).toHaveCount(406);
@@ -356,7 +356,7 @@ test.describe('cards made up here', () => {
   test('in English; nothing sticks out at any width', async ({ page }) => {
     await open(page, { rows: many, lang: 'en', prefs: { 'board-list-open': { level: 'all', keys: [] } } });
     await expect(page.locator('.board-layout button')).toHaveText(['Board', 'Toggle list', 'By person', 'Gantt', 'Board + Gantt']);
-    await expect(groups(page).nth(2)).toHaveText('On going');
+    await expect(groups(page).nth(3)).toHaveText('On going');
     await expect(line(page, '詢價')).toBeVisible();
     for (const width of [1440, 1180, 1000, 768, 390, 360]) {
       await page.setViewportSize({ width, height: 844 });

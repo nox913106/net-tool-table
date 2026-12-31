@@ -158,7 +158,7 @@ export function threadTree(dlg, th) {
   // the status bar: one segment per status, the canceled ones counted next to it
   function statusBar() {
     const all = subs();
-    const order = ['complete', 'ongoing', 'pending', 'onhold', 'new', 'canceled'];
+    const order = ['complete', 'ongoing', 'pending', 'onhold', 'new', 'planning', 'canceled'];
     const segs = order.map(k => [STATUS[k], all.filter(c => (c.task.status || 'new') === k).length]).filter(([, n]) => n);
     const said = segs.map(([s, n]) => `${stName(s)} ${n}`).join(SEP);
     const canceled = all.filter(c => c.task.status === 'canceled').length;

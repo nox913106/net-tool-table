@@ -99,8 +99,9 @@ async def history_guard(request: Request):
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"], dependencies=[Depends(history_guard)])
 
-STATUSES = ("recurring", "overdue", "new", "ongoing", "pending", "onhold", "complete", "canceled")
+STATUSES = ("recurring", "overdue", "planning", "new", "ongoing", "pending", "onhold", "complete", "canceled")
 CLOSED = ("complete", "canceled")
+WITH_BELOW = ("onhold", "planning")            # what is still open below goes along when it is asked for (`below`); closing always takes it along
 PRIORITIES = ("low", "normal", "high")
 REMINDS = (0, 15, 60, 1440, 2880, 10080)       # minutes before due; None = no reminder
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
@@ -458,7 +459,7 @@ class TaskUpdate(BaseModel):
     outline_style: Optional[str] = None            # level prefix before titles: alpha | num | zh | pts | none ("" = default)
     kind: Optional[str] = None                     # ops | project
     project_id: Optional[int] = None               # the project an ops card belongs to (0 / null = none)
-    below: bool = False                             # with status onhold: what is still open below is put on hold too (closing always takes it along)
+    below: bool = False                             # with one of WITH_BELOW: what is still open below gets this status too (closing always takes it along)
     if_match: Optional[Dict[str, Any]] = None      # {field: the value last seen}: 409 when one changed since (never written)
 
     @field_validator("kind")
@@ -531,7 +532,7 @@ class Reorder(BaseModel):
     status: str
     ids: List[int]                       # the column in its new order, as far as the page knows it
     moved: Optional[int] = None          # the card that was dropped; without it (a page opened before v26.35.1) all of ids are numbered
-    below: bool = False                  # dropped into 暫緩: its open subtasks as well
+    below: bool = False                  # dropped into 暫緩 or 規劃中: its open subtasks as well
 
     @field_validator("status")
     @classmethod
@@ -1493,12 +1494,12 @@ async def export_xlsx(body: ExportIn, request: Request):
 
 # ------------------------------------------------------------------ Excel import (same report format)
 IMPORT_MAX = 5 * 1024 * 1024
-ZH = {"recurring": "週期工作", "overdue": "過期未結案", "new": "新建", "ongoing": "進行中", "pending": "待確認",
+ZH = {"recurring": "週期工作", "overdue": "過期未結案", "planning": "規劃中", "new": "新建", "ongoing": "進行中", "pending": "待確認",
       "onhold": "暫緩", "complete": "完成", "canceled": "取消"}
 PRIO_ZH = {"low": "低", "normal": "一般", "high": "高"}
 # the import preview's change notes in English: the board's own status names, and every label / value the
 # notes are built from (the titles, names, tags and dates inside them are left as they are)
-_IMP_VAL = {**{ZH[k]: v for k, v in {"recurring": "Recurring", "overdue": "Overdue", "new": "New", "ongoing": "On going",
+_IMP_VAL = {**{ZH[k]: v for k, v in {"recurring": "Recurring", "overdue": "Overdue", "planning": "Planning", "new": "New", "ongoing": "On going",
                                       "pending": "Pending", "onhold": "On hold", "complete": "Complete", "canceled": "Canceled"}.items()},
             "低": "Low", "一般": "Normal", "高": "High", "專案": "Project", "是": "Yes", "否": "No"}
 _IMP_LABEL = {"名稱": "Name", "狀態": "Status", "優先": "Priority", "開始": "Start", "到期": "Due", "類型": "Type",
@@ -2705,8 +2706,8 @@ async def update_task(task_id: int, t: TaskUpdate, request: Request):
                                    before=await canon_mentions(db, cur_task.get("description")) or "")
         if "status" in changes:
             await close_below(db, changes["status"], task_id)
-            if t.below and changes["status"] == "onhold":
-                await put_below(db, "onhold", task_id)
+            if t.below and changes["status"] in WITH_BELOW:
+                await put_below(db, changes["status"], task_id)
         if changes.get("status") == "complete" and cur_task["status"] != "complete":
             await spawn_next(db, task_id)
         if "status" not in changes and (assignees is not None or "description" in changes):
@@ -2822,8 +2823,8 @@ async def reorder(r: Reorder, request: Request):
                 (r.status, r.status, r.status, i, task_id))
         await number_column(db, column, at)                 # the cards after it make room
         closed = sum([await close_below(db, r.status, tid) for tid in closing])
-        if r.below and r.status == "onhold" and r.moved is not None:
-            await put_below(db, "onhold", r.moved)
+        if r.below and r.status in WITH_BELOW and r.moved is not None:
+            await put_below(db, r.status, r.moved)
         created = [n for n in [await spawn_next(db, tid) for tid in closing if r.status == "complete"] if n]
         await db.commit()
         where, args = _visible_sql(user)
@@ -2836,7 +2837,7 @@ async def reorder(r: Reorder, request: Request):
 class StatusMany(BaseModel):
     ids: List[int] = Field(min_length=1, max_length=2000)
     status: str
-    below: bool = False                  # 暫緩: their open subtasks as well (closing always takes them along)
+    below: bool = False                  # 暫緩, 規劃中: their open subtasks as well (closing always takes them along)
 
     @field_validator("status")
     @classmethod
@@ -2866,7 +2867,7 @@ async def put_statuses(body: StatusMany, request: Request):
             may.update(r[0] for r in await cur.fetchall())
         cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM tasks WHERE status = ?", (body.status,))
         order = (await cur.fetchone())["n"]
-        along = body.status in CLOSED or (body.below and body.status == "onhold")
+        along = body.status in CLOSED or (body.below and body.status in WITH_BELOW)
         changed, skipped, created, subtasks = [], [], [], 0
         for i in ids:
             t = seen.get(i)
@@ -2959,7 +2960,7 @@ async def complete_task(task_id: int, request: Request, body: Optional[CompleteI
 # A card is a summary task. Comments are threaded (one level: a reply to a reply joins the same
 # thread) and a top-level comment can be turned into a subtask of the card with its own title,
 # status, assignee, start / due dates, estimate and logged time. The card rolls them up (_rollup).
-SUB_STATUSES = ("new", "ongoing", "pending", "onhold", "complete", "canceled")
+SUB_STATUSES = ("planning", "new", "ongoing", "pending", "onhold", "complete", "canceled")
 
 
 class CommentIn(BaseModel):
@@ -2998,7 +2999,7 @@ class SubtaskIn(BaseModel):
     base_start: Optional[str] = None        # baseline (planned dates) of this item alone; null = none
     base_due: Optional[str] = None
     win: Optional[str] = None               # the shared window it needs ("" = none)
-    below: bool = False                     # with status onhold: the open subtasks below it as well
+    below: bool = False                     # with one of WITH_BELOW: the open subtasks below it as well
     if_match: Optional[Dict[str, Any]] = None   # {field: the value last seen}: 409 when one changed since (never written)
 
     @field_validator("win")
@@ -3544,7 +3545,7 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
             cur = await db.execute("SELECT COALESCE(MAX(sort_order), -1) + 1 AS n FROM task_comments WHERE task_id = ? AND is_task = 1", (task_id,))
             fields["sort_order"] = (await cur.fetchone())["n"]
             if not c["status"]:
-                fields["status"] = "new"
+                fields["status"] = await first_status(db, task_id, c["task_parent_id"])
             if not c["title"] and "title" not in sent:
                 plain = richtext.to_plain(c["body"], links="name")      # a title never carries Markdown
                 first = next((ln.strip().lstrip("• ").strip() for ln in plain.splitlines() if ln.strip()), "")
@@ -3608,8 +3609,8 @@ async def update_subtask(task_id: int, comment_id: int, body: SubtaskIn, request
         if fields.get("status") in CLOSED:      # closing stops running timers
             await db.execute("UPDATE task_time SET ended_at = CURRENT_TIMESTAMP, minutes = MAX(1, CAST(ROUND((julianday('now') - julianday(started_at)) * 1440) AS INTEGER)) WHERE comment_id = ? AND ended_at IS NULL AND started_at IS NOT NULL", (comment_id,))
             await close_below(db, fields["status"], task_id, comment_id)
-        elif body.below and fields.get("status") == "onhold":
-            await put_below(db, "onhold", task_id, comment_id)
+        elif body.below and fields.get("status") in WITH_BELOW:
+            await put_below(db, fields["status"], task_id, comment_id)
         await _sync_subtask_members(db, task_id)
         if c["task_parent_id"] and "status" in fields:      # a subtask of a subtask: its parents follow
             await rollup_subtask(db, c["task_parent_id"])
@@ -4004,6 +4005,13 @@ async def _subtask_states(db, task_id: int) -> List[str]:
     return [r["s"] for r in await cur.fetchall()]
 
 
+async def first_status(db, task_id: int, parent: Optional[int] = None) -> str:
+    """What a new subtask begins with: 新建; 規劃中 under something that is only planned (it would not be 規劃中 any more otherwise)."""
+    cur = await db.execute("SELECT status FROM task_comments WHERE id = ?" if parent else "SELECT status FROM tasks WHERE id = ?", (parent or task_id,))
+    r = await cur.fetchone()
+    return "planning" if r and r["status"] == "planning" else "new"
+
+
 async def close_below(db, status: str, card_id: int, item_id: Optional[int] = None) -> int:
     """What is still open under something closed is closed the same way (complete / canceled). Without this a case in the
     歷史區, where nothing can be changed any more, would look unfinished for good. Returns how many it closed."""
@@ -4012,7 +4020,7 @@ async def close_below(db, status: str, card_id: int, item_id: Optional[int] = No
 
 async def put_below(db, status: str, card_id: int, item_id: Optional[int] = None) -> int:
     """What is still open below gets this status too, at every level: the card's subtasks, or only those below item_id. Items
-    already complete or canceled stay as they are. Closing always does it (close_below); 暫緩 when it is asked for (`below`).
+    already complete or canceled stay as they are. Closing always does it (close_below); WITH_BELOW when it is asked for (`below`).
     Returns how many it changed."""
     if item_id is None:
         cur = await db.execute("SELECT id FROM task_comments WHERE task_id = ? AND is_task = 1 AND COALESCE(status, 'new') NOT IN ('complete', 'canceled', ?)",
@@ -4054,7 +4062,9 @@ async def _open_collaborators(db, task_id: int, owner_id) -> int:
 def derive_status(states: List[str], open_collab: int) -> str:
     if all(s == "complete" for s in states):
         return "pending" if open_collab else "complete"
-    if all(s == "new" for s in states):
+    if all(s in ("planning", "complete") for s in states):
+        return "planning"                             # nothing that is left has been decided on
+    if all(s in ("new", "planning") for s in states):
         return "new"
     for s in ("ongoing", "pending", "onhold"):
         if s in states:
@@ -4278,8 +4288,8 @@ async def create_subtask(task_id: int, body: SubtaskNew, request: Request):
                                (task_id, body.parent))
         order = (await cur.fetchone())["n"]
         cur = await db.execute("""INSERT INTO task_comments (task_id, user_id, body, is_task, title, status, due_at, assignee_id, sort_order, task_parent_id)
-                                  VALUES (?, ?, '', 1, ?, 'new', ?, ?, ?, ?)""",
-                               (task_id, me, body.title, body.due_at, assignee["id"] if assignee else None, order, body.parent))
+                                  VALUES (?, ?, '', 1, ?, ?, ?, ?, ?, ?)""",
+                               (task_id, me, body.title, await first_status(db, task_id, body.parent), body.due_at, assignee["id"] if assignee else None, order, body.parent))
         new_id = cur.lastrowid
         await _sync_subtask_members(db, task_id)
         if body.parent:
@@ -4374,7 +4384,7 @@ async def subtask_timer(task_id: int, comment_id: int, body: TimerIn, request: R
             await db.execute("""INSERT INTO task_time (task_id, comment_id, user_id, work_date, started_at)
                                 VALUES (?, ?, ?, COALESCE(?, date('now', 'localtime')), CURRENT_TIMESTAMP)""",
                              (task_id, comment_id, uid, body.work_date))
-            if (c["status"] or "new") == "new":
+            if (c["status"] or "new") in ("new", "planning"):
                 await db.execute("UPDATE task_comments SET status = 'ongoing' WHERE id = ?", (comment_id,))
                 if c["task_parent_id"]:                # its parents follow, as for any status change (update_subtask)
                     await rollup_subtask(db, c["task_parent_id"])

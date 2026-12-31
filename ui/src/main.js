@@ -28,7 +28,7 @@ import Radar from './radar/Float.vue';
 import Bell from './remind/Bell.vue';
 import CloseCard from './remind/CloseCard.vue';
 import Overdue from './remind/Overdue.vue';
-import AskHold from './report/AskHold.vue';
+import AskAlong from './report/AskAlong.vue';
 import ByPeople from './report/ByPeople.vue';
 import Daily from './report/Daily.vue';
 import Export from './report/Export.vue';
@@ -39,4 +39,4 @@ import SelBar from './report/SelBar.vue';
 import Sync from './sync/Sync.vue';
 import Window from './window/Window.vue';
 
-provide({ home: Home, folder: Folder, links: Links, found: Found, board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window, addDropped: AddDropped, editMine: EditMine, jarvis: Jarvis, myJarvis: MyJarvis, assistant: Assistant, suggest: Suggest, selBar: SelBar, exportReport: Export, exportByPeople: ByPeople, importReport: Import, intoProject: IntoProject, putStatus: PutStatus, askHold: AskHold, daily: Daily, bell: Bell, overdue: Overdue, closeCard: CloseCard, radar: Radar, topbar: Topbar, sidebar: Sidebar, search: Search, guest: Guest, dropHint: DropHint, sync: Sync });
+provide({ home: Home, folder: Folder, links: Links, found: Found, board: Board, help: Help, tutorials: Tutorials, weekly: Weekly, projects: Projects, project: Project, mine: Mine, history: History, editor: Editor, window: Window, addDropped: AddDropped, editMine: EditMine, jarvis: Jarvis, myJarvis: MyJarvis, assistant: Assistant, suggest: Suggest, selBar: SelBar, exportReport: Export, exportByPeople: ByPeople, importReport: Import, intoProject: IntoProject, putStatus: PutStatus, askAlong: AskAlong, daily: Daily, bell: Bell, overdue: Overdue, closeCard: CloseCard, radar: Radar, topbar: Topbar, sidebar: Sidebar, search: Search, guest: Guest, dropHint: DropHint, sync: Sync });

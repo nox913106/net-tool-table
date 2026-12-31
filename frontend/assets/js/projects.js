@@ -579,7 +579,7 @@
           done: _t('「完成」欄也包含已取消的項目。'),
         };
         const ops = attached().filter(t => !items.some(x => x.r.card === t.id));           // (one with items below is shown by them)
-        const cols = ['new', 'ongoing', 'pending', 'onhold', 'complete'];
+        const cols = ['planning', 'new', 'ongoing', 'pending', 'onhold', 'complete'];
         const ph = el('div', { class: 'kb-placeholder' }, el('span', { text: _t('放在這裡') }));
         const dragOn = (e, title, status) => { dragging = true; takenFrom = kit.column(status); TT.dragGhost(e, title, _t('目前：{0}　放到要改的狀態', st(status).zh), st(status).color); requestAnimationFrame(() => document.body.classList.add('kb-is-dragging')); };
         const dragOff = () => { dragging = false; if (stale) { stale = false; setTimeout(paintPane, 0); } takenFrom = null; document.body.classList.remove('kb-is-dragging'); ph.remove(); board.querySelectorAll('.drop-over').forEach(x => x.classList.remove('drop-over')); };

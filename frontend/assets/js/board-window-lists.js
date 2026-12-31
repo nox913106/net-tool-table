@@ -29,7 +29,7 @@ export function windowLists(nav) {
   /** the card on top of col1: status, kind, name, a bar per status, done/total, overdue, dates */
   function cardHead(on) {
     const t = cardNow(), st = STATUS[t.status] || STATUS.new, all = subs().filter(c => V(c, 'status') !== 'canceled'), r = roll(null);
-    const order = ['complete', 'ongoing', 'pending', 'onhold', 'new'];
+    const order = ['complete', 'ongoing', 'pending', 'onhold', 'new', 'planning'];
     const starts = subs().map(c => V(c, 'start_at')).filter(Boolean).sort(), dues = subs().map(c => V(c, 'due_at')).filter(Boolean).sort();
     const from = starts[0] || t.start_at, to = dues[dues.length - 1] || t.due_at;
     const b = el('button', { class: 'kb-nav-chead' + (on ? ' is-on' : ''), type: 'button', dataset: { k: 'card' }, title: _t('整張卡片') },

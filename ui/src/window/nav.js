@@ -132,7 +132,7 @@ export function makeNav(kit, first, startId) {
   function setStatus(c, v) {
     const was = statusOf(c);
     if (v !== was && (kit.canceledAbove(above(c), v) || !kit.confirmClosing(v, c.task.title, kit.openBelow(kidsOf, c.id, statusOf)))) return;
-    kit.holding(v, was, c.task.title, kit.holdBelow(kidsOf, c.id, statusOf), more => put(c, { status: v, ...more }, { status: v }), { item: true });
+    kit.choosing(v, was, c.task.title, kit.alongBelow(kidsOf, c.id, statusOf, v), more => put(c, { status: v, ...more }, { status: v }), { item: true });
   }
 
   // ---- the title: a box while it is edited

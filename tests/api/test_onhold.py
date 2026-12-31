@@ -207,7 +207,7 @@ def test_one_line_in_the_weekly_review(server, name):
         older(server, c)
     lee.put(f"/api/tasks/{card}", {"status": "onhold", "below": True})
     lee.put(f"/api/tasks/{alone}", {"status": "onhold"})
-    assert mine(lee, card, alone) == {"changed": sorted([name, name + " 只有它"]), "new": [], "next": ["照舊"], "plan": [], "hot": []}
+    assert mine(lee, card, alone) == {"changed": sorted([name, name + " 只有它"]), "new": [], "next": ["照舊"], "plan": [], "hold": [], "hot": []}
     w = week(lee)
     said = {i["title"]: i["changes"] for i in w["items"].values() if i["card"] in (card, alone) and i["changed"]}
     assert said[name] == ["新建 → 暫緩（連同 3 個子任務）"] and said[name + " 只有它"] == ["新建 → 暫緩"]

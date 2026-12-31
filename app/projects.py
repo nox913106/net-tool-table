@@ -18,7 +18,7 @@ from typing import Dict, List, Optional
 
 from . import pm
 
-OPEN = ("new", "ongoing", "pending", "onhold", "overdue", "recurring")
+OPEN = ("planning", "new", "ongoing", "pending", "onhold", "overdue", "recurring")
 CLOSED = ("complete", "canceled")
 PROBLEM_ORDER = ["overdue", "blocked", "conflict", "xdep", "window", "overload"]
 PROBLEM_ZH = {"overdue": "逾期", "blocked": "卡住", "conflict": "排程衝突", "xdep": "跨專案前置延誤",

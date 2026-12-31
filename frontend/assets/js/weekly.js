@@ -51,10 +51,11 @@
     for (const why of ['span', 'carry']) list.push(...(on[why].length > FOLD ? [{ id: 'next:' + why, keys: on[why], why }] : on[why]));
     return { list, again: again.length };
   }
-  /** 規劃中: always one line */
-  const planSub = () => _t('還沒開始、也沒排日期，或是暫緩；不算進新建與下週');
-  const foldPlan = keys => keys.length > 1 ? [{ id: 'plan', keys, why: 'plan' }] : keys;
-  const foldTitle = f => f.why === 'card' ? f.card : f.why === 'plan' ? _t('規劃中 {0} 項', f.keys.length)
+  /** 規劃中 and 暫緩 (why: 'plan', 'hold'): always one line */
+  const planSub = () => _t('狀態是「規劃中」的項目；不算進新建與下週');
+  const holdSub = () => _t('這週新建或排在下週、但先暫緩的項目');
+  const foldPlan = (keys, why = 'plan') => keys.length > 1 ? [{ id: why, keys, why }] : keys;
+  const foldTitle = f => f.why === 'card' ? f.card : f.why === 'plan' ? _t('規劃中 {0} 項', f.keys.length) : f.why === 'hold' ? _t('暫緩 {0} 項', f.keys.length)
     : f.why === 'span' ? _t('排程跨過下週 {0} 項', f.keys.length) : f.why === 'carry' ? _t('延續 {0} 項', f.keys.length)
     : f.status === 'canceled' ? _t('取消 {0} 項', f.keys.length) : _t('完成 {0} 項', f.keys.length);
   /** The small text under it: the project, and the card when the title does not say it */
@@ -125,7 +126,7 @@
     const one = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + esc(_t('只有{0}', g.name)) });
     const every = el('button', { class: 'btn', type: 'button', html: svg('download') + esc(S.by === 'people' ? _t('全部 {0} 人', list.length) : _t('全部 {0} 個專案', list.length)) });
     const no = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
-    const close = dialog('wk-ask', _t('下載 Excel'), 'download', [el('p', { class: 'wk-p', text: _t('第一頁是這一週的異動、新建、下週預計與規劃中，第二頁是同樣項目的工作報告。') })], [no, every, one]);
+    const close = dialog('wk-ask', _t('下載 Excel'), 'download', [el('p', { class: 'wk-p', text: _t('第一頁是這一週的異動、新建、下週預計、規劃中與暫緩，第二頁是同樣項目的工作報告。') })], [no, every, one]);
     one.addEventListener('click', () => { close(); excel(d, g, false, by); });
     every.addEventListener('click', () => { close(); excel(d, null, true, by); });
     no.addEventListener('click', close);
@@ -191,9 +192,12 @@
     out += plan.list.filter(runs).map(names).join('');
     if (plan.again) out += P(mute(esc(_t('另有 {0} 項延續，上面已列出。', plan.again))), 'margin:8px 0 0;');
     if (g.plan.length) out += H(esc(_t('規劃中'))) + P(mute(esc(planSub())), 'margin:0;') + names({ keys: g.plan, why: 'plan' });
+    if (g.hold.length) out += H(esc(_tc('status', '暫緩'))) + P(mute(esc(holdSub())), 'margin:0;') + names({ keys: g.hold, why: 'hold' });
     if (note.trim()) out += H(esc(_t('補充說明'))) + P(esc(note.trim()).replace(/\n/g, '<br>'));
     return out + P(mute(esc(_t('完整清單請見附件 Excel。'))), 'margin-top:18px;');
   }
+  /** What a row under 新建, 規劃中 and 暫緩 says: 規劃中 what was changed in the week, if anything was; else who made it when */
+  const madeOf = i => [...(i.plan && did(i).length ? did(i) : [madeText(i)]), ...(i.subs ? [subsText(i)] : [])];
   const subsText = i => (i.is_project ? _t('專案，') : '') + (i.subs_done ? _t('含 {0} 項子任務，完成 {1} 項', i.subs, i.subs_done) : _t('含 {0} 項子任務', i.subs));
   const madeText = i => i.created.on + (i.created.by && i.created.by_id !== i.lead ? (TT_LANG === 'en' ? ` (${i.created.by})` : `（${i.created.by}）`) : '');
 
@@ -403,7 +407,7 @@
 
   // ------------------------------------------------------------------ the page
   /** What the page made with Vue (ui/src/pages/Weekly.vue) uses too: the lists, the mail and the files are made in one place. */
-  const kit = { zone, range, shift, color, gid, did, foldDone, foldNext, foldPlan, planSub, foldTitle, foldPlace, foldParts, gist, subsText, madeText, fetchFile, saveFile, excel, excelBody, mailHtml, mailFile, person, SPLIT };
+  const kit = { zone, range, shift, color, gid, did, foldDone, foldNext, foldPlan, planSub, holdSub, foldTitle, foldPlace, foldParts, gist, subsText, madeText, madeOf, fetchFile, saveFile, excel, excelBody, mailHtml, mailFile, person, SPLIT };
 
   async function render(view) {
     if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'weekly', { board: TTBoard, kit }) !== false) return;
@@ -480,15 +484,15 @@
       const i = S.data.items[k], id = key + ':' + k, on = S.open === id;
       const small = sub ? '' : [S.by === 'people' && i.project && !i.is_project ? i.project_title : '', i.trail].filter(Boolean).join(' › ');
       const names = S.by === 'projects' ? i.people.map(p => S.data.people.find(x => x.id === p)?.name).filter(Boolean).join(_t('、')) : (g.id != null && i.lead !== g.id ? _tc('role', '協作') : '');
-      const what = key === 'next' ? [i.next_text] : key === 'new' || key === 'plan' ? [madeText(i), ...(i.subs ? [subsText(i)] : [])]
-        : i.changed ? did(i) : i.new ? [madeText(i)] : i.brief.length ? [] : [_t('本週沒有異動')];
+      const what = key === 'next' ? [i.next_text] : ['new', 'plan', 'hold'].includes(key) ? madeOf(i)
+        : i.changed || (i.plan && i.changes.length) ? did(i) : i.new ? [madeText(i)] : i.brief.length ? [] : [_t('本週沒有異動')];
       const warn = key === 'hot' ? i.brief : key === 'next' ? [] : i.hot.length ? i.brief : [];
       const b = el('button', { class: 'wk-row' + (sub ? ' is-sub' : ''), type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
         el('span', { class: 'wk-t' }, el('b', { text: i.title }), i.added && (key === 'hot' || key === 'changed') ? el('span', { class: 'wk-new', text: _t('新') }) : null,
           small || names ? el('small', { text: [small, names].filter(Boolean).join('　') }) : null),
         el('span', { class: 'wk-c' }, ...what.map(t => el('span', { text: t })), ...warn.map(t => el('span', { class: 'wk-late', text: t }))),
         el('span', { class: 'wk-s' }, el('span', { class: 'wk-st', style: { '--c': color(i.status) }, text: i.status_text }), i.now ? el('small', { text: _t('現在：{0}', i.now) }) : null),
-        el('span', { class: 'wk-d' + (i.late ? ' wk-late' : key !== 'next' && !i.due_text ? ' wk-nil' : ''), text: key === 'next' || key === 'plan' ? i.span : i.due_text || '—' }));
+        el('span', { class: 'wk-d' + (i.late ? ' wk-late' : key !== 'next' && !i.due_text ? ' wk-nil' : ''), text: ['next', 'plan', 'hold'].includes(key) ? i.span : i.due_text || '—' }));
       b.addEventListener('click', () => { S.open = on ? null : id; paint(id); });
       return on ? [b, more(i, id)] : [b];
     }
@@ -553,15 +557,15 @@
       }));
       const hot = new Set(g.hot);
       const sec = (t, sub, key, list) => list.length ? [el('h3', { class: 'wk-sec' }, t, el('small', { text: sub })), ...list.flatMap(x => x.keys ? fold(x, key, g) : row(x, key, g))] : [];
-      const chg = foldDone(d, g.changed.filter(k => !hot.has(k))), plan = foldNext(d, g.next, new Set([...g.hot, ...g.changed, ...g.new])), later = foldPlan(g.plan);
-      const ids = S.hot ? [] : [...chg, ...plan.list, ...later].filter(x => x.keys).map(f => gid(g) + '|' + f.id), open = ids.length > 0 && ids.every(x => S.folds.has(x));
+      const chg = foldDone(d, g.changed.filter(k => !hot.has(k))), plan = foldNext(d, g.next, new Set([...g.hot, ...g.changed, ...g.new])), later = foldPlan(g.plan.filter(k => !hot.has(k))), held = foldPlan(g.hold, 'hold');
+      const ids = S.hot ? [] : [...chg, ...plan.list, ...later, ...held].filter(x => x.keys).map(f => gid(g) + '|' + f.id), open = ids.length > 0 && ids.every(x => S.folds.has(x));
       const again = plan.again ? _t('另有 {0} 項延續，上面已列出', plan.again) : '';
       const parts = [
         ...(g.hot.length ? sec(_t('要討論的'), _t('過期、卡住或一再延期'), 'hot', g.hot) : S.hot ? [el('p', { class: 'wk-none', text: _t('沒有過期、卡住或一再延期的項目。') })] : []),
         ...(S.hot ? [] : [...sec(_t('本週異動'), '', 'changed', chg), ...sec(_t('本週新建'), '', 'new', g.new.filter(k => !hot.has(k))),
           ...sec(_t('下週預計'), [range(w.next_from, w.next_to), again].filter(Boolean).join('　'), 'next', plan.list),
           ...(!plan.list.length && again ? [el('h3', { class: 'wk-sec' }, _t('下週預計'), el('small', { text: again }))] : []),
-          ...sec(_t('規劃中'), planSub(), 'plan', later)])];
+          ...sec(_t('規劃中'), planSub(), 'plan', later), ...sec(_tc('status', '暫緩'), holdSub(), 'hold', held)])];
       const last = i === gs.length - 1;
       body.replaceChildren(list, el('section', { class: 'wk-main', 'aria-label': g.name }, warn,
         el('div', { class: 'wk-h' }, el('h2', { text: g.name }), g.pct != null ? el('span', { text: _t('完成 {0}%', g.pct) }) : null, el('span', { text: `${i + 1} / ${gs.length}` }),

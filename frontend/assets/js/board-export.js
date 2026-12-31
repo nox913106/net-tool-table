@@ -1,6 +1,6 @@
 /* IPMS — task board: selecting cards, exporting them (Excel, Gantt, MS Project) and importing a report. */
 
-import { CLOSED, holdSubs, isSummary, openSubs, STATUSES, SEP, stName, tasks, boards, meInfo, vue } from './board-core.js';
+import { CLOSED, alongSubs, isSummary, openSubs, STATUSES, TAKES, SEP, stName, tasks, boards, meInfo, vue } from './board-core.js';
 import { load, deleteSelected, find, save, assignProjects, isProject, myCards, otherPms, putStatuses } from './board-data.js';
 import { range, putRangeSelMode, rangeSelMode, rangeLive, rangeText, periodBody, rangeItems } from './board-period.js';
 
@@ -56,7 +56,7 @@ function putStatus() {
   const at = t => STATUSES.findIndex(s => s.key === t.status);
   const cards = [...selection].map(find).filter(Boolean).sort((a, b) => at(a) - at(b) || a.sort_order - b.sort_order || a.id - b.id);
   if (!cards.length) { toast(_t('先勾選卡片'), true); return; }
-  vue('putStatus', { cards: cards.map(t => ({ ...t })), kit: { CLOSED, holdSubs, isSummary, openSubs, STATUSES, stName }, put: putStatuses, done: () => { if (selecting) setSelecting(false); } });
+  vue('putStatus', { cards: cards.map(t => ({ ...t })), kit: { CLOSED, TAKES, alongSubs, isSummary, openSubs, STATUSES, stName }, put: putStatuses, done: () => { if (selecting) setSelecting(false); } });
 }
 const into = () => ({ projects: () => tasks.filter(t => isProject(t) && !t.history).map(t => ({ ...t })), pms: otherPms, save, assign: assignProjects });
 /** 放入我的卡片…: which of my cards go into that project: from its page, or asked to by its PM (a notification). */

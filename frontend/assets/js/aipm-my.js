@@ -6,7 +6,7 @@
 (() => {
   const { el, svg, api, toast, esc } = TT;
   const md = t => (window.TTAI ? TTAI.md(t) : esc(t));
-  const ST = { recurring: _t('週期工作'), overdue: _t('過期未結案'), new: _t('新建'), ongoing: _t('進行中'), pending: _t('待確認'), onhold: _t('暫緩'), complete: _t('完成'), canceled: _t('取消') };
+  const ST = { recurring: _t('週期工作'), overdue: _t('過期未結案'), planning: _t('規劃中'), new: _t('新建'), ongoing: _t('進行中'), pending: _t('待確認'), onhold: _t('暫緩'), complete: _t('完成'), canceled: _t('取消') };
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   let S = null, pics = [], draft = '';
   const summaries = new Map();                          // 結案對齊: what is written for an item, still there when the page is drawn anew
