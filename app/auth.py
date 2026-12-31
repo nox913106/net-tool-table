@@ -104,7 +104,7 @@ async def create_session(db, user_id: int, request: Request) -> str:
 
 
 async def session_user(token: Optional[str], used: bool = True) -> Optional[dict]:
-    """used=False: nobody did anything, a page only asks whether something has changed: that does not keep the session alive."""
+    """used=False: nobody did anything, an open page reads by itself: that does not keep the session alive."""
     if not token or len(token) > 100:
         return None
     db = await get_db()
@@ -121,7 +121,7 @@ async def session_user(token: Optional[str], used: bool = True) -> Optional[dict
             await db.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
             await db.commit()
             return None
-        if used and now - row["last_seen"] > 300:                  # sliding expiry, written at most every 5 min
+        if used and now - row["last_seen"] > 300:         # sliding expiry, written at most every 5 min
             await db.execute("UPDATE sessions SET last_seen = ? WHERE token_hash = ?", (now, _token_hash(token)))
             await db.commit()
         return await full_user(db, row)
@@ -272,7 +272,7 @@ async def gate(request: Request, call_next):
     if path.startswith("/api/sync/") and bearer[:7].lower() == "bearer ":
         user = await device_user(bearer[7:].strip())
     else:
-        user = await session_user(request.cookies.get(COOKIE), used=path != "/api/system/live")
+        user = await session_user(request.cookies.get(COOKIE), used=path != "/api/system/live" and "x-unattended" not in request.headers)
     request.state.user = user
     from .database import ACTOR
     ACTOR.set(user.get("id") if user else None)       # who changed what (活動紀錄, Teams change digests)

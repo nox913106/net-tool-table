@@ -28,6 +28,11 @@ function note(topics) {
 document.addEventListener('dragstart', () => { dragging = true; }, true);
 for (const end of ['dragend', 'drop', 'mousemove']) document.addEventListener(end, () => { if (!dragging) return; dragging = false; if (news.size && !timer) setTimeout(tell); }, true);
 
+// Nobody has touched the page for a minute: what it reads by itself is no use of it, and the server signs it out after 閒置登出 as ever.
+let touched = Date.now();
+for (const by of ['pointerdown', 'pointermove', 'keydown', 'wheel']) document.addEventListener(by, () => { touched = Date.now(); }, { capture: true, passive: true });
+api.unattended = () => Date.now() - touched > 60000;
+
 const sleep = ms => new Promise(r => { setTimeout(r, ms); });
 async function watch() {
   let seen = null, fails = 0;

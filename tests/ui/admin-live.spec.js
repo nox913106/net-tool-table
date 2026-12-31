@@ -457,6 +457,20 @@ test.describe('how it asks', () => {
     expect(s.reads(PATH)).toBe(n);
   });
 
+  test('what a page reads by itself while nobody is there is marked: it does not keep the session alive', async ({ page }) => {
+    const s = await start(page), marked = [];
+    page.on('request', r => { if (new URL(r.url()).pathname === PATH) marked.push(r.headers()['x-unattended'] || ''); });
+    await expect(shown(page)).toHaveText(['甲']);
+    s.say('auth_links');
+    await expect.poll(() => marked).toEqual(['']);
+    await page.evaluate(() => { const now = Date.now; window.later = 61000; Date.now = () => now() + window.later; });
+    s.say('auth_links');
+    await expect.poll(() => marked).toEqual(['', '1']);
+    await page.mouse.move(300, 300);
+    s.say('auth_links');
+    await expect.poll(() => marked).toEqual(['', '1', '']);
+  });
+
   test('signed out: to the login page', async ({ page }) => {
     const s = await start(page);
     await expect(shown(page)).toHaveText(['甲']);

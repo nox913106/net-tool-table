@@ -123,6 +123,8 @@ def test_a_page_left_open_does_not_keep_the_session_alive(server, boss):
         lee = server.user("lee")
         lee.get("/api/system/live")
         assert seen() == pytest.approx(long_ago)
+        lee.get("/api/system/security", headers={"X-Unattended": "1"})             # read again by itself: something has changed, but nobody is there
+        assert seen() == pytest.approx(long_ago)
         lee.get("/api/system/security")
         assert seen() > long_ago + 900
     finally:
