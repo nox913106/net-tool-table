@@ -2,7 +2,7 @@
 /* 每週回顧 (#/weekly): one week per person or per project, for going through it together in a meeting, and for the weekly mail.
    The lists are worked out by the server (app/weekly.py); how they are folded, the mail and the files are in weekly.js (`kit`). */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import { _t, api, store, toast, topModal } from '../tt.js';
+import { _t, api, cardAt, store, toast, topModal } from '../tt.js';
 import Btn from '../parts/Btn.vue';
 import PageHead from '../parts/PageHead.vue';
 import AskExcel from './weekly/AskExcel.vue';
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
   clearTimeout(timer);
   turn++;                                          // an answer still on its way is for nobody
   document.body.classList.remove('wk-meeting');
-  if (!/^#\/weekly/.test(location.hash)) S.meet = false;
+  if (!/^#\/weekly/.test(cardAt.page())) S.meet = false;
 });
 </script>
 

@@ -33,6 +33,7 @@ function again() { saver.retryNet(); descSaver.retryNet(); }
       <template v-if="offline && !nav.hist()"><span>{{ _t('⚠ 儲存失敗・') }}</span><button class="kb-link-btn" type="button" @click="again">{{ _t('重試') }}</button></template><template v-else>{{ status }}</template>
     </span>
     <span class="kb-nav-hact">
+      <button class="kb-nav-hbtn kb-copylink" type="button" data-k="link" :aria-label="_t('複製連結')" :title="cur == null ? _t('複製這張卡片的連結：貼給同事，點開就是這張卡片（對方要有權限看到它）') : _t('複製這個子任務的連結：貼給同事，點開就是這個子任務（對方要有權限看到這張卡片）')" @click="nav.copyLink()"><Icon name="link" /><span>{{ _t('複製連結') }}</span></button>
       <button class="kb-nav-hbtn is-strong" type="button" :title="_t('開啟卡片編輯視窗')" @click="nav.openCard()">{{ nav.hist() || t.can_edit === false ? _t('檢視卡片') : _t('完整編輯') }}</button>
       <button class="kb-nav-hbtn kb-nav-x" type="button" :aria-label="_t('關閉視窗')" :title="_t('關閉視窗')" @click="nav.requestClose()"><Icon name="x" /></button>
     </span>

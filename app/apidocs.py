@@ -119,6 +119,8 @@ SUMMARY = {
     "GET /api/tasks/tags": "用過的標籤與次數",
     "GET /api/tasks/search": "搜尋卡片（標題、說明、留言、人員）",
     # 子任務、留言與工時
+    "GET /api/tasks/{task_id}/link": "分享用的連結（伺服器與單機版都通用的識別碼；加 sub 是子任務）：單機版回傳伺服器的網址，以及是否已同步過去",
+    "GET /api/tasks/link/{uid}": "分享的連結指的是哪一張卡片或子任務（看不到時回 404）",
     "GET /api/tasks/{task_id}/comments": "留言串與子任務",
     "POST /api/tasks/{task_id}/comments": "新增留言或回覆",
     "PUT /api/tasks/{task_id}/comments/{comment_id}": "修改留言內容（可加 if_match {body: 上次看到的內容}）",

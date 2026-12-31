@@ -596,7 +596,8 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 
 手寫 hash 路由（regex if/else）。
 
-- 入口網站（`portal.js route()`）：`#/`、`#/f/<id>`、`#/search/<q>`、`#/favorites`、`#/recent`、`#/board`、`#/mine`、`#/projects`、`#/project/<id>`、`#/history`、`#/help[/<id>]`、`#/aipm…`、`#/ai…`、`#/card/<id>`（深連結，例如從 Teams 開卡片）。每次換頁：關手機選單、捲到頂、重跑 `.enter` 動畫。
+- 入口網站（`portal.js route()`）：`#/`、`#/f/<id>`、`#/search/<q>`、`#/favorites`、`#/recent`、`#/board`、`#/mine`、`#/projects`、`#/project/<id>`、`#/history`、`#/help[/<id>]`、`#/aipm…`、`#/ai…`、`#/card/<id>[/s/<子任務>]`、`#/card/~<uid>`。每次換頁：關手機選單、捲到頂、重跑 `.enter` 動畫。
+- **卡片的網址**（`TT.cardAt`，`common.js`）：編輯視窗或任務視窗開著時，網址是那張卡片或子任務的（`pushState`），關閉後回到頁面的網址；重新整理會在原來的頁面上再打開它，「上一頁」就是關閉（有沒送出的內容時先問）。後面的頁面不重畫，所以**要知道目前在哪一頁，用 `TT.cardAt.page()`，不要讀 `location.hash`**。`#/card/~<uid>` 是單機版複製出來的：各份的卡片編號不同，`uid` 相同，由 `GET /api/tasks/link/{uid}` 換成這裡的編號。
 - 後台（`admin.js route()`）：`#<panel>`，有 ALIAS（`system → status`）；`auth:true` 的面板在無登入的伺服器（單機版）隱藏；有未儲存變更時先問「放棄未儲存的變更？」，並設 `beforeunload`。
 - 快捷鍵：Ctrl/Cmd+K 或 `/` 開命令面板、Ctrl+B 收合側欄。
 

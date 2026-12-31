@@ -80,8 +80,9 @@
       if (window.TTRadar) TTRadar.float();
     }
 
-    window.addEventListener('hashchange', route);
+    window.addEventListener('hashchange', () => { if (TT.cardAt.isCard(location.hash) && boardOn()) openLinked(); else route(); });
     route();
+    openLinked();
   });
 
   function indexTree(tree) {
@@ -432,7 +433,7 @@
     }
   }
 
-  const hashNow = () => location.hash || '#/';
+  const hashNow = () => TT.cardAt.page();              // of the page, also while a card is open over it
   /** The page of the menu that is open: one with parts (a help topic, a project) counts as the page it belongs to. */
   function navAt() {
     const hash = hashNow(), of = ['#/help', '#/tutorials', '#/aipm', '#/ai', '#/board'].find(p => hash.startsWith(p));
@@ -488,7 +489,7 @@
     // app shortcut "搜尋" (right-click the taskbar icon of the installed app)
     if (location.hash === '#search') { history.replaceState(null, '', '/'); setTimeout(openPalette, 50); }
     let hash = '#/';
-    try { hash = decodeURIComponent(location.hash || '#/'); } catch { /* an address that cannot be read (a lone %): the home page */ }
+    try { hash = decodeURIComponent(hashNow()); } catch { /* an address that cannot be read (a lone %): the home page */ }
     const view = $('view');
     const open = currentFolder();
     if (open) view.dataset.dropFolder = open.id; else delete view.dataset.dropFolder;
@@ -512,18 +513,6 @@
     else if ((m = hash.match(/^#\/tutorials(?:\/(\w+))?$/)) && window.TTTutorials) TTTutorials.render(view, m[1]);
     else if ((m = hash.match(/^#\/aipm(?:\/(\w+)(?:\/(\d+))?)?$/)) && window.TTAIPMMY) TTAIPMMY.render(view, { tab: m[1] || 'chat', id: m[2] ? Number(m[2]) : null });
     else if ((m = hash.match(/^#\/ai(?:\/project\/(\d+)(?:\/(\w+))?)?$/)) && window.TTAI) TTAI.render(view, { project: m[1] ? Number(m[1]) : null, run: m[2] });
-    else if ((m = hash.match(/^#\/card\/(\d+)\/s\/(\d+)/)) && boardOn()) {   // 複製連結 in the task window: the board, with that subtask open
-      const id = Number(m[1]), sub = Number(m[2]);
-      history.replaceState(null, '', '#/board');
-      renderBoard();
-      TTBoard.load().then(() => TTBoard.openTaskWindow(id, sub)).catch(() => {});
-    }
-    else if ((m = hash.match(/^#\/card\/(\d+)/)) && boardOn()) {          // a link from Teams: the board, with the card open
-      const id = Number(m[1]);
-      history.replaceState(null, '', '#/board');
-      renderBoard();
-      TTBoard.load().then(() => TTBoard.openTask(id)).catch(() => {});
-    }
     else renderHome();
 
     highlightNav(!quiet);
@@ -531,6 +520,18 @@
     void view.offsetWidth;
     view.classList.add('enter');
     window.scrollTo({ top: 0 });
+  }
+
+  /** The card or subtask of the address (複製連結, a link from Teams, a reload), over the page it was opened from; the board for a link that came from elsewhere. */
+  async function openLinked() {
+    const m = location.hash.match(/^#\/card\/(?:(\d+)(?:\/s\/(\d+))?|~(\w+))/);
+    if (!m || !boardOn()) return;
+    try { await TTBoard.load(); } catch { return; }                  // the server cannot be reached: the address stays, for the next try
+    try {
+      const { card, sub } = m[3] ? await api(`/api/tasks/link/${m[3]}`) : { card: Number(m[1]), sub: Number(m[2]) };
+      if (sub) await TTBoard.openTaskWindow(card, sub); else await TTBoard.openTask(card);
+    } catch (e) { TTBoard.noCard(e); }
+    TT.cardAt.settle();
   }
 
   // ======================================================================
@@ -1090,7 +1091,7 @@
   // Drag a link from the browser onto the page to add it
   // ======================================================================
   const currentFolder = () => {
-    const m = (location.hash || '').match(/^#\/f\/(\d+)/);
+    const m = hashNow().match(/^#\/f\/(\d+)/);
     const n = m && state.byId.get(Number(m[1]));
     return n && isFolder(n) ? n : null;
   };
@@ -1453,13 +1454,13 @@
     buildFilters();
     highlightNav(false);
     if (vuePage()) {                                                 // a page made with Vue shows what has changed in its place
-      const at = location.hash.match(/^#\/f\/(\d+)/);
+      const at = hashNow().match(/^#\/f\/(\d+)/);
       if (at && !state.byId.has(Number(at[1]))) route(); else linksChanged();      // the folder that is open is gone: the home page
       return;
     }
     // The pages of links and folders are drawn again, and after an edit made here the home page too (it has the board, where
     // something may be half typed); not under an open dialog (the search is always there, hidden).
-    const shows = /^#\/(favorites|recent|(f|search|icon)\/.*)$/.test(location.hash) || (rerender === true && /^(#\/?)?$/.test(location.hash));
+    const shows = /^#\/(favorites|recent|(f|search|icon)\/.*)$/.test(hashNow()) || (rerender === true && /^#\/?$/.test(hashNow()));
     if (!rerender || !shows || document.querySelector('.modal:not([hidden])')) return;
     const y = window.scrollY, menu = document.body.classList.contains('nav-open');
     route({ quiet: rerender === 'live' });

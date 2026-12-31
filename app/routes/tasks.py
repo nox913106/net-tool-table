@@ -39,6 +39,7 @@ from .. import i18n
 from ..i18n import tr
 from ..auth import current_user, is_admin
 from ..roles import board_access
+from ..sync import state as sync_state
 from ..database import ACTIVITY_SINCE, AUTO_OFF, AUTO_SYSTEM, FRESH, activity, get_db, rolls_up
 
 # ---------------------------------------------------------------- 歷史區 (history)
@@ -4663,6 +4664,41 @@ async def import_tasks(db, items, markdown: Optional[bool] = False) -> int:
                                          (cur.lastrowid, u["id"], role))
         n += 1
     return n
+
+
+@router.get("/link/{uid}")
+async def linked_task(uid: str, request: Request):
+    """The card or subtask a link of a standalone copy means (#/card/~uid): its number is another one in every copy, its uid is not."""
+    db = await get_db()
+    try:
+        cur = await db.execute("""SELECT id AS card, NULL AS sub FROM tasks WHERE uid = ?
+                                  UNION ALL SELECT task_id, id FROM task_comments WHERE uid = ? AND is_task = 1 AND parent_id IS NULL""", (uid, uid))
+        r = await cur.fetchone()
+        if not r:
+            raise HTTPException(status_code=404, detail="找不到這張卡片（或你沒有權限看到它）")
+        await _get_visible(db, r["card"], current_user(request))
+        return {"card": r["card"], "sub": r["sub"]}
+    finally:
+        await db.close()
+
+
+@router.get("/{task_id}/link")
+async def task_link(task_id: int, request: Request, sub: Optional[int] = None):
+    """What to share of a card (or one of its subtasks): its part of the address, which opens it on the server and in every copy.
+    server: where a standalone copy sends its cards (null: this is the server, or the copy is not linked); sent: it is there already."""
+    db = await get_db()
+    try:
+        await _get_visible(db, task_id, current_user(request))
+        table, row = ("task_comments", sub) if sub else ("tasks", task_id)
+        cur = await db.execute(f"SELECT uid FROM {table} WHERE id = ?" + (" AND task_id = ? AND is_task = 1" if sub else ""), (row, task_id) if sub else (row,))
+        r = await cur.fetchone()
+        if not r or not r["uid"]:
+            raise HTTPException(status_code=404, detail="找不到這個子任務")
+        server = None if C.AUTH else await sync_state(db, "server")
+        cur = await db.execute("SELECT 1 FROM sync_clock WHERE tbl = ? AND uid = ? AND base_ts != '' LIMIT 1", (table, r["uid"]))
+        return {"path": f"/#/card/~{r['uid']}", "server": server, "sent": C.AUTH or bool(await cur.fetchone())}
+    finally:
+        await db.close()
 
 
 @router.get("/{task_id}")

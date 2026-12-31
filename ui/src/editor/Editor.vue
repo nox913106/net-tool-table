@@ -1,8 +1,8 @@
 <script setup>
 /* The card editor (編輯卡片 / 新增卡片): head, the tabs 內容 / 留言 / 附件 / 活動紀錄, and the foot. Every field saves by itself as soon as it is
    changed. A new card (task: null) is filled in here, made with 建立, and the same window goes on. Opened by board-editor.js. */
-import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref } from 'vue';
-import { _t, Icon, nameOf, popupOpen, toast, topModal, utcLocalDay, utcLocalFull } from '../tt.js';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { _t, cardAt, Icon, nameOf, popupOpen, toast, topModal, utcLocalDay, utcLocalFull } from '../tt.js';
 import Blocked from './Blocked.vue';
 import { EDITOR, makeEditor } from './card.js';
 import Comments from './Comments.vue';
@@ -177,7 +177,11 @@ function key(e) {
   if (e.key === 'Escape' && !e.defaultPrevented && !kit.ime(e)) { e.preventDefault(); ed.requestClose(); }
 }
 let tabKeys = null, first = null;
+const here = { shut: () => ed.requestClose() };                     // while the window is open, the address of the page is this card's
+const address = () => { if (task.value) cardAt.show(here, task.value.id); };
+watch(() => task.value?.id, address);                                // a new card has been made
 onMounted(() => {
+  address();
   wrap.value.shut = after => ed.requestClose(after);                 // closeOpenWork() of board-controls.js
   wrap.value.cardId = () => task.value?.id ?? null;
   tabKeys = kit.tabInside(wrap.value, box.value);
@@ -189,6 +193,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   gone = true;
+  cardAt.gone(here);
   clearTimeout(first); clearTimeout(soon);
   ed.threads.value?.stop();
   document.removeEventListener('keydown', key);

@@ -97,17 +97,12 @@ export function editorHead(dlg) {
 
   navBtn.addEventListener('click', () => dlg.requestClose(() => openNavigator(find(dlg.task.id) || dlg.task)));
   xBtn.addEventListener('click', () => dlg.requestClose());
-  async function copyLink() {
-    const url = `${location.origin}/#/card/${dlg.task.id}`;
-    try { await navigator.clipboard.writeText(url); toast(_t('已複製連結')); }
-    catch { prompt(_t('複製這個連結：'), url); }
-  }
   menuButton(moreBtn, () => [
     !CLOSED.has(dlg.t.status) && canEdit() && !dlg.t.blocked ? { text: _t('⛔ 標記卡住…'), run: () => paintBlock(true) } : null,
     !CLOSED.has(dlg.t.status) && canEdit() && dlg.t.blocked ? { text: _t('修改卡住原因…'), run: () => paintBlock(true) } : null,
     window.TTAI?.on ? { html: svg('sparkles') + TT.esc(_t('AI 建議')), run: () => TTAI.suggest({ card_id: dlg.task.id, title: dlg.t.title }, canEdit() ? text => openDesc(text) : null) } : null,
     window.TTAI?.on && window.TTAIPM && !isHist() ? { html: svg('sparkles') + TT.esc(_t('賈維斯')), run: () => TTAIPM.open(dlg.task.id, { target: { card: dlg.task.id, sub: null } }) } : null,
-    { html: svg('link') + TT.esc(_t('複製連結')), run: copyLink },
+    { html: svg('link') + TT.esc(_t('複製連結')), run: () => TT.cardAt.copy(dlg.task.id) },
   ], _t('更多'));
   part(() => [!!dlg.task, isRO(), isHist(), V('kind')], () => {
     const verb = !dlg.task ? _t('新增卡片') : isHist() ? _t('歷史案件') : isRO() ? _t('檢視卡片') : _t('編輯卡片');

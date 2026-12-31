@@ -1,7 +1,7 @@
 <script setup>
 /* The top of the editor: what it is, the title, status and priority, 在任務視窗開啟, ⋯ and ×. */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { _t, esc, Icon, nameOf, svg, toast } from '../tt.js';
+import { _t, cardAt, esc, Icon, nameOf, svg, toast } from '../tt.js';
 import { useEditor } from './card.js';
 import FieldError from './FieldError.vue';
 import MenuButton from './MenuButton.vue';
@@ -103,18 +103,13 @@ const choices = () => (canMove() ? [
   : [{ text: _t('移出這個專案…'), run: takeOut }]);
 
 // ---- ⋯
-async function copyLink() {
-  const url = `${location.origin}/#/card/${task.value.id}`;
-  try { await navigator.clipboard.writeText(url); toast(_t('已複製連結')); }
-  catch { prompt(_t('複製這個連結：'), url); }
-}
 function more() {
   const flag = !kit.CLOSED.has(t.value.status) && canEdit(), id = task.value.id;
   return [
     flag ? { text: t.value.blocked ? _t('修改卡住原因…') : _t('⛔ 標記卡住…'), run: () => emit('block') } : null,
     window.TTAI?.on ? { html: svg('sparkles') + esc(_t('AI 建議')), run: () => TTAI.suggest({ card_id: id, title: t.value.title }, canEdit() ? v => ed.desc.edit(v) : null) } : null,
     window.TTAI?.on && window.TTAIPM && !isHist() ? { html: svg('sparkles') + esc(_t('賈維斯')), run: () => TTAIPM.open(id, { target: { card: id, sub: null } }) } : null,
-    { html: svg('link') + esc(_t('複製連結')), run: copyLink },
+    { html: svg('link') + esc(_t('複製連結')), run: () => cardAt.copy(id) },
   ];
 }
 const inWindow = () => ed.requestClose(() => kit.openNavigator(kit.find(task.value.id) || task.value));
@@ -140,11 +135,12 @@ const inWindow = () => ed.requestClose(() => kit.openNavigator(kit.find(task.val
       <MenuButton class="kb-ed-hbtn kb-ed-icon kb-ed-more" :hidden="!task" :aria-label="_t('更多')" :title="_t('更多')" :items="more" :name="_t('更多')">⋯</MenuButton>
       <button class="kb-ed-hbtn kb-ed-icon kb-ed-x" type="button" :aria-label="_t('關閉視窗')" :title="_t('關閉視窗')" @click="ed.requestClose()"><Icon name="x" /></button>
     </span>
-    <div v-if="!project && (canMove() || belongs)" class="kb-ed-projline">
-      <MenuButton class="kb-ed-chip kb-ed-proj" :class="{ 'is-static': !canPlan(), 'is-none': !belongs }" :disabled="!canPlan()" :items="choices" :name="_t('歸屬專案')">
+    <div v-if="task || (!project && canMove())" class="kb-ed-projline">
+      <MenuButton v-if="!project && (canMove() || belongs)" class="kb-ed-chip kb-ed-proj" :class="{ 'is-static': !canPlan(), 'is-none': !belongs }" :disabled="!canPlan()" :items="choices" :name="_t('歸屬專案')">
         <Icon name="folder" /><span>{{ projectName ? _t('歸屬專案：{0}', projectName) : _t('歸屬專案：無') }}</span>
       </MenuButton>
-      <span v-if="pms" class="kb-ed-projpm">{{ _t('PM {0} 看得到這張卡片，可以調整時程', pms) }}</span>
+      <span v-if="pms && !project" class="kb-ed-projpm">{{ _t('PM {0} 看得到這張卡片，可以調整時程', pms) }}</span>
+      <button v-if="task" class="kb-ed-chip kb-copylink" type="button" :title="_t('複製這張卡片的連結：貼給同事，點開就是這張卡片（對方要有權限看到它）')" @click="cardAt.copy(task.id)"><Icon name="link" /><span>{{ _t('複製連結') }}</span></button>
     </div>
     <div class="kb-ed-err" role="alert" :hidden="!titleNote">{{ titleNote }}</div>
     <FieldError :keys="['title']" />

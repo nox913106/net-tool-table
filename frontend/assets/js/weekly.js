@@ -573,6 +573,6 @@
     await load();
   }
 
-  window.addEventListener('hashchange', () => { if (!/^#\/weekly/.test(location.hash)) { S.meet = false; document.body.classList.remove('wk-meeting'); } });
+  window.addEventListener('hashchange', () => { if (!/^#\/weekly/.test(TT.cardAt.page())) { S.meet = false; document.body.classList.remove('wk-meeting'); } });
   window.TTWeekly = { render };
 })();

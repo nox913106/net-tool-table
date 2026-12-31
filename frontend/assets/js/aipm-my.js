@@ -52,7 +52,7 @@
   }
   async function refresh() {
     const v = document.querySelector('.my-grid')?.parentElement;
-    if (v) await render(v, parse(location.hash));
+    if (v) await render(v, parse(TT.cardAt.page()));
   }
 
   // ---------------------------------------------------------------- today's work (right)

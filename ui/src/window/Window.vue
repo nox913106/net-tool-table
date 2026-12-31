@@ -1,9 +1,9 @@
 <script setup>
 /* 任務視窗: the subtasks of one card, level by level. At the top where one is, 搜尋 and the save status; then two columns, and the item that is shown (the card
    itself when there is none). Every field saves by itself. Keys while no box has the focus: ↑ ↓ the same level, ← up, → down, / search. Opened by board-window.js. */
-import { onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
+import { onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue';
 import { EDITOR } from '../editor/card.js';
-import { _t, popupOpen } from '../tt.js';
+import { _t, cardAt, popupOpen } from '../tt.js';
 import Columns from './Columns.vue';
 import Item from './Item.vue';
 import { makeNav } from './nav.js';
@@ -86,7 +86,11 @@ function drop(e) {
 // ---- a change made elsewhere (other people, the sync of the standalone edition, the board)
 let soon = null, tabKeys = null;
 function changed() { clearTimeout(soon); soon = setTimeout(nav.changed, 120); }
+const here = { shut: () => nav.requestClose() };                     // while the window is open, the address of the page is that of the item shown
+const address = () => cardAt.show(here, nav.id + (cur.value == null ? '' : '/s/' + cur.value));
+watch(cur, address);
 onMounted(() => {
+  address();
   wrap.value.shut = after => nav.requestClose(after);                // closeOpenWork() of board-controls.js
   tabKeys = kit.tabInside(wrap.value, box.value);
   document.addEventListener('keydown', move, true);
@@ -98,6 +102,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   gone = true;
+  cardAt.gone(here);
   clearTimeout(soon);
   nav.stop();
   document.removeEventListener('keydown', move, true);

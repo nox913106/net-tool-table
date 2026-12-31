@@ -24,7 +24,7 @@ const states = () => [kidsOf(props.c.id).length ? { hint: kit.TIPS.derived } : n
 function more(button) {
   const c = props.c, free = !nav.hist(), ai = !!window.TTAI?.on, icon = (name, text) => svg(name) + esc(text);
   return [
-    { html: icon('link', _t('複製連結')), run: () => nav.copyLink(`${location.origin}/#/card/${nav.id}/s/${c.id}`) },
+    { html: icon('link', _t('複製連結')), run: () => nav.copyLink() },
     free && c.can_make_task ? { text: _t('轉成卡片'), run: () => kit.toCard(c, nav.converter) } : null,
     free && kit.canMoveSub(c, nav.mover) ? { text: _t('移到其他主項…'), run: () => kit.movePicker(button, c, nav.mover) } : null,
     ai ? { html: icon('sparkles', _t('AI 建議')), run: () => TTAI.suggest({ card_id: nav.id, comment_id: c.id, title: c.task.title }, c.can_edit_body && free ? text => nav.editDesc(c, text) : null) } : null,

@@ -710,7 +710,7 @@ bothVersions(vue => {
     await page.keyboard.press('Escape');
     await expect(win).toHaveCount(0);
     await page.evaluate(() => TTBoard.openTaskWindow(99999999));
-    await expect(page.locator('.toast', { hasText: '這張卡片已被刪除' })).toBeVisible();
+    await expect(page.locator('.toast', { hasText: '打不開這張卡片' })).toBeVisible();
     await expect(win).toHaveCount(0);
   });
 

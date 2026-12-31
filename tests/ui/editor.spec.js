@@ -389,12 +389,9 @@ bothVersions(vue => {
     await expect(page.locator('.kb-ed-modal')).toHaveCount(0);
   });
 
-  test('it stays open when the page behind it changes, and the keyboard stays in it', async ({ page, api, name }) => {
+  test('the keyboard stays in it', async ({ page, api, name }) => {                    // another page while it is open: card-link.spec.js
     await api.card(name);
     const ed = await openEditor(page, name);
-    await page.evaluate(() => { location.hash = '#/mine'; });
-    await expect(page.locator('#view h1')).toHaveText(/我的工作/);
-    await expect(ed).toBeVisible();
     await ed.getByRole('button', { name: '關閉視窗' }).last().focus();
     await page.keyboard.press('Tab');
     expect(await ed.evaluate(n => n.contains(document.activeElement))).toBe(true);

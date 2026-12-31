@@ -34,7 +34,7 @@ export function windowDetail(nav) {
   function overviewItems() {
     const t = cardNow(), st = STATUS[t.status] || STATUS.new, tm = timing(t), sub = t.subtasks || {};
     const more = menuButton(el('button', { class: 'kb-nav-hbtn', type: 'button', dataset: { k: 'more' }, text: _t('更多 ⋯') }), () => [
-      { html: svg('link') + TT.esc(_t('複製連結')), run: () => copyLink(`${location.origin}/#/card/${nav.card.id}`) },
+      { html: svg('link') + TT.esc(_t('複製連結')), run: () => TT.cardAt.copy(nav.card.id, null, flash) },
       window.TTAI?.on && window.TTAIPM && !hist() ? { html: svg('sparkles') + TT.esc(_t('賈維斯')), run: () => TTAIPM.open(nav.card.id, { target: { card: nav.card.id, sub: null } }) } : null,
     ], _t('更多'));
     const facts = [
@@ -128,7 +128,7 @@ export function windowDetail(nav) {
   function moreItems(c) {
     const s = c.task, ai = !!window.TTAI?.on;
     return [
-      { html: svg('link') + TT.esc(_t('複製連結')), run: () => copyLink(`${location.origin}/#/card/${nav.card.id}/s/${c.id}`) },
+      { html: svg('link') + TT.esc(_t('複製連結')), run: () => TT.cardAt.copy(nav.card.id, c.id, flash) },
       !hist() && c.can_make_task ? { text: _t('轉成卡片'), run: () => toCard(c, converter) } : null,
       !hist() && canMoveSub(c, mover) ? { text: _t('移到其他主項…'), run: () => movePicker(detail.querySelector('[data-k="more"]') || wrap, c, mover) } : null,
       ai ? { html: svg('sparkles') + TT.esc(_t('AI 建議')), run: () => TTAI.suggest({ card_id: nav.card.id, comment_id: c.id, title: s.title }, c.can_edit_body && !hist() ? text => openDesc(c, text) : null) } : null,
@@ -163,11 +163,6 @@ export function windowDetail(nav) {
       flash(code ? _t('已移到 {0}，現在是 {1}', where, code) : _t('已移到 {0}', where));
     },
   };
-  async function copyLink(url) {
-    try { await navigator.clipboard.writeText(url); flash(_t('已複製連結')); }
-    catch { prompt_(_t('複製這個連結：'), url); }
-  }
-  const prompt_ = (msg, v) => window.prompt(msg, v);
   async function backToComment(c) {
     if (!confirm(_t('把「{0}」改回一般留言？（工時記錄會保留）', titleOf(c)))) return;
     try {

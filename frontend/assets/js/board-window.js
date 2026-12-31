@@ -1,7 +1,7 @@
 /* IPMS — task board: the task window (任務視窗): one card's subtasks level by level; its parts are in board-window-*.js. */
 import { ime, meInfo, SEP, STATUS } from './board-core.js';
 import { fmt, hm, timing } from './board-dates.js';
-import { find, load, remember, reread } from './board-data.js';
+import { find, load, noCard, remember, reread } from './board-data.js';
 import { attachFiles } from './board-files.js';
 import { askBox, closeOpenWork, fieldSaver, focusBack, tabInside } from './board-controls.js';
 import { SUB_NAMES, subtaskSaver } from './board-subtask.js';
@@ -27,7 +27,7 @@ export async function openTaskWindow(cardId, subId = null) {
   let t = find(cardId);
   if (!t) { await load(true).catch(() => {}); t = find(cardId); }
   if (!t) t = await api(`/api/tasks/${cardId}`).then(x => { remember([x]); return x; }).catch(() => null);   // a history case
-  if (t) openNavigator(t, subId ? [subId] : []); else toast(_t('這張卡片已被刪除，或你已經看不到它了'), true);
+  if (t) openNavigator(t, subId ? [subId] : []); else noCard();
 }
 
 export function openNavigator(card, startPath = []) {
@@ -56,6 +56,8 @@ export function openNavigator(card, startPath = []) {
   const descSent = new Map(), descBase = new Map();   // a description on its way / saved last { v, at }
 
   const cardNow = () => find(nav.card.id) || nav.card;
+  const here = { shut: () => requestClose() };          // the address of the page is this item's while the window is open
+  const showAt = () => TT.cardAt.show(here, nav.card.id + (nav.cur == null ? '' : '/s/' + nav.cur));
   const hist = () => !!cardNow().history;
   const stText = s => (TT_LANG === 'en' ? s.label : `${s.label} ${s.zh}`);
   const short = v => (v ? fmt(v.slice(0, 10)) : '');
@@ -237,6 +239,7 @@ export function openNavigator(card, startPath = []) {
     if (nav.descEditing != null) commitDesc(false);
     const moved = id !== nav.cur;
     nav.cur = id;
+    showAt();
     nav.editCmt = nav.replyOpen = nav.timeOpen = nav.editEntry = null;
     clearSearch();
     paintAll(true);
@@ -275,6 +278,7 @@ export function openNavigator(card, startPath = []) {
       if (nav.cur != null && !byId(nav.cur)) {                         // gone (deleted, made a comment again): the nearest item above
         if (first && asked != null) toast(_t('找不到這個子任務，已改為顯示整張卡片'), true);
         nav.cur = [...lastChain].reverse().find(id => byId(id)) ?? null;
+        showAt();
         force = true;
       }
       if (nav.prompt && !byId(nav.prompt.cid)) nav.prompt = null;
@@ -445,6 +449,7 @@ export function openNavigator(card, startPath = []) {
   }
   function close() {
     wrap.remove();
+    TT.cardAt.gone(here);
     document.removeEventListener('keydown', onKeyCap, true);
     document.removeEventListener('keydown', onKeyEsc);
     document.removeEventListener('keydown', onTab);
@@ -473,6 +478,7 @@ export function openNavigator(card, startPath = []) {
   };
   document.addEventListener('tt:tasks', onTasks);
   document.body.append(wrap);
+  showAt();
   document.body.classList.add('modal-open');
   detail.append(el('p', { class: 'kb-nav-empty', text: _t('載入中…') }));
   Object.assign(nav, { requestClose });

@@ -22,7 +22,7 @@ const text = computed(() => (t.value.description || '').trim()), comments = comp
 const plan = computed(() => kit.scheduleText({ ...t.value, deps: t.value.deps || [] }, { onDep: nav.goDep }).el);
 watch(open, v => store.set('kb-nav-sched-open', v));
 const more = () => [
-  { html: svg('link') + esc(_t('複製連結')), run: () => nav.copyLink(`${location.origin}/#/card/${nav.id}`) },
+  { html: svg('link') + esc(_t('複製連結')), run: () => nav.copyLink() },
   window.TTAI?.on && window.TTAIPM && !nav.hist() ? { html: svg('sparkles') + esc(_t('賈維斯')), run: () => TTAIPM.open(nav.id, { target: { card: nav.id, sub: null } }) } : null,
 ];
 </script>

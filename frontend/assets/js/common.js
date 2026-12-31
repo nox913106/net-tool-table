@@ -187,12 +187,12 @@ const TT = (() => {
     try { return new URL(url).host; } catch { return ''; }
   }
 
-  function toast(msg, isError = false) {
+  function toast(msg, isError = false, ms = isError ? 4500 : 2400) {
     let box = document.querySelector('.toasts');
     if (!box) { box = el('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(box); }
     const t = el('div', { class: 'toast' + (isError ? ' error' : ''), text: msg });
     box.append(t);
-    setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 300); }, isError ? 4500 : 2400);
+    setTimeout(() => { t.classList.add('leaving'); setTimeout(() => t.remove(), 300); }, ms);
   }
 
   // ----------------------------------------------------------- tactical scan line
@@ -1476,6 +1476,75 @@ const TT = (() => {
     });
   }
 
+  /* ---------- the address of an open card ---------- */
+  /** While a card or a subtask is open (編輯視窗, 任務視窗) the address is its own, #/card/12 or #/card/12/s/34: it can be copied from the browser,
+   *  a reload opens it again, and Back closes it. The page behind stays as it is; page() is the address of that page all the while.
+   *  This file is read first, so this listener is the first to hear of a change: one that is only the card's goes no further. */
+  const cardAt = (() => {
+    const isCard = h => /^#\/card\/[\d~]/.test(h);
+    let behind = isCard(location.hash) ? history.state?.page || '#/board' : '#/';
+    let win = null, at = '', leaving = false;            // the window that is open, its address; on the way back to the page's own
+    const page = () => (isCard(location.hash) ? behind : location.hash) || '#/';
+
+    /** Window w ({ shut }: asks it to close, a promise) shows this card: '12', '12/s/34'. */
+    function show(w, path) {
+      win = w; at = '#/card/' + path;
+      if (leaving || location.hash === at) return;
+      if (isCard(location.hash)) { history.replaceState(history.state, '', at); return; }
+      behind = page();
+      history.pushState({ page: behind, pushed: true }, '', at);
+    }
+    /** … is closed. The one that opens right after it (在任務視窗開啟, 完整編輯) takes the address over. */
+    function gone(w) {
+      if (win !== w) return;
+      win = null;
+      setTimeout(settle);
+    }
+    /** The address says what is on the screen: the window that is open, or the page. */
+    function settle() {
+      if (leaving) return;
+      if (win) show(win, at.slice('#/card/'.length));
+      else if (!isCard(location.hash)) return;
+      else if (history.state?.pushed) {                  // as if the card had never been opened: the next Back leaves the page
+        leaving = true;
+        history.back();
+        setTimeout(() => {                               // the browser has nothing to go back to
+          if (!leaving) return;
+          leaving = false;
+          if (isCard(location.hash)) history.replaceState(null, '', behind);
+          settle();
+        }, 3000);
+      } else history.replaceState(null, '', behind);
+    }
+    addEventListener('hashchange', e => {
+      const to = location.hash || '#/', was = new URL(e.oldURL).hash || '#/', back = leaving && to === behind;
+      leaving = false;
+      if (back) { e.stopImmediatePropagation(); settle(); return; }
+      if (!isCard(was)) behind = was;
+      if (isCard(to)) { if (!history.state) history.replaceState({ page: behind }, ''); return; }        // portal.js opens it
+      if (!win) return;
+      if (to === behind) e.stopImmediatePropagation();   // Back: the page is still there
+      const w = win;
+      Promise.resolve(w.shut()).then(() => { if (win === w) settle(); });      // not closed after all: something in it is not saved
+    });
+
+    /** 複製連結. A standalone copy is no address for anybody else: the server's, where the card has another number (its uid is the same).
+     *  say(text): where the window tells that it is done */
+    async function copy(id, sub = null, say = toast) {
+      let url = `${location.origin}/#/card/${id}${sub ? '/s/' + sub : ''}`, done = _t('已複製連結');
+      try {
+        if (!(await me()).auth && /^(127\.|localhost$|\[::1\]$)/.test(location.hostname)) {
+          const r = await api(`/api/tasks/${id}/link${sub ? '?sub=' + sub : ''}`);
+          if (!r.server) { toast(_t('這份單機版還沒有連線到伺服器，沒有可以分享給別人的連結'), true); return; }
+          url = r.server + r.path;
+          if (!r.sent) done = _t('已複製連結；同步到伺服器之後，對方才打得開');
+        }
+      } catch (e) { toast(e.message, true); return; }
+      try { await navigator.clipboard.writeText(url); say(done); } catch { prompt(_t('複製這個連結：'), url); }
+    }
+    return { isCard, page, show, gone, settle, copy };
+  })();
+
   /** A page of its own (login.html, link.html, dashboard.html): the one made with Vue, from frontend/assets/vue/front.js, which the
    *  browser reads after this script. props: called when it is there. false: the page of the script that asks goes on */
   async function vueFront(name, props = () => ({})) {
@@ -1489,7 +1558,7 @@ const TT = (() => {
   }
 
   return {
-    wbs, me, vueFront, userMenu, avatar, nameOf, roleText, scopeText, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
+    wbs, me, cardAt, vueFront, userMenu, avatar, nameOf, roleText, scopeText, utcLocalFull, utcLocalShort, utcLocalDay, zoneBody, mentionInput, mentionText, richInput, richText, popupOpen, topModal, confirmDanger, dragGhost, helpTip, onDateCommit, dirsyncBar, ROLE,
     onInstallable, installApp, installed, syncThemeColor,
     langButton, store, api, ask, esc, el, svg, tile, tagHue, isIconFile, iconUrl, initials, hostOf, toast, applyAppearance, cycleTheme, themePref,
     togglePerf, setFavicon, isLinkDrag, readDroppedLink, guessIcon, nameFromUrl,

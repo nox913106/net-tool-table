@@ -227,6 +227,7 @@ export function openEditor(task, defaults = {}) {
   }
 
   // ================================================================ keys, paste / drop, closing
+  const here = { shut: () => requestClose() };           // the address of the page is this card's while the window is open
   let closing = false;
   /** Commit what is open (title, description, a field being typed), wait for the saves, then ask if anything
    *  failed or a draft (comment, reply, time form…) would be lost. after(): runs once closed. */
@@ -251,6 +252,7 @@ export function openEditor(task, defaults = {}) {
   function close() {
     dlg.threads?.stop();
     wrap.remove();
+    TT.cardAt.gone(here);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('keydown', onTab);
     document.removeEventListener('tt:tasks', onTasks);
@@ -360,6 +362,7 @@ export function openEditor(task, defaults = {}) {
     if (body.due_at && body.remind !== null) askPermission(true);
     // the same window goes on, now saving each change
     dlg.task = find(saved.id) || saved;
+    TT.cardAt.show(here, dlg.task.id);
     dlg.t = { ...dlg.task };
     dlg.cardImages = [...(dlg.t.images || []), ...(dlg.t.files || [])].map(x => ({ ...x }));
     card.setAttribute('aria-label', _t('編輯卡片'));
@@ -380,6 +383,7 @@ export function openEditor(task, defaults = {}) {
   document.addEventListener('keydown', onKey);
   document.addEventListener('keydown', onTab);
   document.body.append(wrap);
+  if (dlg.task) TT.cardAt.show(here, dlg.task.id);
   document.body.classList.add('modal-open');
   setTimeout(() => {
     if (!dlg.task) dlg.titleIn?.focus();

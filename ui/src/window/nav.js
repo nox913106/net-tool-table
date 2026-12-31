@@ -5,7 +5,7 @@ import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, shallowReac
 import { EDITOR } from '../editor/card.js';
 import { makeItems } from '../editor/items.js';
 import { rest } from '../editor/threads.js';
-import { _t, api, lang, store, toast, topModal, wbs } from '../tt.js';
+import { _t, api, cardAt, lang, store, toast, topModal, wbs } from '../tt.js';
 
 /** Under the key of the card editor, so that its small parts (RichBox, MenuButton, SubErrors, Thumbs …) work here too. */
 export const useNav = () => inject(EDITOR).nav;
@@ -319,9 +319,7 @@ export function makeNav(kit, first, startId) {
       const code = codeOf(item(x)), p = item(pid), where = pid == null ? _t('最上層') : p ? nameOf(p) : '';
       flash(code ? _t('已移到 {0}，現在是 {1}', where, code) : _t('已移到 {0}', where));
     } };
-  async function copyLink(url) {
-    try { await navigator.clipboard.writeText(url); flash(_t('已複製連結')); } catch { window.prompt(_t('複製這個連結：'), url); }
-  }
+  const copyLink = () => cardAt.copy(id, cur.value, flash);
   async function backToComment(c) {
     if (!confirm(_t('把「{0}」改回一般留言？（工時記錄會保留）', titleOf(c)))) return;
     try { await api(`${base}/${c.id}/task`, { method: 'PUT', body: { is_task: false } }); } catch (e) { toast(e.message, true); return; }

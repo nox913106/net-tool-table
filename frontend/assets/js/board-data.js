@@ -111,7 +111,7 @@ export async function deleteCard(task, title = null) {
       isProject(task) ? _t('歸屬這個專案的一般卡片會保留，只是不再屬於任何專案') : '', _t('刪除後無法復原。')] })) return false;
   try {
     await remove(task.id); toast(_t('已刪除'));
-    if (location.hash === `#/project/${task.id}`) location.hash = '#/projects';     // its page is gone
+    if (TT.cardAt.page() === `#/project/${task.id}`) location.hash = '#/projects';     // its page is gone
     return true;
   } catch (err) { toast(err.message, true); return false; }
 }
@@ -239,7 +239,12 @@ export async function openTask(id) {
   let t = find(id);
   if (!t) { await load(true); t = find(id); }
   if (!t) t = await api(`/api/tasks/${id}`).then(x => { remember([x]); return x; }).catch(() => null);   // a history case
-  if (t) openEditor(t); else toast(_t('這張卡片已被刪除，或你已經看不到它了'), true);
+  if (t) openEditor(t); else noCard();
+}
+/** A link, a notification or a search result that leads nowhere. e: what the server said, unless it is only that it is not there for me */
+export function noCard(e) {
+  if (e && e.status !== 404) toast(e.message, true);
+  else toast(_t('打不開這張卡片：它已被刪除，或你沒有權限查看。需要看的話，請負責人指派給你，或在卡片裡 @ 你。'), true, 9000);
 }
 
 // 歷史區: cards closed longer ago than board_history_hours are not in `tasks` (the board); the ones a page has
