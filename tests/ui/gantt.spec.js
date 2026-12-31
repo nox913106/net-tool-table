@@ -406,8 +406,10 @@ for (const vue of [true, false]) {
 
     /** hold a bar and take it n days further */
     const pull = async (page, bar, n, { at = 0.5, hold } = {}) => {
-      await expect(async () => { await bar.scrollIntoViewIfNeeded({ timeout: 500 }); }).toPass();         // drawn again after the change before
-      const b = await bar.boundingBox(), x = b.x + b.width * at, y = b.y + b.height / 2;
+      let b;
+      // It is drawn again after the change before: the one that was found can be gone when it is measured
+      await expect(async () => { await bar.scrollIntoViewIfNeeded({ timeout: 500 }); b = await bar.boundingBox({ timeout: 500 }); expect(b).not.toBeNull(); }).toPass();
+      const x = b.x + b.width * at, y = b.y + b.height / 2;
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 26 * n / 2, y, { steps: 3 });
