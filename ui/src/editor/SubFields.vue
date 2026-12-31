@@ -24,8 +24,9 @@ const put = (body, shown) => saver.put(props.c, body, shown);
 const key = computed(() => view('status') || 'new'), st = computed(() => STATUS[key.value] || STATUS.new);
 function setStatus(e) {
   const v = e.target.value, above = [t.value.status, ...th.upward(props.c).slice(1).map(x => x.task?.status)];
-  if (kit.canceledAbove(above, v) || !kit.confirmClosing(v, s.value.title, kit.openBelow(th.kidsOf, id, k => k.task.status))) { e.target.value = key.value; return; }
-  put({ status: v });
+  const no = () => { e.target.value = key.value; }, st = k => k.task.status;
+  if (kit.canceledAbove(above, v) || !kit.confirmClosing(v, s.value.title, kit.openBelow(th.kidsOf, id, st))) { no(); return; }
+  kit.holding(v, key.value, s.value.title, kit.holdBelow(th.kidsOf, id, st), more => put({ status: v, ...more }, { status: v }), { item: true, no });
 }
 
 // ---- 負責: 指派 / 改派 opens a box that closes when it is left

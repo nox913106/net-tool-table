@@ -42,9 +42,9 @@ export function subtaskSaver(cardId, { after = () => {}, onState = () => {}, row
   };
   const all = () => [...savers.entries()];
   return {
-    /** save body (one field) of subtask c; view: what to show meanwhile (a person for 負責); done(): saved */
+    /** save body (one field; `below` goes with the status) of subtask c; view: what to show meanwhile (a person for 負責); done(): saved */
     put(c, body, view = body, done = null) {
-      const fields = Object.keys(body), key = fields.join('+'), s = (row(c.id) || c).task, asked = saves;
+      const fields = Object.keys(body).filter(f => f !== 'below'), key = fields.join('+'), s = (row(c.id) || c).task, asked = saves;
       // what the change was made to: the value then, or the one saved here since; also when it is sent again much later (重試)
       const seen = Object.fromEntries(fields.map(f => [f, base.has(k(c.id, f)) ? toMatch(f, base.get(k(c.id, f)).v) : matchOf(s, f)]));
       const now = f => { const m = mine.get(k(c.id, f)); return m && m.n > asked ? toMatch(f, m.v) : seen[f]; };

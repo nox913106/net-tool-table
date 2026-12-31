@@ -57,26 +57,29 @@ function end() {
 }
 onBeforeUnmount(end);
 const leave = (e, key) => { if (over.value === key && !e.currentTarget.contains(e.relatedTarget)) over.value = null; };
-async function drop(e, status) {
+function drop(e, status) {
   const [kind, id] = (e.dataTransfer.getData('text/plain') || '').split(':');
-  const own = from === status;
+  const was = from;
   end();
-  if (props.archived || own) return;                   // put back: it stays as it is
-  try {
-    if (kind === 's') {
-      const byId = new Map(shown.value.rows.map(r => [r.id, r])), r = byId.get(+id);
-      if (!r) return;                              // deleted by someone meanwhile
-      if (props.board.canceledAbove([props.board.find(r.card)?.status, ...shown.value.path(r).slice(0, -1).map(x => byId.get(x).status)], status)) return;
-      await api(`/api/tasks/${r.card}/comments/${r.id}/task`, { method: 'PUT', body: { status } });
-    } else if (kind === 't') {
-      const t = props.board.find(+id);
-      if (t && !props.board.confirmClosing(status, t.title, props.board.openSubs(t))) return;
-      await props.board.save(+id, { status });
-    } else return;                                 // something else was dropped here
-    await props.board.load(true);
-    await props.board.ganttRows(true);
-    emit('moved');
-  } catch (err) { toast(err.message, true); }
+  if (props.archived || was === status) return;       // put back: it stays as it is
+  const send = async job => {
+    try {
+      await job();
+      await props.board.load(true);
+      await props.board.ganttRows(true);
+      emit('moved');
+    } catch (err) { toast(err.message, true); }
+  };
+  if (kind === 's') {
+    const byId = new Map(shown.value.rows.map(r => [r.id, r])), r = byId.get(+id);
+    if (!r) return;                                // deleted by someone meanwhile
+    if (props.board.canceledAbove([props.board.find(r.card)?.status, ...shown.value.path(r).slice(0, -1).map(x => byId.get(x).status)], status)) return;
+    send(() => api(`/api/tasks/${r.card}/comments/${r.id}/task`, { method: 'PUT', body: { status } }));
+  } else if (kind === 't') {
+    const t = props.board.find(+id);
+    if (t && !props.board.confirmClosing(status, t.title, props.board.openSubs(t))) return;
+    props.board.holding(status, was, t?.title, t ? props.board.holdSubs(t) : 0, more => send(() => props.board.save(+id, { status, ...more })));
+  }                                                // else something else was dropped here
 }
 
 const box = ref(null);

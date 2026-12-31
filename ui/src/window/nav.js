@@ -124,14 +124,15 @@ export function makeNav(kit, first, startId) {
   function flash(text) { note.value = text; clearTimeout(noteT); noteT = setTimeout(() => { note.value = ''; }, 1800); }
   /** one field of item c; shown: what to show until the answer comes */
   function put(c, body, shown = body) {
-    saver.put(c, body, shown, () => flash(_t('已儲存：{0}', `${nameOf(c)} ${[...new Set(Object.keys(body).map(f => kit.SUB_NAMES[f] || f))].join(SEP)}`)));
+    saver.put(c, body, shown, () => flash(_t('已儲存：{0}', `${nameOf(c)} ${[...new Set(Object.keys(body).filter(f => f !== 'below').map(f => kit.SUB_NAMES[f] || f))].join(SEP)}`)));
     // a reminder that can now come (set where there is a due date, or the other way round): ask once whether the browser may show it
     if (('remind' in body || body.due_at) && view(c, 'remind') != null && view(c, 'due_at')) kit.askPermission(true);
   }
   const above = c => [t.value.status, ...items.upward(c).slice(1).map(x => view(x, 'status'))];
   function setStatus(c, v) {
-    if (v === statusOf(c) || kit.canceledAbove(above(c), v) || !kit.confirmClosing(v, c.task.title, kit.openBelow(kidsOf, c.id, statusOf))) return;
-    put(c, { status: v });
+    const was = statusOf(c);
+    if (v !== was && (kit.canceledAbove(above(c), v) || !kit.confirmClosing(v, c.task.title, kit.openBelow(kidsOf, c.id, statusOf)))) return;
+    kit.holding(v, was, c.task.title, kit.holdBelow(kidsOf, c.id, statusOf), more => put(c, { status: v, ...more }, { status: v }), { item: true });
   }
 
   // ---- the title: a box while it is edited

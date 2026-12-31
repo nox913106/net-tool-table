@@ -63,9 +63,10 @@ const status = computed(() => kit.STATUS[shown('status')] || kit.STATUS.new);
 const priority = computed(() => shown('priority') || 'normal');
 const priorityName = computed(() => (kit.PRIORITIES.find(p => p[0] === priority.value) || kit.PRIORITIES[1])[1]);
 function setStatus(v) {
-  if (v === shown('status')) return;
-  if (task.value && !kit.confirmClosing(v, t.value.title, kit.openSubs(t.value))) return;
-  commit('status', { status: v });
+  const was = shown('status');
+  if (!task.value) { commit('status', { status: v }); return; }
+  if (v !== was && !kit.confirmClosing(v, t.value.title, kit.openSubs(t.value))) return;
+  kit.holding(v, was, t.value.title, kit.holdSubs(t.value), more => commit('status', { status: v, ...more }, { view: { status: v }, match: () => ({ status: t.value.status }) }));
 }
 const statuses = () => [
   task.value && kit.isSummary(t.value) && t.value.status !== 'canceled' ? { hint: kit.SUMMARY_HINT } : null,

@@ -1,7 +1,7 @@
 /* IPMS — task board: selecting cards, exporting them (Excel, Gantt, MS Project) and importing a report. */
 
-import { STATUSES, SEP, tasks, boards, meInfo, vue } from './board-core.js';
-import { load, deleteSelected, find, save, assignProjects, isProject, myCards, otherPms } from './board-data.js';
+import { CLOSED, holdSubs, isSummary, openSubs, STATUSES, SEP, stName, tasks, boards, meInfo, vue } from './board-core.js';
+import { load, deleteSelected, find, save, assignProjects, isProject, myCards, otherPms, putStatuses } from './board-data.js';
 import { range, putRangeSelMode, rangeSelMode, rangeLive, rangeText, periodBody, rangeItems } from './board-period.js';
 
 const { el, svg, toast } = TT;
@@ -51,6 +51,13 @@ export function intoProject(ids, tag = null) {
   if (!cards.length) { toast(_t('先勾選卡片'), true); return; }
   vue('intoProject', { cards: cards.map(t => ({ ...t })), tag, ...into(), done: () => { if (selecting) setSelecting(false); } });
 }
+/** 改狀態…: the selected cards get one status (ui/src/report/PutStatus.vue), in the order of the board. */
+function putStatus() {
+  const at = t => STATUSES.findIndex(s => s.key === t.status);
+  const cards = [...selection].map(find).filter(Boolean).sort((a, b) => at(a) - at(b) || a.sort_order - b.sort_order || a.id - b.id);
+  if (!cards.length) { toast(_t('先勾選卡片'), true); return; }
+  vue('putStatus', { cards: cards.map(t => ({ ...t })), kit: { CLOSED, holdSubs, isSummary, openSubs, STATUSES, stName }, put: putStatuses, done: () => { if (selecting) setSelecting(false); } });
+}
 const into = () => ({ projects: () => tasks.filter(t => isProject(t) && !t.history).map(t => ({ ...t })), pms: otherPms, save, assign: assignProjects });
 /** 放入我的卡片…: which of my cards go into that project: from its page, or asked to by its PM (a notification). */
 export async function putMine(pid) {
@@ -61,7 +68,7 @@ export async function putMine(pid) {
   if (!vue('intoProject', { cards: cards.map(t => ({ ...t })), only: pid, ...into(), done: () => {} })) location.hash = `#/project/${pid}`;
 }
 /** What the bar made with Vue works with. */
-const barKit = { get daily() { return !!window.TTDaily; }, selection, setSelecting, selectShown, selectNone, deleteSelected, intoProject: () => intoProject([...selection]), dailyOfSelected, exportByPeople: () => exportByPeople(), importXlsx: () => importXlsx(),
+const barKit = { get daily() { return !!window.TTDaily; }, selection, setSelecting, selectShown, selectNone, deleteSelected, intoProject: () => intoProject([...selection]), putStatus, dailyOfSelected, exportByPeople: () => exportByPeople(), importXlsx: () => importXlsx(),
   report: () => exportReport([...selection], { sel: true }), periodHere: () => periodHere(), get mode() { return rangeSelMode; }, set mode(v) { putRangeSelMode(v); noteSelection(); } };
 const periodHere = () => !!range && !!document.querySelector('.kb-rg-tool');          // only where the 時段 tool is (the board page)
 /** A card that was selected is gone (deleted by somebody else): it does not count any more. */

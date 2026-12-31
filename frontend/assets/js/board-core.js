@@ -135,6 +135,16 @@ export function confirmClosing(status, title, n) {
 }
 /** still open under an item, at every level (kids: id → the items right below; st: an item's status) */
 export const openBelow = (kids, id, st) => kids(id).reduce((n, k) => n + !CLOSED.has(st(k) || 'new') + openBelow(kids, k.id, st), 0);
+/** What 暫緩 can take along: still open below and not on hold yet; under a card, or under an item (kids, st as for openBelow) */
+export const holdSubs = t => [...(t.subtasks?.items || []), ...(t.subtasks?.below || [])].filter(s => !CLOSED.has(s.status) && s.status !== 'onhold').length;
+export const holdBelow = (kids, id, st) => openBelow(kids, id, k => (st(k) === 'onhold' ? 'complete' : st(k)));
+/** A status was chosen. 暫緩 with n of those below: asks whether they go along (ui/src/report/AskHold.vue). go(more): change it, `more` is sent with it;
+ *  no(): it stays as it is. was: the status now; 暫緩 chosen once more is about those below only. item: a subtask, not a card. */
+export function holding(status, was, title, n, go, { item = false, no = () => {} } = {}) {
+  const answer = a => (a == null ? no() : go(a ? { below: true } : {}));
+  if (status === 'onhold' && n && vue('askHold', { title, n, item, held: was === status, answer })) return undefined;
+  return status === was ? undefined : go({});
+}
 /** An item under something canceled cannot be open: what is above it has to change first. above: the statuses of
  *  its card and of the items above it. */
 export function canceledAbove(above, status) {

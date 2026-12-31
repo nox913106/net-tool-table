@@ -1,6 +1,6 @@
 /* IPMS — task board: loading, saving, moving, closing and deleting cards; project analysis; finding a card. */
 
-import { CLOSED, putTasks, tasks, settings, loading, putLoading, boards, now, openSubs, confirmClosing, meInfo,
+import { CLOSED, putTasks, tasks, settings, loading, putLoading, boards, now, openSubs, confirmClosing, holding, holdSubs, meInfo,
   putNotes, readHere } from './board-core.js';
 import { localNow, fmt, isoDate } from './board-dates.js';
 import { ganttCache, ganttRows } from './board-schedule.js';
@@ -143,6 +143,14 @@ export async function assignProjects(cards) {
   else changed();
   return r;
 }
+/** 改狀態…: the same status for many cards (POST /api/tasks/status) → { changed, skipped: [{ id, why }], subtasks, created } */
+export async function putStatuses(ids, status, below) {
+  const r = await api('/api/tasks/status', { method: 'POST', body: { ids, status, below } });
+  saved();
+  await load(true).catch(() => {});
+  sweep();
+  return r;
+}
 /** The PMs and members of a project (app/routes/project_people.py): put = { username, role, from_on, until_on }, out = { id, role }. → the project's card, null: not mine to see any more */
 export async function projectPerson(pid, { put, out }) {
   const at = `/api/tasks/projects/${pid}/people`;
@@ -160,9 +168,15 @@ export const myCards = pid => tasks.filter(t => !isProject(t) && !t.history && t
 const moves = {};                                       // column → how many cards were dropped there: only the answer to the last one counts
 /** A card was dropped: into this column, before the card `before`, or after the last of `shown` (null). shown: the cards the
  *  page shows there, without the one that was dropped. A filter may leave some of the column out: those keep their places. */
-export async function moveTo(id, status, before, shown) {
+export async function moveTo(id, status, before, shown, moved = () => {}) {
   document.body.classList.remove('kb-is-dragging');
   const t = tasks.find(x => x.id === id);
+  if (!t) return;
+  if (t.status === status) await place(id, status, before, shown, {}, moved);
+  else await holding(status, t.status, t.title, holdSubs(t), more => place(id, status, before, shown, more, moved), { no: changed });
+}
+async function place(id, status, before, shown, more, moved) {
+  const t = tasks.find(x => x.id === id);               // as it is now: a question may have come before this
   if (!t) return;
   const below = t.status !== status && CLOSED.has(status) ? openSubs(t) : 0;
   if (!confirmClosing(status, t.title, below)) { changed(); return; }
@@ -174,9 +188,10 @@ export async function moveTo(id, status, before, shown) {
   t.status = status;
   col.forEach((x, i) => { x.sort_order = i; });
   changed();                                            // optimistic
+  moved();
   const move = moves[status] = (moves[status] || 0) + 1;
   try {
-    const sent = api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id), moved: id } }).finally(() => { drops.delete(sent); saved(); });
+    const sent = api('/api/tasks/reorder', { method: 'POST', body: { status, ids: col.map(x => x.id), moved: id, ...more } }).finally(() => { drops.delete(sent); saved(); });
     drops.add(sent);
     const r = await sent;
     if (move === moves[status] && r.order) {                    // the numbers as they are kept: it knows of cards this page does not
@@ -186,6 +201,7 @@ export async function moveTo(id, status, before, shown) {
     }
     if (r.created && r.created.length) { await load(true); announceNext(t); }
     else if (below) { await load(true); toast(status === 'complete' ? _t("「{0}」完成 🎉", t.title) : _t('「{0}」已取消', t.title)); }
+    else if (more.below) await load(true);
     else if (status === 'complete' && !wasClosed) toast(_t("「{0}」完成 🎉", t.title));
   } catch (err) { toast(err.message, true); load(true); }
 }

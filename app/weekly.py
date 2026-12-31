@@ -216,6 +216,13 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
             return [z for z in out if z["status"] != "canceled"]
         open_kids = {r["task_parent_id"] for r in ends if r["status"] not in CLOSED}      # None: the card has open items below
 
+        def rested(k):                                               # put on hold by a person in the week
+            s = state[k]
+            a = max(t0, s["born"])
+            return (s["born"] < t0 or (k is None and auto_made)) and s["end"]["status"] == "onhold" \
+                and (s["get"]("status", a) or "new") != "onhold" and _touched(s["log"], "status", a, t1)
+        resting = {k for k in state if rested(k)}
+
         for k, s in state.items():
             x, e, lg = s["row"], s["end"], s["log"]
             derived = card_derived(c, ends) if x is None else k in spans
@@ -235,6 +242,7 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
             if e["status"] == "complete":
                 done_on = next((done_day(r["at"], zone) for r in reversed(lg) if r["field"] == "status" and r["new"] == "complete" and r["at"] < t1),
                                None) or done_day(cur["completed_at"], zone)
+            under = below(k)
             old = s["born"] < t0 or (x is None and auto_made)
             added = x is not None and not old
             # ---- what a person changed in the week, start against end
@@ -247,6 +255,9 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
                 if _touched(lg, "status", a, t1) and (was["status"] or "new") != e["status"]:
                     text.append(f"{label(was['status'] or 'new')} → {label(e['status'])}" + (f"（{_md(done_on, year)}）" if done_on and lang() != "en"
                                 else f" ({_md(done_on, year)})" if done_on else ""))
+                    along = sum(q["id"] in resting for q in under) if k in resting else 0
+                    if along:                                         # 暫緩 with what is below it: told here, once
+                        text[-1] += tr("（連同 {0} 個子任務）", along)
                 if _touched(lg, "blocked", a, t1) and was["blocked"] != e["blocked"]:
                     if e["blocked"] is None:
                         text.append(tr("解除卡住"))
@@ -288,7 +299,6 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
                     why = "carry"
                 elif e["status"] in ("ongoing", "pending") and not a and k not in open_kids:
                     why = "carry"                                     # under way without dates (its open subtasks say it otherwise)
-            under = below(k)
             held = e["status"] == "onhold" and all(q["status"] in (*CLOSED, "onhold") for q in under)     # a summary's status is 暫緩 as soon as one below it is
             # ---- worth talking about
             delays = 0
@@ -339,7 +349,7 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
                 "now": (tr("卡住") if st_now == "blocked" else label(st_now)) if st_now != st and not w["current"] else None,
                 "late": late, "done": e["status"] == "complete", "done_on": done_on,
                 "due": e["due"], "due_text": _md(e["due"], year) if e["due"] else "", "span": span_text(e["start"], e["due"], year),
-                "changed": changed, "new": fresh, "added": added, "changes": text,
+                "changed": changed, "rest": k in resting, "rest_only": k in resting and len(text) == 1, "new": fresh, "added": added, "changes": text,
                 "created": {"day": done_day(s["born"], zone), "on": tr("{0} 建立", _md(done_day(s["born"], zone), year)),
                             "by": seeded_name(owner["name"]) if owner else None, "by_id": c["owner_id"] if x is None else x["user_id"]},
                 "subs": len(under), "subs_done": sum(q["status"] == "complete" for q in under),
@@ -363,7 +373,8 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
                     return True
                 q, n = items[q]["parent"] if q in items else None, n + 1
             return False
-        out = {"changed": [k for k in keys if items[k]["changed"] and not (items[k]["added"] and folded(k, "added"))],
+        out = {"changed": [k for k in keys if items[k]["changed"] and not (items[k]["added"] and folded(k, "added"))
+                           and not (items[k]["rest_only"] and folded(k, "rest"))],
                "new": [k for k in keys if items[k]["new"] and not folded(k, "new", "plan")], "next": [k for k in keys if items[k]["next"]],
                "plan": [k for k in keys if items[k]["plan"] and not folded(k, "new", "plan")], "hot": [k for k in keys if items[k]["hot"]]}
         out = {n: sorted(v, key=place) for n, v in out.items()}

@@ -94,7 +94,7 @@ function put(r, body, view = body, was = null) {
       q.jobs.clear();
     }
     const was = board.find(r.card.id)?.status;
-    if (r.sub || job.off) await fresh();
+    if (r.sub || body.below || job.off) await fresh();
     show();
     const then = r.sub && !job.off && board.find(r.card.id)?.status;       // it follows its subtasks: all of them finished, so is the card
     if (then && then !== was) landed({ id: r.card.id, title: r.card.title }, then, true);
@@ -109,10 +109,15 @@ async function fresh() {
 }
 
 function setStatus(r, v) {
-  if (v === r.status) return;
-  if (!r.sub) { kit.moveTo(r.id, v, null, []); landed(r, v); return; }
-  if (kit.canceledAbove([r.card.status, ...above(r).map(x => x.status)], v) || !kit.confirmClosing(v, r.title, kit.openBelow(id => r.kidsOf.get(id) || [], r.id, x => x.status))) return;
-  put(r, { status: v });
+  const send = more => put(r, { status: v, ...more }, { status: v }, { status: r.status });
+  if (!r.sub) {
+    if (v !== r.status) kit.moveTo(r.id, v, null, [], () => landed(r, v));
+    else kit.holding(v, v, r.title, kit.holdSubs(now(r)), send);
+    return;
+  }
+  const kids = id => r.kidsOf.get(id) || [], st = x => x.status;
+  if (v !== r.status && (kit.canceledAbove([r.card.status, ...above(r).map(st)], v) || !kit.confirmClosing(v, r.title, kit.openBelow(kids, r.id, st)))) return;
+  kit.holding(v, r.status, r.title, kit.holdBelow(kids, r.id, st), send, { item: true });
 }
 function above(r) {
   const byId = new Map([...r.kidsOf.values()].flat().map(x => [x.id, x])), out = [];

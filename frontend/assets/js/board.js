@@ -10,7 +10,7 @@
    bell, in the sidebar, as highlighted cards and — when allowed — as desktop
    notifications.
    ============================================================================= */
-import { afterPress, boards, canceledAbove, CLOSED, commentsOf, confirmClosing, expanded, ime, involvement, isBlocked, isSummary, leadOf, loading, meInfo, openBelow, openSubs, progressOf,
+import { afterPress, boards, canceledAbove, CLOSED, commentsOf, confirmClosing, expanded, holdBelow, holding, holdSubs, ime, involvement, isBlocked, isSummary, leadOf, loading, meInfo, openBelow, openSubs, progressOf,
   now, pad, putMeInfo, putSettings, putStarted, SEP, setTagFilter, SUMMARY_HINT, started, STATUS, STATUSES, stName, tagChip, tagColor, tagFilter, tagPass, tasks, wipLevel } from './board-core.js';
 import { blockedText, fmt, fmtMin, fmtMoment, nextDue, remindMoment, repeatText, timing } from './board-dates.js';
 import { all, byStatus, deleteCard, find, historyHours, historyText, isProject, load, loadNotes, moveTo, noCard, openTask, askMember, projectAnalysis, projectPerson, projHealth, remember, save,
@@ -640,7 +640,7 @@ function refresh() {
  *  a value taken once would stay as it was. */
 const kit = { STATUS, STATUSES, CLOSED, SEP, boards, selection, ime, stName, wipLevel, involvement, isBlocked, isSummary, leadOf, progressOf, tagPass, tagColor, setTagFilter,
   blockedText, fmt, fmtMin, fmtMoment, remindMoment, repeatText, timing, byStatus, isProject, moveTo, projHealth, PROBLEM_ZH, rangeOf, rangeWhy, toggleSelect, intoProject,
-  menuButton, commentsOf, confirmClosing, canceledAbove, openBelow, SUMMARY_HINT, openNavigator, deleteCard, now, pad,
+  menuButton, commentsOf, confirmClosing, canceledAbove, holding, holdBelow, holdSubs, openBelow, SUMMARY_HINT, openNavigator, deleteCard, now, pad,
   period: rangeKit, get tagFilter() { return tagFilter; } };
 
-window.TTBoard = { kit, afterPress, confirmClosing, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, noCard, exportByPeople, exportReport, ganttRows, baselineText, save, askBox, askMember, projectPerson, putMine, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, pressBell, watchBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, hitText, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };
+window.TTBoard = { kit, afterPress, confirmClosing, holding, holdSubs, openSubs, canceledAbove, rangeTools, rangeOf, setRange, rangeText, get range() { return range; }, TIPS, deleteCard, init, load, refresh, openNavigator, openTaskWindow, noCard, exportByPeople, exportReport, ganttRows, baselineText, save, askBox, askMember, projectPerson, putMine, projectAnalysis, isProject, PROBLEM_ZH, get meInfo() { return meInfo; }, mount, mountBell, pressBell, watchBell, openEditor, openTask, exportXlsx, importXlsx, setSelecting, get selecting() { return selecting; }, searchCards, cardHit, hitText, alerts, summary, timing, nextDue, repeatText, STATUSES, get tasks() { return tasks; }, find, all, remember, historyHours, historyText };

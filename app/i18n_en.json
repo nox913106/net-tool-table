@@ -1116,5 +1116,6 @@
  "移除 {0} 人": "{0} people removed",
  "帳號不受影響": "accounts not affected",
  "權限 {0}": "Role {0}",
- "名冊 {0} 人，新增 {1} 人": "{0} people on the list, {1} new"
+ "名冊 {0} 人，新增 {1} 人": "{0} people on the list, {1} new",
+ "（連同 {0} 個子任務）": " (with {0} {0|subtask|subtasks})"
 }
