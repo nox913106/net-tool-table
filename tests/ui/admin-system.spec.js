@@ -471,7 +471,7 @@ for (const vue of [true, false]) {
       const answers = { 'GET /api/system/status': STATUS(), 'GET /api/system/audit': (_, u) => AUDIT(u), 'GET /api/system/sysinfo': INFO(), 'GET /api/system/versions': VERSIONS() };
       const heads = { status: 'System status', audit: 'Audit log', sysinfo: 'System info', versions: 'Versions' };
       for (const [width, lang, a] of [[390, 'zh-TW', answers], [1440, 'en', answers], [390, 'en', {}], [1440, 'zh-TW', {}]]) {
-        await page.unrouteAll();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
         await page.goto('about:blank');
         await page.setViewportSize({ width, height: 850 });
         await openAdmin(page, vue, '#status', a, { lang });

@@ -262,7 +262,7 @@ for (const vue of [true, false]) {
       await expect(page.locator('.users-add')).toContainText(vue ? '可以先從上面的「AD 人員名冊」開通' : 'AD 帳號在第一次登入後才會出現在這裡');
       await expect(page.locator('.dirsync-bar')).toContainText('沒有設定 AD 服務帳號：姓名、部門與上級只在本人登入時更新。');
       await expect(page.getByRole('button', { name: '立即從 AD 更新' })).toBeDisabled();
-      await page.unrouteAll();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
       await page.goto('about:blank');
       await open(page, vue, { directory: false, ldap: false });
       await expect(page.locator('.users-add')).toContainText('尚未設定 AD 連線');
@@ -404,7 +404,7 @@ for (const vue of [true, false]) {
 
     test('at the width of a phone, and in English', async ({ page }) => {
       for (const [width, lang] of [[390, 'zh-TW'], [390, 'en'], [1440, 'en']]) {
-        await page.unrouteAll();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
         await page.goto('about:blank');
         await page.setViewportSize({ width, height: 850 });
         await open(page, vue, { lang });

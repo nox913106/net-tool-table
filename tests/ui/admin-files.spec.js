@@ -503,7 +503,7 @@ for (const vue of [true, false]) {
       const answers = { 'GET /api/tutorials': VIDEOS(), 'GET /api/reports/template': TEMPLATE(), 'GET /api/system/backup': BACKUP(), 'GET /api/system/demo': DEMO };
       const heads = { tutorials: 'Tutorial videos', reports: 'Report templates', backup: 'Backup & restore' };
       for (const [width, lang] of [[390, 'zh-TW'], [1440, 'en'], [390, 'en']]) {
-        await page.unrouteAll();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
         await page.goto('about:blank');
         await page.setViewportSize({ width, height: 850 });
         await openAdmin(page, vue, '#tutorials', answers, { lang });

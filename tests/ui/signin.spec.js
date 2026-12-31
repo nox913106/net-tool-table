@@ -130,7 +130,7 @@ bothVersions(vue => {
 
   test('where it goes on to: only pages of this server, and at once when nothing is to be asked', async ({ page }) => {
     for (const bad of ['//evil.example.com/there', '/\\evil.example.com/there', 'https://evil.example.com/there', 'javascript:alert(1)']) {
-      await page.unrouteAll();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
       await startWith(page, { vue_pages: vue });
       await page.route(/:\d+\/$/, r => r.fulfill({ contentType: 'text/html', body: '<h1>home</h1>' }));
       await openLogin(page, { at: '/login?next=' + encodeURIComponent(bad), status: { ...AD, auth: false } });

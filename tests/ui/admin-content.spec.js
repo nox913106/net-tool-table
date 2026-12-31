@@ -552,7 +552,7 @@ for (const vue of [true, false]) {
 
     test('at the width of a phone, and in English', async ({ page }) => {
       for (const [width, lang] of [[390, 'zh-TW'], [1440, 'en'], [390, 'en']]) {
-        await page.unrouteAll();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
         await page.goto('about:blank');
         await page.setViewportSize({ width, height: 850 });
         await open(page, { 'GET /api/nodes/tree': [folder(5, '很長的資料夾名稱'.repeat(6), [node(2, 'averyveryverylongname'.repeat(3), { ...MON, visible_to: SEEN })])] }, { lang, all: false });

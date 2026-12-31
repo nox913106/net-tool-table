@@ -106,7 +106,7 @@ for (const vue of [true, false]) {
     test('nothing to show: for a viewer, an administrator, a copy without a server, an error', async ({ page }) => {
       for (const [list, text] of [[{ items: [] }, '還沒有教學影片。'], [{ items: [], manage: true }, '還沒有影片：請到後台「教學影片」上傳。'],
         [{ items: [], linked: false }, '連線到伺服器後，這裡會顯示伺服器的教學影片。'], [new Error('資料庫忙碌中'), '資料庫忙碌中']]) {
-        await page.unrouteAll();
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
         await page.goto('about:blank');
         await open(page, list);
         await expect(page.locator('.tut-wrap')).toHaveText(text);

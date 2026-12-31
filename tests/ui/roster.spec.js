@@ -91,7 +91,7 @@ test('with a service account no password is asked for, and a failed update is sa
   await page.getByRole('dialog').getByRole('button', { name: '取消' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(s.sent).toHaveLength(1);                                                             // nothing stored
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.goto('about:blank');
   await open(page, { service: true, auto: false });
   await expect(page.locator('.roster .dirsync-bar')).toContainText('「AD 驗證」的自動更新已關閉，有新進人員時請再讀取一次。');
@@ -222,7 +222,7 @@ test('without AD, or with the page before Vue, there is no list', async ({ page 
   await open(page, { ldap: false });
   await expect(page.locator('.users-list')).toBeVisible();
   await expect(page.locator('.users-views')).toHaveCount(0);
-  await page.unrouteAll();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.goto('about:blank');
   await open(page, { vue: false });
   await expect(page.locator('.users-row').nth(1)).toBeVisible();
@@ -231,7 +231,7 @@ test('without AD, or with the page before Vue, there is no list', async ({ page 
 
 test('at the width of a phone, and in English', async ({ page }) => {
   for (const [width, lang] of [[390, 'zh-TW'], [390, 'en'], [1440, 'en']]) {
-    await page.unrouteAll();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.goto('about:blank');
     await page.setViewportSize({ width, height: 850 });
     await open(page, { lang, service: true });
