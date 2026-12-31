@@ -775,7 +775,7 @@ for (const vue of [true, false]) {
     await page.getByRole('tab', { name: '專案看板' }).click();
     const col = k => page.locator(`.pj-kb .kb-col[data-status="${k}"]`), item = t => page.locator('.pj-item', { hasText: t });
     for (const [t, k] of [[`${name}-B`, 'pending'], [`${name}-C`, 'onhold']]) {
-      await item(t).dragTo(col(k), { targetPosition: { x: 60, y: 60 } });
+      await item(t).dragTo(col(k), { targetPosition: { x: 26, y: 60 } });
       await expect(col(k).locator('.pj-item', { hasText: t })).toBeVisible();
     }
     expect((await api.subs(id))[b].status).toBe('pending');
