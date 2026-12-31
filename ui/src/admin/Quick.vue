@@ -4,12 +4,18 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { _t, api, Icon, isFileDrag, isLinkDrag, toast } from '../tt.js';
 import Btn from '../parts/Btn.vue';
 import IconBtn from '../parts/IconBtn.vue';
+import { useLive } from './live.js';
 import QuickEdit from './QuickEdit.vue';
 
 const props = defineProps({ confirmDialog: Function, site: Object, drops: Object });
 const links = shallowRef(null), editing = ref(null);        // editing: { link, given } while the dialog is open
-const read = async () => { try { links.value = await api('/api/auth-links/all'); } catch (e) { toast(e.message, true); } };
+let turn = 0;
+async function read() {
+  const my = ++turn;
+  try { const got = await api('/api/auth-links/all'); if (my === turn) links.value = got; } catch (e) { toast(e.message, true); }
+}
 read();
+useLive('auth_links', read);
 
 const GROUP = '\u7fa4\u7d44';                      // the server's own word for a group: shown in the reader's language
 const word = computed(() => { const w = props.site.settings.quick_links_group_label; return !w || w === GROUP ? _t('群組') : w; });

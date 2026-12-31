@@ -65,8 +65,8 @@ const test = base.test.extend({
 /** The date n days from today, in Taipei. Never a fixed date: it would be overdue one day. */
 const day = n => new Date(Date.now() + (n * 24 + 8) * 3600e3).toISOString().slice(0, 10);
 
-/** All tests share one server, and a page reads its cards again when another test has changed one: not in a test whose answers are made up. */
-const undisturbed = page => page.route('**/api/sync/wait*', () => {});
+/** All tests share one server, and a page reads its data again when another test has changed some: not in a test whose answers are made up. */
+const undisturbed = page => page.route(/\/api\/(sync\/wait|system\/live)\b/, () => {});
 
 async function openBoard(page) {
   await page.goto('/#/board');

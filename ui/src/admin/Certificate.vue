@@ -1,6 +1,6 @@
 <script setup>
 /* The certificate of the web server: which one, a new one from two files or texts, or one made here. */
-import { ref, shallowRef } from 'vue';
+import { ref, shallowRef, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
 import Btn from '../parts/Btn.vue';
 import PickFile from '../parts/PickFile.vue';
@@ -11,6 +11,7 @@ import { useApply } from './steps.js';
 
 const props = defineProps({ now: Object, confirmDialog: Function });
 const c = shallowRef(props.now), crt = ref(''), key = ref(''), crtFile = ref(null), keyFile = ref(null);
+watch(() => props.now, now => { c.value = now; });
 const { steps, wait } = useApply();
 
 async function apply(body) {

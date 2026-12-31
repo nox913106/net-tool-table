@@ -3,6 +3,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import { _t, api, toast } from '../tt.js';
 import Btn from '../parts/Btn.vue';
+import { useLive } from './live.js';
 import Card from './parts/Card.vue';
 import Facts from './parts/Facts.vue';
 import Level from './parts/Level.vue';
@@ -10,13 +11,18 @@ import Level from './parts/Level.vue';
 const props = defineProps({ healthBanner: Function });
 const r = shallowRef(null), error = ref(''), busy = ref(false);
 
+let turn = 0;
 async function load() {
+  const my = ++turn;
   try {
-    r.value = await api('/api/system/status');
+    const got = await api('/api/system/status');
+    if (my !== turn) return;
+    r.value = got;
     error.value = '';
-  } catch (e) { error.value = e.message; throw e; }
+  } catch (e) { if (my === turn && !r.value) error.value = e.message; throw e; }
 }
 load().catch(() => {});
+useLive(['_health_last', 'backups', 'tls', 'upgrade'], () => { load().catch(() => {}); });
 
 async function check() {
   busy.value = true;

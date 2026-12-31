@@ -3,6 +3,7 @@
 import { computed, ref } from 'vue';
 import { _t, api, svg, toast } from '../tt.js';
 import PickFile from '../parts/PickFile.vue';
+import { useLive } from './live.js';
 import TutorialRow from './TutorialRow.vue';
 
 const props = defineProps({ confirmDialog: Function });
@@ -15,9 +16,13 @@ async function load() {
     if (my !== turn) return;                      // read again meanwhile
     items.value = got;
     error.value = '';
-  } catch (e) { if (my === turn) error.value = e.message; }
+  } catch (e) {
+    if (my !== turn) return;
+    if (items.value) toast(e.message, true); else error.value = e.message;        // what is shown stays
+  }
 }
 load();
+useLive('tutorials', load);
 const mb = computed(() => (items.value.reduce((n, x) => n + x.size, 0) / 1048576).toFixed(1));
 
 async function put(it, body) {

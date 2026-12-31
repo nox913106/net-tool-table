@@ -17,10 +17,11 @@ const PAGE = 200;                                 // as many rows at a time: a c
 const got = ref(null), error = ref(''), busy = ref(''), ask = ref(false), read = ref(null), refused = ref([]);
 const q = ref(''), dept = ref('*'), show = ref('open'), shown = ref(PAGE), role = ref('user'), ticked = reactive(new Set());
 
-let here = true;
+let here = true, turn = 0;                        // turn: a reading that began before the last answer does not count
 onBeforeUnmount(() => { here = false; });
 /** The list as it is now. Whoever cannot be enabled any more is no longer ticked. */
 function take(x) {
+  turn++;
   got.value = x;
   const can = new Set(x.people.filter(open).map(p => p.username));
   for (const n of [...ticked]) if (!can.has(n)) ticked.delete(n);
@@ -33,7 +34,8 @@ async function call(what, path, opts, then) {
   busy.value = '';
 }
 async function load() {
-  try { const x = await api('/api/roster'); if (here) take(x); } catch (e) { if (got.value) toast(e.message, true); else error.value = e.message; }
+  const my = ++turn;
+  try { const x = await api('/api/roster'); if (here && my === turn) take(x); } catch (e) { if (got.value) toast(e.message, true); else error.value = e.message; }
 }
 load();
 defineExpose({ load });

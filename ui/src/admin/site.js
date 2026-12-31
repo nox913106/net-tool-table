@@ -1,4 +1,4 @@
-/* The folders, links and icons of the portal, as admin.js has read them: it keeps them for the pages that are not made with Vue yet.
+/* The folders, links, icons and settings of the portal, as admin.js has read them: it keeps them for the pages that are not made with Vue yet.
    A page calls useSite(props.site) and draws from what it gives back; the parts in it call theSite(). */
 import { computed, inject, markRaw, onBeforeUnmount, provide, reactive, shallowRef } from 'vue';
 
@@ -10,8 +10,8 @@ export const isFolder = n => n.node_type === 'folder';
 export const inside = n => (n.children || []).flatMap(c => [c, ...inside(c)]);
 
 export function useSite(of) {
-  const tree = shallowRef(of.tree), icons = shallowRef(of.icons);
-  of.told = () => { tree.value = of.tree; icons.value = of.icons; };       // read again, by this page or by another part of admin.js
+  const tree = shallowRef(of.tree), icons = shallowRef(of.icons), settings = shallowRef(of.settings);
+  of.told = () => { tree.value = of.tree; icons.value = of.icons; settings.value = of.settings; };       // read again, by this page or by another part of admin.js
   onBeforeUnmount(() => { of.told = null; });
 
   const known = computed(() => {
@@ -39,7 +39,7 @@ export function useSite(of) {
     return m;
   });
 
-  const site = reactive({ tree, icons, usage, node, parent, path, folders, all: () => [...known.value.nodes.values()], of: markRaw(of) });
+  const site = reactive({ tree, icons, settings, usage, node, parent, path, folders, all: () => [...known.value.nodes.values()], of: markRaw(of) });
   provide(KEY, site);
   return site;
 }

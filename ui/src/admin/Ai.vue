@@ -6,6 +6,7 @@ import { _t, api, toast } from '../tt.js';
 import AiServices from './AiServices.vue';
 import AiSettings from './AiSettings.vue';
 import AiTryOut from './AiTryOut.vue';
+import { useLive } from './live.js';
 import Card from './parts/Card.vue';
 import Table from './parts/Table.vue';
 
@@ -27,6 +28,7 @@ async function load() {
   return got;
 }
 load();
+useLive(['ai', '_ai'], load);
 
 const PURPOSE = { test: _t('測試'), playground: _t('測試台'), ask: _t('提問') };
 </script>

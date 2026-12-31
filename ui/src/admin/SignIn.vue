@@ -1,7 +1,8 @@
 <script setup>
 /* 登入安全: how long somebody stays signed in, and when wrong passwords lock an account. */
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
+import { follow } from '../draft.js';
 import Btn from '../parts/Btn.vue';
 import Field from '../parts/Field.vue';
 import TextBox from '../parts/TextBox.vue';
@@ -9,9 +10,15 @@ import SysCard from './parts/SysCard.vue';
 
 const props = defineProps({ now: Object });
 const KEYS = ['session_hours', 'session_max_days', 'lock_attempts', 'lock_minutes', 'ip_attempts'];
-const f = reactive(Object.fromEntries(KEYS.map(k => [k, props.now[k]])));
+const shown = s => Object.fromEntries(KEYS.map(k => [k, s[k]]));
+const f = reactive(shown(props.now)), draft = follow(f, shown(props.now));
+watch(() => props.now, s => draft.take(shown(s)));
 async function save() {
-  try { await api('/api/system/security', { method: 'PUT', body: Object.fromEntries(KEYS.map(k => [k, Number(f[k])])) }); toast(_t('已儲存')); } catch (e) { toast(e.message, true); }
+  const sent = { ...f };
+  try {
+    draft.saved(sent, shown(await api('/api/system/security', { method: 'PUT', body: Object.fromEntries(KEYS.map(k => [k, Number(sent[k])])) })));
+    toast(_t('已儲存'));
+  } catch (e) { toast(e.message, true); }
 }
 </script>
 

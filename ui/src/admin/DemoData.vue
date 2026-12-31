@@ -3,15 +3,20 @@
 import { ref } from 'vue';
 import { _t, api, toast } from '../tt.js';
 import Btn from '../parts/Btn.vue';
+import { useLive } from './live.js';
 import ActionCard from './parts/ActionCard.vue';
 
 const props = defineProps({ confirmDialog: Function });
 const st = ref(null), text = ref(''), busy = ref(false);      // st null: not known, both buttons are there
+let turn = 0;
 async function load() {
-  st.value = await api('/api/system/demo');
+  const my = ++turn, got = await api('/api/system/demo');
+  if (my !== turn) return;
+  st.value = got;
   text.value = st.value.loaded ? _t('已建立：{0} 位示範人員、{1} 張卡片', st.value.people, st.value.tasks) : _t('尚未建立');
 }
 load().catch(() => {});
+useLive('_demo_data', () => { load().catch(() => {}); });
 
 async function change(method, done) {
   busy.value = true;

@@ -125,6 +125,7 @@ async def wait(request: Request, since: int = -1):
     current_user(request)
     deadline = time.monotonic() + 25
     while True:
+        word = sync.next_change()
         db = await get_db()
         try:
             seq = await sync.current_seq(db)
@@ -133,7 +134,7 @@ async def wait(request: Request, since: int = -1):
         left = deadline - time.monotonic()
         if since < 0 or seq > since or left <= 0 or await request.is_disconnected():
             return {"seq": seq}
-        await sync.changed(min(5.0, left))       # woken by any change made through this process
+        await sync.changed(min(5.0, left), word)       # woken by any change made through this process
 
 
 # ------------------------------------------------------------------ devices (server)

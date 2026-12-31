@@ -865,6 +865,10 @@ async def init_db():
         from . import sync
         await sync.install(db)
 
+        # what has changed, for the open pages of the administration
+        from . import live
+        await live.install(db)
+
         # actual start: the first time a card / subtask goes On going or gets time logged
         # (not while a sync is applying the other side's rows: that side recorded its own)
         today = "date('now', 'localtime')"

@@ -210,6 +210,8 @@ async def log(action: str, user: Optional[dict] = None, target: str = "", detail
             await db.commit()
         finally:
             await db.close()
+        from .sync import poke
+        poke()                                           # an open 稽核紀錄 shows it (the request itself has woken the pages before this row)
     except Exception:
         pass
 

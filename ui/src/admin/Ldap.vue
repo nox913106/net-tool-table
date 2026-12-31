@@ -1,7 +1,8 @@
 <script setup>
 /* AD 登入（LDAP）. The password of the service account never comes back from the server: only whether there is one. */
-import { reactive, ref, shallowRef } from 'vue';
+import { reactive, ref, shallowRef, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
+import { follow } from '../draft.js';
 import Btn from '../parts/Btn.vue';
 import Choice from '../parts/Choice.vue';
 import Field from '../parts/Field.vue';
@@ -14,11 +15,13 @@ import { useTest } from './steps.js';
 
 const props = defineProps({ now: Object });
 const L = shallowRef(props.now), TEXTS = ['url', 'base_dn', 'bind_dn', 'domain', 'user_filter', 'login_attr', 'name_attr', 'dept_attr', 'mail_attr', 'manager_attr'];
-const f = reactive({
-  ...Object.fromEntries(TEXTS.map(k => [k, props.now[k] || ''])), manager_attr: props.now.manager_attr || 'manager',
-  enabled: !!props.now.enabled, sync_manager: props.now.sync_manager !== false, starttls: !!props.now.starttls, tls_verify: !!props.now.tls_verify,
-  dept_source: props.now.dept_source || 'attr', refresh_minutes: Number(props.now.refresh_minutes ?? 60), ca_pem: props.now.ca_pem || '', timeout: props.now.timeout,
+const shown = l => ({
+  ...Object.fromEntries(TEXTS.map(k => [k, l[k] || ''])), manager_attr: l.manager_attr || 'manager',
+  enabled: !!l.enabled, sync_manager: l.sync_manager !== false, starttls: !!l.starttls, tls_verify: !!l.tls_verify,
+  dept_source: l.dept_source || 'attr', refresh_minutes: Number(l.refresh_minutes ?? 60), ca_pem: l.ca_pem || '', timeout: l.timeout,
 });
+const f = reactive(shown(props.now)), draft = follow(f, shown(props.now));
+watch(() => props.now, l => { L.value = l; draft.take(shown(l)); });
 const password = ref(''), forget = ref(false);    // forget: the stored password goes when this is saved
 const SOURCES = [['attr', _t('部門屬性（department）')], ['ou', _t('所在的 OU（組織單位）')], ['attr_ou', _t('部門屬性；沒有時用 OU')]];
 const EVERY = [[15, _t('每 15 分鐘')], [60, _t('每小時')], [360, _t('每 6 小時')], [1440, _t('每天')], [0, _t('關閉')]];
@@ -28,9 +31,10 @@ const values = () => ({
   bind_password: password.value || (forget.value ? '' : null),        // null: as it is
 });
 async function save() {
-  const sent = password.value;
+  const sent = password.value, form = { ...f };
   try {
     L.value = await api('/api/system/ldap', { method: 'PUT', body: values() });
+    draft.saved(form, shown(L.value));
     if (password.value === sent) password.value = '';
     forget.value = false;
     toast(L.value.enabled ? _t('AD 設定已儲存並啟用') : _t('AD 設定已儲存（未啟用）'));

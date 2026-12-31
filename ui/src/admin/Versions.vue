@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
 import Btn from '../parts/Btn.vue';
+import { useLive } from './live.js';
 import Card from './parts/Card.vue';
 import Table from './parts/Table.vue';
 import VersionType from './parts/VersionType.vue';
@@ -66,6 +67,17 @@ async function load(refresh) {
   } catch (e) { if (my === turn) error.value = e.message; }
 }
 load();
+
+// started by somebody else, or on the host: it is shown here too, and at its end this page is loaded again
+useLive('upgrade', async () => {
+  if (!V.value || running.value) return;
+  const my = turn;
+  let s;
+  try { s = await api('/api/system/upgrade/status'); } catch { return; }
+  if (my !== turn) return;
+  st.value = s;
+  if (running.value || s.running_version !== V.value.current.version) watchUpgrade();
+});
 
 async function upgrade() {
   if (!(await props.confirmDialog(_t('升級到 GitHub 上的最新版？'), _t('會先自動備份，再更新程式並重新啟動服務，約需 1–5 分鐘，期間網頁會短暫無法使用。請確認目前沒有人正在編輯。'), _t('升級'), false))) return;

@@ -1,8 +1,8 @@
 <script setup>
 /* 單機版：內網／VPN 網段: how the 「自動」 download speed of a standalone copy tells the office network from a VPN. */
-import { computed, reactive, ref, shallowRef } from 'vue';
+import { computed, reactive, ref, shallowRef, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
-import { settle } from '../draft.js';
+import { follow, settle } from '../draft.js';
 import Btn from '../parts/Btn.vue';
 import Field from '../parts/Field.vue';
 import TextArea from '../parts/TextArea.vue';
@@ -11,7 +11,9 @@ import SysCard from './parts/SysCard.vue';
 const props = defineProps({ now: Object });
 const N = shallowRef(props.now), busy = ref(false), bad = shallowRef(null);        // bad: { list, text }, which of the two was refused and why
 const texts = n => ({ lan: (n.lan || []).join('\n'), vpn: (n.vpn || []).join('\n') });
-const f = reactive(texts(props.now)), lanBox = ref(null), vpnBox = ref(null);
+const f = reactive(texts(props.now)), draft = follow(f, texts(props.now));
+watch(() => props.now, n => { N.value = n; draft.take(texts(n)); });
+const lanBox = ref(null), vpnBox = ref(null);
 const you = computed(() => _t('你這台電腦目前的位址（伺服器看到的）：{0} → {1}', N.value.you || '—',
   N.value.you_are === 'vpn' ? _t('VPN 網段') : N.value.you_are === 'lan' ? _t('內網網段') : _t('不在任何網段（單機版自行判斷）')));
 async function save() {
@@ -21,6 +23,7 @@ async function save() {
   try {
     N.value = await api('/api/system/sync-nets', { method: 'PUT', body: { lan: sent.lan.split('\n'), vpn: sent.vpn.split('\n') } });
     settle(f, sent, texts(N.value));
+    draft.saved(texts(N.value), texts(N.value));
     toast(_t('已儲存'));
   } catch (e) {
     const box = { lan: lanBox, vpn: vpnBox }[e.detail?.list];

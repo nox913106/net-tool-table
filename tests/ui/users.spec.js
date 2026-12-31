@@ -1,7 +1,7 @@
 /* 後台「帳號管理」(/admin#users): the same tests for the page made with Vue and for the one before it.
    The accounts are answered here, as the server does it: changing a level signs that account out, and the other tests use the
    accounts of the test server at the same time. The last test uses the real server, with an account of its own. */
-const { test, expect, fits, startWith, onlyVue } = require('./app');
+const { test, expect, fits, startWith, onlyVue, undisturbed } = require('./app');
 
 const ROLES = [['board_admin', '看板總管理者（RW）'], ['board_viewer', '看板總管理者（RO）'], ['dept_admin', '部門看板管理者（RW）'], ['dept_viewer', '部門看板管理者（RO）'], ['pm', 'PM'], ['user', '使用者'], ['guest', '訪客（未開通）']];
 const person = (id, username, display_name, department, role, more = {}) => ({ id, username, display_name, department, role, source: 'ldap', email: `${username}@example.com`, active: 1,
@@ -33,6 +33,7 @@ async function open(page, vue, { lang, people = PEOPLE(), hash = '#users', sync 
     ad_admins: s.people.filter(u => u.source === 'ldap' && u.sys_admin && u.active && u.role !== 'guest').length, directory: true, ldap: true, entra: false, roles: ROLES.map(([key, label]) => ({ key, label })),
     departments: ['工程部', '業務部', '財務部'], ...info, dirsync: { available: true, with_password: false, last: LAST, age: 60, every_minutes: 60, open_minutes: 15, me: '', ...sync } });
   await startWith(page, { vue_pages: vue, lang });
+  await undisturbed(page);
   await page.route(/\/api\/(users|people)\b/, async route => {
     const r = route.request(), u = new URL(r.url()), id = +u.pathname.split('/')[3], body = r.postDataJSON?.() ?? null, what = `${r.method()} ${u.pathname}`;
     const no = detail => route.fulfill({ status: 400, json: { detail } });

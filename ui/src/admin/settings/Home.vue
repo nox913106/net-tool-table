@@ -15,7 +15,7 @@ import SaveBar from './SaveBar.vue';
 
 const props = defineProps({ site: Object, kinds: Object });       // kinds: SECTION_INFO of admin.js
 const site = useSite(props.site), list = ref(null);
-const { form, dirty, busy, changed, save, revert } = useSettings(props.site, ['home_sections', 'home_message', 'quick_links_title', 'quick_links_icon']);
+const { form, dirty, busy, changed, save, revert } = useSettings(site, ['home_sections', 'home_message', 'quick_links_title', 'quick_links_icon']);
 
 const ids = new WeakMap();                        // each part stays the same one when it is moved
 let n = 0;

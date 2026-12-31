@@ -106,12 +106,17 @@ def poke():
         _event = None
 
 
-async def changed(timeout: float):
+def next_change() -> asyncio.Event:
+    """Set by the next poke(). Taken before looking at the data, so that a change made while looking is not missed."""
     global _event
     if _event is None:
         _event = asyncio.Event()
+    return _event
+
+
+async def changed(timeout: float, event: Optional[asyncio.Event] = None):
     try:
-        await asyncio.wait_for(_event.wait(), timeout)
+        await asyncio.wait_for((event or next_change()).wait(), timeout)
     except asyncio.TimeoutError:
         pass
 

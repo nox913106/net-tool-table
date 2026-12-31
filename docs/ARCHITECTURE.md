@@ -477,6 +477,14 @@ Starlette 中「最後註冊的 middleware 最外層」。註冊順序是 `harde
 
 `/api/health` 公開回 `{status, version}`，供 nginx、launcher、doctor、CI 探測。
 
+**後台即時更新（`app/live.py`，v26.52.0 起）**：後台的資料很多不經過看板的同步（帳號、組織、稽核、設定、備份檔、憑證），所以另有一組編號。
+
+- **資料庫**：trigger 替每一類資料（`users`、`org`、`nodes`、`auth_links`、`ai`、`audit`、`settings`，以及每個 `_` 開頭的內部設定各一類，例如 `_sys_backup`）在 `live_topics` 加一；內容沒變的寫入不算。直接改資料庫的指令與排程也算在內。
+- **檔案**：圖示、備份、教學影片、報表範本、憑證、升級狀態看檔案的時間與大小；備份放在網路磁碟而沒有回應時，最多等 2 秒就沿用上次的結果。
+- **還原備份**：整個資料庫換掉，編號可能剛好相同，所以另有 `db`（資料庫檔案本身），它一變頁面就全部重讀。
+- **`GET /api/system/live?seen=`**（只有系統管理）：有變就立刻回答，沒變最多等 25 秒。經過本服務的變更由 `sync.poke()` 立刻叫醒，其他的 5 秒內。這個請求**不會延長登入時間**：開著不用的後台頁面照樣會依「閒置登出」登出。
+- **頁面**：`ui/src/admin/live.js` 的 `useLive(類別, 重新讀取)`；正在填的欄位由 `ui/src/draft.js` 的 `follow()` 保留。
+
 ### 5.14 升級與版本（`app/upgrade.py`、`app/version.py`）
 
 - `upgrade.py`：解析 `CHANGELOG.md` / `.en.md` 表格（regex `ROW`，TYPES = X 核心架構、Y 功能、Z 修正、— 初版）；`git ls-remote` 取遠端 HEAD（快取 60 秒）；從 raw.githubusercontent.com 以 commit 釘住讀新版 changelog（快取 300 秒）；`request()` 原子寫入要求檔；`status()` 讀 root 寫的狀態；`available()` 在單機版回 False。
@@ -708,7 +716,7 @@ TT.api(path, { method, body, form })
 | CSRF 標頭 | 強制 | 強制（相同） |
 | 背景工作 | 共同項目 + monitor、dirsync、`_teams_loop` | 共同項目 + `syncclient.startup()`、`presence.watch()` |
 | `/api/sync/*` | 伺服器端點（`_server_only()`；單機版回 404） | `/api/sync/client/*`（`_client_only()`；伺服器回 404） |
-| 長輪詢 `/api/sync/wait` | 有 | 有 |
+| 長輪詢 `/api/sync/wait`；後台的 `/api/system/live` | 有 | 有 |
 | 公用節點 | 管理員維護、`visible_to` 生效 | 連結後唯讀 |
 | 本機程式（`app/localapps.py`） | 無 | 有，四道檢查：LOCAL_APPS、loopback 來源、loopback Host（防 DNS rebinding）、X-Tool-Table |
 | 賈維斯（`aipm*.py`、`aipm*.js`，v26.17.0 起） | 有 | 無：router 不註冊、背景檢視（含開始日自動開工）不跑、首頁不載入 `aipm*.js`（Vue 版也由它們開啟；`window.TTAIPM` 不存在 = 所有入口與說明都不出現）、`aipm*` 通知不同步也不列出 |

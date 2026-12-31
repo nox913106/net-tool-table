@@ -118,6 +118,7 @@ npm run build
 - **按了確認、等伺服器回答的動作**，回答到的時候頁面可能已經換了或重新讀過：接著要做的事先檢查（見 `Versions.vue` 的 `upgrade()`）。
 - **做完要通知上一層的事，不要用 `emit`**：等伺服器回答時元件可能已經收掉（視窗關了，或狀態先變了），這時 `emit` 不會送到，上一層就不會重新讀取。改成宣告成 props 的函式（`onSaved: Function`，外面照樣寫 `@saved`），見 `QuickEdit.vue`、`sync/Connect.vue`。
 - **離開頁面時要停的事**（計時、輪詢）放在 `onBeforeUnmount`。`portal.js` 和 `admin.js` 的 `route()` 每次換頁都會呼叫 `TTVue.leave()`。等伺服器回答的程式也一樣：回答到的時候，頁面可能已經換了。
+- **後台的頁面要自己更新**：`setup` 裡呼叫 `useLive('users', load)`（`src/admin/live.js`；類別列在 `app/live.py`）。`load` 隨時會被叫，所以要用 `turn` 擋掉晚到的舊回答，並用 `draft.js` 的 `follow()` 保留還沒儲存的欄位：`take(新的值)` 只換沒動過的欄位，儲存後呼叫 `saved(送出的, 伺服器回答的)`。拖曳中不會叫。
 - **重新讀取資料時只換資料**，不要重新掛載頁面，也不要重排畫面上的列：使用者可能正在打字。
 - **立即儲存的欄位**照 `Users.vue` 的 `save()`：先顯示新的值，同一筆資料的變更排隊送出，被拒絕就拿掉，畫面自然回到真正的值。
 - **元件裡有 `<Teleport>` 時**，外面給的 `class` 不會自動套上，要自己寫 `v-bind="$attrs"`（見 `PersonSearch.vue`）。

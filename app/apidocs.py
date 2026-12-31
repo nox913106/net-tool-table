@@ -203,6 +203,7 @@ SUMMARY = {
     "GET /api/system/sync-nets": "單機版判斷內網／VPN 用的網段（與這個請求的來源位址）",
     "PUT /api/system/sync-nets": "儲存單機版的內網網段與 VPN 網段",
     "GET /api/system/apply/{rid}": "系統變更的套用進度",
+    "GET /api/system/live": "後台各頁自動更新用：哪一類資料變了（長輪詢，最多 25 秒；只回傳變更號碼，不含內容）",
     "GET /api/system/status": "系統狀態：最近一次健康檢查、最近的維護工作、安裝時決定的項目",
     "POST /api/system/status/check": "立即執行健康檢查",
     "GET /api/system/audit": "稽核紀錄查詢（日期、動作、操作者、對象、內容）",

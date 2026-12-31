@@ -1,6 +1,6 @@
 <script setup>
 /* 後台「外觀與設定」 (/admin#settings). The switch 「使用 Vue 新版頁面」 is here: should this page not come up, mount.js says so and the one before it is shown. */
-import { onBeforeUnmount, ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { _t, toast } from '../../tt.js';
 import Btn from '../../parts/Btn.vue';
 import { useSite } from '../site.js';
@@ -10,13 +10,14 @@ import SaveBar from './SaveBar.vue';
 import Setting from './Setting.vue';
 
 const props = defineProps({ confirmDialog: Function, site: Object, groups: Array });      // groups: SETTINGS_GROUPS of admin.js
-useSite(props.site);                              // for the icons
+const site = useSite(props.site);
 const keys = props.groups.flatMap(g => g.fields.map(f => f.key));
-const { form, dirty, busy, changed, save, revert } = useSettings(props.site, keys);
+const { form, dirty, busy, changed, save, revert } = useSettings(site, keys);
 const round = ref(0);                             // the cards are drawn anew when everything goes back: half a number or a tag without a colour goes too
 
 const LOOK = ['theme', 'accent_color', 'background', 'density'];
 const preview = () => props.site.preview(Object.fromEntries(LOOK.map(k => [k, form[k]])));
+watch(() => site.settings, () => { if (dirty.value) preview(); });                 // saved by somebody else: the page has just taken their look
 function set(k, v) {
   form[k] = v;
   changed();

@@ -1,6 +1,6 @@
 /* One page of the administration, with answers of its own: what the real server says about its host, its log or its versions is
    different on every machine, and an upgrade or a restore must not really happen. */
-const { expect, startWith } = require('./app');
+const { expect, startWith, undisturbed } = require('./app');
 
 /** What was sent: the JSON, or of a form with files [[field, file name], …]. */
 function sentBody(r) {
@@ -16,6 +16,7 @@ function sentBody(r) {
 async function openAdmin(page, vue, hash, answers, { lang, box = true } = {}) {
   const s = { sent: [], asked: [], answers };
   await startWith(page, { vue_pages: vue, lang });
+  await undisturbed(page);
   await page.route('**/api/**', async route => {
     const r = route.request(), url = new URL(r.url()), what = `${r.method()} ${url.pathname}`;
     if (!(what in s.answers) && r.method() === 'GET') return route.fallback();

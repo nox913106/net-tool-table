@@ -2,6 +2,7 @@
    Content.vue makes it; the rows and the editor take it with useTree(). */
 import { computed, inject, nextTick, provide, reactive, ref, watch } from 'vue';
 import { _t, api, store, toast } from '../../tt.js';
+import { useLive } from '../live.js';
 import { inside, isFolder } from '../site.js';
 
 const KEY = Symbol('tree');
@@ -33,6 +34,13 @@ export function makeTree(site, { confirmDialog }) {
   // ---- changes that are not saved: admin.js asks before another page is opened
   const dirty = ref(false);
   watch(dirty, v => { of.dirty = v; }, { flush: 'sync' });
+  // deleted by somebody else while it is open here
+  watch(node, (n, was) => {
+    if (n || !was || picked.value !== was.id) return;
+    if (dirty.value) toast(_t('「{0}」已被別人刪除，還沒儲存的修改無法保留。', was.name), true);
+    dirty.value = false;
+    picked.value = null;
+  });
   /** Another item is chosen; says whether it was. */
   async function choose(id) {
     if (picked.value === id || dirty.value && !(await confirmDialog(_t('放棄未儲存的變更？'), _t('目前編輯的項目還沒儲存。'), _t('放棄變更')))) return false;
@@ -100,6 +108,7 @@ export function makeTree(site, { confirmDialog }) {
 
   // ---- who can be chosen for 可見範圍: read when it is first needed
   let asked = null;
+  useLive(['users', 'org'], () => { asked = null; });
   const people = () => (asked ||= api('/api/users')
     .then(d => ({ departments: d.departments || [], users: (d.users || []).filter(u => u.active && !u.local_admin && u.source !== 'local') }))
     .catch(e => { asked = null; throw e; }));

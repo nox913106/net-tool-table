@@ -3,6 +3,7 @@
 import { ref, shallowRef } from 'vue';
 import { _t, api } from '../tt.js';
 import Certificate from './Certificate.vue';
+import { reader, useLive } from './live.js';
 import Ports from './Ports.vue';
 import SyncNets from './SyncNets.vue';
 import SysCard from './parts/SysCard.vue';
@@ -14,6 +15,17 @@ const T = shallowRef(null), N = shallowRef(null), nets = shallowRef(null), error
   try { if (T.value.helper) N.value = await api('/api/system/network'); } catch (e) { error.value = e.message; }
   if (props.auth) nets.value = await api('/api/system/sync-nets').catch(() => null);
 })();
+let turn = 0;
+useLive('tls', async () => {                      // when it cannot be read, what is shown stays
+  const my = ++turn;
+  try {
+    const now = await api('/api/system/tls'), net = now.helper ? await api('/api/system/network') : null;
+    if (my !== turn) return;
+    if (net) N.value = net;
+    T.value = now;
+  } catch { /* the certificate or the port of this address has just been changed */ }
+});
+if (props.auth) useLive('_sys_syncnets', reader('/api/system/sync-nets', got => { nets.value = got; }));
 </script>
 
 <template>

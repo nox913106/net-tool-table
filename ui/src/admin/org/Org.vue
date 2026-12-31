@@ -2,11 +2,12 @@
 /* 後台「組織架構」 (/admin#org): the departments as a tree, on the right what was chosen in it and the people without a department.
    Everything can be done with the mouse in the tree, or on the right (on a phone nothing can be dragged). */
 import { computed, ref } from 'vue';
-import { _t, api, Icon, toast } from '../../tt.js';
+import { _t, Icon, toast } from '../../tt.js';
 import Btn from '../../parts/Btn.vue';
 import DirSync from '../../parts/DirSync.vue';
 import HelpTip from '../../parts/HelpTip.vue';
 import SearchBox from '../../parts/SearchBox.vue';
+import { reader, useLive } from '../live.js';
 import NewUnit from './NewUnit.vue';
 import OrgPerson from './OrgPerson.vue';
 import OrgUnit from './OrgUnit.vue';
@@ -17,13 +18,16 @@ import { makeChart } from './chart.js';
 const props = defineProps({ confirmDialog: Function });
 const chart = makeChart(), error = ref(''), sync = ref(null);
 chart.read().catch(e => { error.value = e.message; });
-api('/api/users').then(d => { sync.value = d.dirsync; }).catch(() => {});
+const readSync = reader('/api/users', d => { sync.value = d.dirsync; });
+readSync();
 
 const tops = computed(() => chart.kids(null)), unit = computed(() => chart.picked?.kind === 'unit' && chart.unit(chart.picked.id)), person = computed(() => chart.picked?.kind === 'person' && chart.person(chart.picked.id));
 const placed = computed(() => chart.said.people.filter(p => chart.home(p) != null)), rest = computed(() => chart.said.people.filter(p => chart.home(p) == null));
 const loose = computed(() => (chart.word ? rest.value.filter(chart.hits) : rest.value));
 const manual = computed(() => placed.value.filter(p => p.manager_source === 'manual').length), vacant = computed(() => chart.said.units.filter(u => !u.working_head).length);
 const again = () => chart.read().catch(e => toast(e.message, true));
+useLive(['org', 'users'], again);
+useLive('_dirsync', readSync);
 
 async function seed() {
   if (await props.confirmDialog(_t('從 AD 部門建立？'), _t('每個 AD 部門名稱建立一個最上層部門（已經有同名的就沿用），還沒分配的人放進 AD 上的部門。之後再拖曳調整上下層並指定主管。'), _t('建立'), false)) chart.seed();

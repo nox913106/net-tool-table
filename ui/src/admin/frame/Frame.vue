@@ -1,14 +1,17 @@
 <script setup>
 /* What is around every page of the administration: the menu, the head of the page, and what is said on top of all of them. The page itself is put in #stage-body by admin.js. */
 import { Icon, _t } from '../../tt.js';
+import { useLive } from '../live.js';
 import Rail from './Rail.vue';
 
-defineProps({
+const props = defineProps({
   settings: Object, me: Object,
   groups: Array,                    // the menu: [{ title, pages: [{ id, icon, label, desc }] }]
   page: Object, turn: Number,       // the page that is open; another turn each time one is opened: nothing of the page before is left then
   health: Object,                   // the last check: { at, bad: [{ name }] }, or null
+  read: Object,                     // what admin.js keeps for all pages, to be read again: { nodes, icons, settings, _health_last, users }
 });
+for (const [topic, again] of Object.entries(props.read)) useLive(topic, () => { again().catch(() => {}); });
 </script>
 
 <template>

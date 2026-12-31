@@ -3,6 +3,7 @@
 import { ref, shallowRef } from 'vue';
 import { api } from '../tt.js';
 import Entra from './Entra.vue';
+import { reader, useLive } from './live.js';
 import Ldap from './Ldap.vue';
 import SignIn from './SignIn.vue';
 
@@ -14,6 +15,7 @@ const L = shallowRef(null), E = shallowRef(null), S = shallowRef(null), error = 
     S.value = await api('/api/system/security');
   } catch (e) { error.value = e.message; }
 })();
+for (const [to, name] of [[L, 'ldap'], [E, 'entra'], [S, 'security']]) useLive('_sys_' + name, reader('/api/system/' + name, got => { to.value = got; }));
 </script>
 
 <template>

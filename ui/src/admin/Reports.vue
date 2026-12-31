@@ -5,6 +5,7 @@ import { _t, api, Icon, toast } from '../tt.js';
 import Btn from '../parts/Btn.vue';
 import PickFile from '../parts/PickFile.vue';
 import TextBox from '../parts/TextBox.vue';
+import { useLive } from './live.js';
 
 const props = defineProps({ confirmDialog: Function });
 const info = ref(null), error = ref('');
@@ -16,9 +17,13 @@ async function load() {
     if (my !== turn) return;
     info.value = got;
     error.value = '';
-  } catch (e) { if (my === turn) error.value = e.message; }
+  } catch (e) {
+    if (my !== turn) return;
+    if (info.value) toast(e.message, true); else error.value = e.message;        // what is shown stays
+  }
 }
 load();
+useLive('reports', load);
 
 const pick = ref(null);
 async function upload([file]) {

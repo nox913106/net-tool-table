@@ -760,6 +760,14 @@ async def demo_remove():
         await db.close()
 
 
+# ---------------------------------------------------------------- live pages (app/live.py)
+@router.get("/live")
+async def live_wait(request: Request, seen: str = ""):
+    """Long poll: answers as soon as something the administration shows is different from what `seen` stands for."""
+    from .. import live
+    return await live.wait(seen, request.is_disconnected)
+
+
 # ---------------------------------------------------------------- 系統狀態 (app/health.py)
 @router.get("/status")
 async def status_page():

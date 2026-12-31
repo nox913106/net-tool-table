@@ -32,7 +32,7 @@ const TT = (() => {
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (res.status === 401 && !path.startsWith('/api/auth/') && location.pathname !== '/login') {
       location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search + location.hash);   // session expired
-      throw new Error(_t('請重新登入'));
+      throw Object.assign(new Error(_t('請重新登入')), { signedOut: true });          // no status: a field that could not be saved keeps its text and 重試
     }
     if (!res.ok) {
       const detail = data && data.detail;

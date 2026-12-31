@@ -1,7 +1,8 @@
 <script setup>
 /* Microsoft Entra ID 登入. The client secret never comes back from the server: only whether there is one. */
-import { reactive, ref, shallowRef } from 'vue';
+import { reactive, ref, shallowRef, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
+import { follow } from '../draft.js';
 import Btn from '../parts/Btn.vue';
 import Field from '../parts/Field.vue';
 import TextArea from '../parts/TextArea.vue';
@@ -13,13 +14,16 @@ import { useTest } from './steps.js';
 
 const props = defineProps({ now: Object });
 const E = shallowRef(props.now), TEXTS = ['tenant_id', 'client_id', 'redirect_uri', 'allowed_groups', 'button_label'];
-const f = reactive({ ...Object.fromEntries(TEXTS.map(k => [k, props.now[k] || ''])), enabled: !!props.now.enabled, sync_profile: props.now.sync_profile !== false, directory: !!props.now.directory });
+const shown = e => ({ ...Object.fromEntries(TEXTS.map(k => [k, e[k] || ''])), enabled: !!e.enabled, sync_profile: e.sync_profile !== false, directory: !!e.directory });
+const f = reactive(shown(props.now)), draft = follow(f, shown(props.now));
+watch(() => props.now, e => { E.value = e; draft.take(shown(e)); });
 const secret = ref(''), address = ref(null);
 const values = () => ({ ...f, ...Object.fromEntries(TEXTS.map(k => [k, f[k].trim()])), client_secret: secret.value || null });       // null: as it is
 async function save() {
-  const sent = secret.value;
+  const sent = secret.value, form = { ...f };
   try {
     E.value = await api('/api/system/entra', { method: 'PUT', body: values() });
+    draft.saved(form, shown(E.value));
     if (secret.value === sent) secret.value = '';
     toast(E.value.enabled ? _t('Microsoft 登入已儲存並啟用') : _t('Microsoft 登入設定已儲存（未啟用）'));
   } catch (e) { toast(e.message, true); }

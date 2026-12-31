@@ -45,7 +45,14 @@
     get tree() { return state.tree; }, get icons() { return state.icons; }, get settings() { return state.settings; }, get defaults() { return state.defaults; }, get auth() { return !!state.me?.auth; }, get local() { return local; },
     set dirty(v) { state.dirty = v; }, told: null, read: () => loadTree(), readIcons: () => loadIcons(), upload: files => uploadIcons(files), autoIcon: target => autoIcon(target),
     save: values => saveSettings(values), preview: values => TT.applyAppearance({ ...state.settings, ...values }),
-    async reset() { state.settings = await api('/api/settings/reset', { method: 'POST' }); TT.applyAppearance(state.settings); paintBrand(); },
+    async reset() { settingsTurn++; takeSettings(await api('/api/settings/reset', { method: 'POST' })); },
+  };
+  /** What the frame (ui/src/admin/frame) has read again when it has changed on the server: the name of what changed → a function that reads it. */
+  const READ = {
+    nodes: () => loadTree(), icons: () => loadIcons(), settings: () => readSettings(), _health_last: () => healthBanner(),
+    async users() {                                             // is there an AD administrator by now?
+      if (state.me.needs_ad_admin) frame.set({ me: state.me = { ...state.me, needs_ad_admin: (await api('/api/auth/me')).needs_ad_admin } });
+    },
   };
   /** What is dropped from outside the page. adds: it is something to add; own: a page's own item is being dragged; read: what it is, for a new item; link: only a link; take: the page has dealt with it. */
   const DROPS = { adds: e => isAddDrag(e), own: id => { dragId = id; }, read: e => readDrop(e), link: e => takeDroppedLink(e), take: e => { e.preventDefault(); linkDropHandled = true; } };
@@ -83,7 +90,7 @@
     state.me = await TT.me();
     paintBrand();
     const shown = PANELS.filter(p => !p.auth || state.me.auth), vue = window.TTVue?.has?.('frame') && TTProfile.vuePages && TTVue.place;
-    frame = vue && TTVue.place(document.querySelector('.shell'), 'frame', { settings: { ...state.settings }, me: state.me, groups: Object.keys(GROUPS).map(g => ({ title: GROUPS[g], pages: shown.filter(p => groupOf(p) === g) })), page: null, turn: 0, health: null });
+    frame = vue && TTVue.place(document.querySelector('.shell'), 'frame', { settings: { ...state.settings }, me: state.me, groups: Object.keys(GROUPS).map(g => ({ title: GROUPS[g], pages: shown.filter(p => groupOf(p) === g) })), page: null, turn: 0, health: null, read: READ });
     if (!frame) buildRail();
     healthBanner();
     if (!frame) setupRail();
@@ -242,8 +249,13 @@
         el('span', { class: 'rail-icon', html: svg(p.icon) }), el('span', { text: p.label }))].filter(Boolean)));
   }
 
-  async function loadTree() {
-    const tree = await api('/api/nodes/tree?include_inactive=true');
+  /** Reads that may be on their way together: an earlier answer never replaces a later one, and who waits for the earlier waits for the later. */
+  const newest = (path, take) => {
+    let last;
+    return () => { const mine = last = api(path).then(got => (mine === last ? take(got) : last)); return mine; };
+  };
+
+  const loadTree = newest('/api/nodes/tree?include_inactive=true', tree => {
     state.tree = tree;
     state.byId.clear();
     state.parent.clear();
@@ -255,12 +267,12 @@
     walk(tree, null);
     if (state.selected && !state.byId.has(state.selected)) state.selected = null;
     SITE.told?.();
-  }
+  });
 
-  async function loadIcons() {
-    state.icons = await api('/api/icons');
+  const loadIcons = newest('/api/icons', icons => {
+    state.icons = icons;
     SITE.told?.();
-  }
+  });
 
   const isFolder = n => n.node_type === 'folder';
   const pathOf = n => {
@@ -1103,10 +1115,21 @@
     return bar;
   }
 
-  async function saveSettings(values) {
-    state.settings = await api('/api/settings', { method: 'PUT', body: { values } });
-    TT.applyAppearance(state.settings);
+  let settingsTurn = 0;
+  function takeSettings(now) {
+    settingsTurn++;
+    state.settings = now;
+    TT.applyAppearance(now);
     paintBrand();
+    SITE.told?.();
+  }
+  async function saveSettings(values) {
+    settingsTurn++;                                             // what is being read right now may be from before
+    takeSettings(await api('/api/settings', { method: 'PUT', body: { values } }));
+  }
+  async function readSettings() {
+    const my = ++settingsTurn, now = await api('/api/settings');
+    if (my === settingsTurn) takeSettings(now);
   }
 
   // ======================================================================

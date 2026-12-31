@@ -7,6 +7,7 @@ import Btn from '../parts/Btn.vue';
 import DirSync from '../parts/DirSync.vue';
 import PersonSearch from '../parts/PersonSearch.vue';
 import Segmented from '../parts/Segmented.vue';
+import { useLive } from './live.js';
 import Roster from './Roster.vue';
 import UserRow from './UserRow.vue';
 
@@ -21,12 +22,14 @@ const data = ref(null), error = ref(''), q = ref(''), adding = ref('');
 
 /* Guests come first: they wait for a level. The order is made anew when the filter changes; when the list is read again,
    the accounts on the screen stay where they are (one would move away from under the mouse, or while its 上級 is typed). */
-const order = ref([]);
+const order = ref([]), list = ref(null);
 function arrange(keep) {
   const w = q.value.trim().toLowerCase(), first = u => u.role === 'guest' && !!u.active;
   const ids = data.value.users.filter(u => !w || [u.username, u.display_name, u.department].some(v => (v || '').toLowerCase().includes(w)))
     .sort((a, b) => first(b) - first(a)).map(u => u.id);
-  order.value = keep ? [...ids.filter(id => !order.value.includes(id)), ...order.value] : ids;
+  if (!keep) { order.value = ids; return; }
+  const added = ids.filter(id => !order.value.includes(id)), used = list.value?.matches(':hover, :focus-within');       // a new one on top would push another account under the mouse
+  order.value = used ? [...order.value, ...added] : [...added, ...order.value];
 }
 watch(q, () => arrange());
 const byId = computed(() => new Map(data.value.users.map(u => [u.id, u])));
@@ -47,6 +50,8 @@ async function load() {
   }
 }
 load();
+useLive(['users', 'org', '_dirsync'], load);
+useLive(['users', 'roster', '_roster'], () => { if (view.value === 'roster') roster.value?.load(); });
 
 /* Changes on their way to the server, by account. A row shows its account with these applied; a refused one is taken out,
    and the row shows what is really set. Those of one account go one after another, so that a second department is added to
@@ -116,7 +121,7 @@ const LEVELS = [
         <p v-else-if="data.ldap" class="hint">{{ _t('AD 帳號第一次登入後會出現在這裡。還沒登入過的人，可以先從上面的「AD 人員名冊」開通。') }}</p>
         <p v-else class="hint">{{ _t('尚未設定 AD 連線：請在 /etc/tool-table/tool-table.env 填入 TOOL_TABLE_LDAP_* 設定後重新啟動服務。') }}</p>
       </div>
-      <div class="users-list panel">
+      <div ref="list" class="users-list panel">
         <div class="users-row users-head">
           <span v-for="t in [_t('帳號'), _t('部門'), _t('上級'), _t('卡片'), _t('最後登入'), _t('權限'), _t('啟用')]" :key="t">{{ t }}</span>
         </div>

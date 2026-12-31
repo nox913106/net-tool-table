@@ -2,23 +2,26 @@
 /* 自動備份: when copies are made, and the copies there are. The form and the list are separate: a new list does not touch what is not saved yet. */
 import { reactive, ref, shallowRef } from 'vue';
 import { _t, api, Icon, toast } from '../tt.js';
+import { follow } from '../draft.js';
 import Btn from '../parts/Btn.vue';
 import Field from '../parts/Field.vue';
 import IconBtn from '../parts/IconBtn.vue';
 import PickFile from '../parts/PickFile.vue';
 import Switch from '../parts/Switch.vue';
 import TextBox from '../parts/TextBox.vue';
+import { useLive } from './live.js';
 
 const props = defineProps({ confirmDialog: Function });
 const B = shallowRef(null), error = ref('');
 const f = reactive({});
-let turn = 0;
+const shown = b => ({ enabled: b.enabled, time: b.time, keep_days: b.keep_days, full_days: [...(b.full_days || [6])], inc_enabled: b.inc_enabled !== false, inc_every_hours: b.inc_every_hours || 6 });
+let turn = 0, draft = null;
 async function load() {
   const my = ++turn;
   try {
     const got = await api('/api/system/backup');
     if (my !== turn) return;
-    if (!B.value) Object.assign(f, { enabled: got.enabled, time: got.time, keep_days: got.keep_days, full_days: [...(got.full_days || [6])], inc_enabled: got.inc_enabled !== false, inc_every_hours: got.inc_every_hours || 6 });
+    if (draft) draft.take(shown(got)); else draft = follow(Object.assign(f, shown(got)), shown(got));
     B.value = got;
   } catch (e) {
     if (my !== turn) return;
@@ -26,12 +29,15 @@ async function load() {
   }
 }
 load();
+useLive(['_sys_backup', 'backups'], load);
 
 const DAYS = [_t('一'), _t('二'), _t('三'), _t('四'), _t('五'), _t('六'), _t('日')];
 const flip = i => { f.full_days = f.full_days.includes(i) ? f.full_days.filter(x => x !== i) : [...f.full_days, i]; };
 async function save() {
+  const sent = { ...f };
   try {
-    B.value = await api('/api/system/backup', { method: 'PUT', body: { ...f, keep_days: Number(f.keep_days), inc_every_hours: Number(f.inc_every_hours) } });
+    B.value = await api('/api/system/backup', { method: 'PUT', body: { ...sent, keep_days: Number(sent.keep_days), inc_every_hours: Number(sent.inc_every_hours) } });
+    draft.saved(sent, shown(B.value));
     toast(_t('已儲存'));
   } catch (e) { toast(e.message, true); }
 }

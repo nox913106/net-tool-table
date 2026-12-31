@@ -1,7 +1,8 @@
 <script setup>
 /* The ports and the name nginx answers to. */
-import { reactive, shallowRef } from 'vue';
+import { reactive, shallowRef, watch } from 'vue';
 import { _t, api, toast } from '../tt.js';
+import { follow } from '../draft.js';
 import Btn from '../parts/Btn.vue';
 import Field from '../parts/Field.vue';
 import TextBox from '../parts/TextBox.vue';
@@ -10,7 +11,9 @@ import SysCard from './parts/SysCard.vue';
 import { useApply } from './steps.js';
 
 const props = defineProps({ now: Object, confirmDialog: Function });
-const f = reactive({ https: props.now.https_port, http: props.now.http_port, fqdn: props.now.fqdn });
+const shown = n => ({ https: n.https_port, http: n.http_port, fqdn: n.fqdn });
+const f = reactive(shown(props.now)), draft = follow(f, shown(props.now));
+watch(() => props.now, n => draft.take(shown(n)));
 const moved = shallowRef(null);                   // the new address, when it is not the one of this page
 const { steps, wait } = useApply();
 async function save() {

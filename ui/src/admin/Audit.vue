@@ -7,6 +7,7 @@ import Field from '../parts/Field.vue';
 import Switch from '../parts/Switch.vue';
 import TextBox from '../parts/TextBox.vue';
 import Card from './parts/Card.vue';
+import { useLive } from './live.js';
 import Table from './parts/Table.vue';
 
 const today = new Date();
@@ -17,26 +18,30 @@ const none = () => ({ date_from: ago(6), date_to: iso(today), action: '', actor:
 const f = reactive(none());                       // the conditions as they are on the page: they count when they are sent
 const query = ref('');                            // as they were sent: also for the CSV file
 const r = shallowRef(null), error = ref('');
-const lists = shallowRef(null), keep = ref('');   // from the first answer
-let page = 1, turn = 0;
+const lists = shallowRef(null), keep = ref('');   // what can be chosen; how long the rows are kept
+let page = 1, turn = 0, sent = null;
 
-async function run(to = page) {
+function run(to = page) {
   page = to;
-  const sent = { ...f, target: f.target.trim(), q: f.q.trim(), page }, my = ++turn;
+  sent = { ...f, target: f.target.trim(), q: f.q.trim(), page };
   query.value = new URLSearchParams(Object.entries(sent).filter(([, v]) => v !== '' && v !== false)).toString();
+  return ask();
+}
+/** With the conditions as they were sent last, whatever has been typed in them since. */
+async function ask() {
+  const my = ++turn, asked = sent;
   try {
     const got = await api('/api/system/audit?' + query.value);
     if (my !== turn) return;                      // asked for something else meanwhile
     r.value = got;
     error.value = '';
-    if (!lists.value) {
-      lists.value = got;
-      keep.value = got.keep;
-    }
-    for (const k of ['date_from', 'date_to']) if (f[k] === sent[k]) f[k] = got.filters[k];    // else: chosen while this was read
+    if (!lists.value || String(keep.value) === String(lists.value.keep)) keep.value = got.keep;
+    lists.value = got;
+    for (const k of ['date_from', 'date_to']) if (f[k] === asked[k]) f[k] = got.filters[k];    // else: chosen while this was read
   } catch (e) { if (my === turn) error.value = e.message; }
 }
 run();
+useLive(['audit', '_audit'], () => { if (page === 1) ask(); });          // on a later page the rows would move away from under the reader
 
 function days(from, to) {
   f.date_from = from;

@@ -715,6 +715,7 @@
  "放到資料夾": "Put in folder",
  "放到資料夾上＝新增到該資料夾；放在其他地方＝新增到最上層": "Drop on a folder = add to that folder; anywhere else = add to the top level",
  "放到這裡：新增到最上層": "Drop here: add to the top level",
+ "「{0}」已被別人刪除，還沒儲存的修改無法保留。": "“{0}” has been deleted by somebody else; your unsaved changes cannot be kept.",
  "放棄未儲存的變更？": "Discard unsaved changes?",
  "放棄變更": "Discard changes",
  "放開以新增{0}到{1}": "Release to add {0} to {1}",
