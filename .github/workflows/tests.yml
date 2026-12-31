@@ -66,13 +66,13 @@ jobs:
         working-directory: ui
 
   ui:
-    name: Browser (${{ matrix.part }}/3)
+    name: Browser (${{ matrix.part }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]                   # at the same time: all of them in one job took 13 minutes
+        part: [1, 2, 3, 4]                # at the same time; in three parts a slow machine needed more than the 20 minutes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -91,7 +91,7 @@ jobs:
         working-directory: tests/ui
       - run: npx playwright install --with-deps chromium
         working-directory: tests/ui
-      - run: npx playwright test --shard=${{ matrix.part }}/3
+      - run: npx playwright test --shard=${{ matrix.part }}/4
         working-directory: tests/ui
       - name: Keep the screenshots of what failed
         if: failure()
