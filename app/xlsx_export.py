@@ -794,11 +794,12 @@ def add_period_summary(wb, cards: List[dict], subtasks: Dict[int, list], times: 
 WEEKLY_COLS = {                                        # list → [(header, width)] after 項目 (all lists share the 6 columns)
     "changed": ("本週異動", ["本週異動", "目前狀態", "到期"]),
     "new": ("本週新建", ["建立", "目前狀態", "到期"]),
-    "next": ("下週預計", ["原因", "目前狀態", "預計日期"])}
+    "next": ("下週預計", ["原因", "目前狀態", "預計日期"]),
+    "plan": ("規劃中", ["建立", "目前狀態", "預計日期"])}
 
 
 def add_weekly_sheet(wb, author: str, now: datetime, data: dict, groups: List[dict], who: str, by: str):
-    """Sheet 1 of the 每週回顧 file: per person (or project) 本週異動 / 本週新建 / 下週預計, worded as on the page
+    """Sheet 1 of the 每週回顧 file: per person (or project) 本週異動 / 本週新建 / 下週預計 / 規劃中, worded as on the page
     (app/weekly.py). Written in the reader's language, the statuses as they were at the end of the week."""
     from .i18n import lang
     en, w, items = lang() == "en", data["week"], data["items"]
@@ -844,16 +845,16 @@ def add_weekly_sheet(wb, author: str, now: datetime, data: dict, groups: List[di
             for k in g[key]:
                 it = items[k]
                 sep = "; " if en else "；"
-                what = {"changed": sep.join(it["changes"]), "new": it["created"]["on"], "next": it["next_text"]}[key]
-                if key == "new" and it["created"]["by"] and it["created"]["by_id"] != it["lead"]:
+                what = {"changed": sep.join(it["changes"]), "new": it["created"]["on"], "next": it["next_text"], "plan": it["created"]["on"]}[key]
+                if key in ("new", "plan") and it["created"]["by"] and it["created"]["by_id"] != it["lead"]:
                     what += f" ({it['created']['by']})" if en else f"（{it['created']['by']}）"
-                if it["subs"] and key == "new":
+                if it["subs"] and key in ("new", "plan"):
                     what += sep + tr("含 {0} 項子任務", it["subs"])
                 if key != "new" and it["hot"]:
                     what = sep.join(x for x in [what, *it["brief" if key == "changed" else "hot"]] if x)
                 place = [it["project_title"] if it["project"] and not it["is_project"] else "", it["trail"]]
                 vals = [it["title"], " › ".join(x for x in place if x), (", " if en else "、").join(names[p] for p in it["people"] if p in names),
-                        what, it["status_text"] + ((" ({0})" if en else "（{0}）").format(tr("現在：{0}", it["now"])) if it["now"] else ""), it["span"] if key == "next" else it["due_text"]]
+                        what, it["status_text"] + ((" ({0})" if en else "（{0}）").format(tr("現在：{0}", it["now"])) if it["now"] else ""), it["span"] if key in ("next", "plan") else it["due_text"]]
                 for i, v in enumerate(vals, start=1):
                     c = ws.cell(row=row, column=i, value=_txt(v) or None)
                     c.border = BOX

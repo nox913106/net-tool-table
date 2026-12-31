@@ -1,5 +1,5 @@
 <script setup>
-/* One line for many items alike; a click shows them, finished ones under their theme. */
+/* One line for many items alike; a click shows them, those of one card under their theme. */
 import { computed } from 'vue';
 import { _t, Icon } from '../../tt.js';
 import Item from './Item.vue';
@@ -10,15 +10,8 @@ const { data, kit } = theWeek();
 
 const id = computed(() => kit.gid(props.g) + '|' + props.f.id);
 const on = computed(() => S.folds.has(id.value));
-const place = computed(() => {
-  const { why, project, card, keys } = props.f, title = data.value.items[keys[0]].project_title;
-  return why ? '' : [S.by === 'people' && project && title !== card ? title : '', card].filter(Boolean).join(' › ');
-});
-/** [[theme or null, keys], …]; what is planned is not told by theme */
-const parts = computed(() => {
-  const { why, keys } = props.f, theme = k => data.value.items[k].theme;
-  return why ? [[null, keys]] : [...new Set(keys.map(theme))].map(t => [t, keys.filter(k => theme(k) === t)]);
-});
+const place = computed(() => kit.foldPlace(data.value, props.f, S.by === 'people'));
+const parts = computed(() => kit.foldParts(data.value, props.f));
 </script>
 
 <template>
@@ -29,8 +22,8 @@ const parts = computed(() => {
   </button>
   <div v-if="on" class="wk-folded">
     <template v-for="[t, keys] in parts" :key="t">
-      <p v-if="!f.why && (parts.length > 1 || t)" class="wk-theme">{{ t || _t('其他') }}</p>
-      <Item v-for="k in keys" :key="k" :of="k" :sec="sec" :g="g" :sub="!f.why" />
+      <p v-if="t" class="wk-theme">{{ t }}</p>
+      <Item v-for="k in keys" :key="k" :of="k" :sec="sec" :g="g" :sub="t !== null" />
     </template>
   </div>
 </template>

@@ -190,7 +190,7 @@ class WeeklyExportIn(BaseModel):
 
 @router.post("/export.xlsx")
 async def export_week(body: WeeklyExportIn, request: Request):
-    """The three lists (sheet 每週回顧) and the usual 工作報告 of the same items (it can be imported back)."""
+    """The lists of the week (sheet 每週回顧) and the usual 工作報告 of the same items (it can be imported back)."""
     from .. import xlsx_export
     user = current_user(request)
     zone = period.Zone(body.tz, body.tz_name)
@@ -204,7 +204,7 @@ async def export_week(body: WeeklyExportIn, request: Request):
         if not groups:
             raise HTTPException(status_code=404, detail="這一週沒有可以匯出的項目")
         items = data["items"]
-        used = {k for g in groups for n in ("changed", "new", "next", "hot") for k in g[n]}
+        used = {k for g in groups for n in weekly.LISTS for k in g[n]}
         keep = {}
         for k in used:                                     # the listed subtasks and the ones above them
             it = items[k]

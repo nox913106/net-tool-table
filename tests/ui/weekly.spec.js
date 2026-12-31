@@ -14,7 +14,7 @@ const it = (card, title, o = {}) => {
   const st = o.status || 'ongoing';
   return { card, sub: null, title, trail: '', card_title: title, theme: null, project: null, project_title: null, is_project: false, lead: 1, people: [1], status: st, status_text: TEXT[st], now: null,
     late: false, done: st === 'complete', done_on: null, due: null, due_text: '', span: '', changed: false, new: false, added: false, changes: [], created: { day: '2026-12-15', on: '12/15 建立', by: '測試主管', by_id: 1 },
-    subs: 0, subs_done: 0, next: null, next_text: NEXT[o.next] || '', hot: [], brief: [], stuck: null, links: [], parent: null, note: null, can_comment: true, history: false, minutes: 0, ...o };
+    subs: 0, subs_done: 0, next: null, next_text: NEXT[o.next] || '', plan: null, hot: [], brief: [], stuck: null, links: [], parent: null, note: null, can_comment: true, history: false, minutes: 0, ...o };
 };
 const LAB = { project: 10, project_title: '機房整理', card_title: '機房整理', trail: '' };
 const ITEMS = {
@@ -33,7 +33,7 @@ const ITEMS = {
   t50: it(50, '測試甲的事', { people: [2], lead: 2, changed: true, changes: ['到期日 12/15 → 12/18'], due: '2026-12-18', due_text: '12/18', history: true, can_comment: false }),
   t60: it(60, '沒有人的事', { people: [], lead: null, changed: true, changes: ['新建 → 暫緩'], status: 'onhold' }),
 };
-const group = (id, name, o) => ({ id, name, department: '', changed: [], new: [], next: [], hot: [], done: 0, ...o });
+const group = (id, name, o) => ({ id, name, department: '', changed: [], new: [], next: [], plan: [], hot: [], done: 0, ...o });
 const DATA = {
   week: W51, items: ITEMS, me: 1, manager: { name: '測試經理', email: 'manager@example.com' }, log_since: null,
   people: [
@@ -46,6 +46,21 @@ const DATA = {
 };
 const PAST = { ...DATA, week: W50, log_since: '2026-12-09', items: { ...ITEMS, t20: { ...ITEMS.t20, now: '完成' } } };
 const clone = x => JSON.parse(JSON.stringify(x));
+/** The same week with a lot planned: two cards with much of theirs next week, and what is only written down so far. */
+const FIRE = { card_title: '防火牆汰換' }, PLANS = ['無線基地台離線', '考慮換監控系統', '備援線路評估', '帶載測試', '教育訓練', '線路整理'];
+const BUSY = clone(DATA);
+Object.assign(BUSY.items, {
+  t70: it(70, '防火牆汰換', { next: 'due', span: '12/1–12/26' }),
+  s71: it(70, '政策匯出', { ...FIRE, sub: 71, trail: '防火牆汰換 › 移轉', theme: '移轉', status: 'new', next: 'start', span: '12/21–12/28' }),
+  s72: it(70, '切換演練', { ...FIRE, sub: 72, trail: '防火牆汰換 › 上線', theme: '上線', status: 'new', next: 'start', span: '12/22–12/29' }),
+  s73: it(70, '舊機下架', { ...FIRE, sub: 73, trail: '防火牆汰換 › 上線', theme: '上線', next: 'span', span: '12/1–1/15' }),
+  s8: it(10, '門禁測試', { ...LAB, sub: 8, status: 'new', next: 'start', span: '12/21' }), s9: it(10, '消防檢查', { ...LAB, sub: 9, next: 'due', span: '12/1–12/23' }),
+  s31: it(30, '盤點倉庫', { sub: 31, card_title: '新的盤點', trail: '新的盤點', next: 'carry', span: '未排' }),
+  ...Object.fromEntries(PLANS.map((t, n) => ['p' + n, it(80 + n, t, n < 2 ? { plan: 'new', status: 'new', span: '未排', subs: n }
+    : { ...(n === 3 ? { ...LAB, card: 10, sub: 83, trail: '第二期', theme: '第二期' } : {}), plan: 'hold', status: 'onhold', span: '12/20–3/31' })])),
+});
+Object.assign(BUSY.people[1], { next: ['s8', 's9', 's1', ...BUSY.people[1].next.slice(1), 's71', 's72', 't70', 's73', 's31'], plan: PLANS.map((_, n) => 'p' + n) });
+Object.assign(BUSY.people[2], { plan: ['p1'] });
 
 for (const vue of [true, false]) {
   test.describe(vue ? 'Vue' : 'before', () => {
@@ -147,6 +162,50 @@ for (const vue of [true, false]) {
         await page.locator('.wk-who', { hasText: '測試甲' }).click();                       // another person's are their own
         await expect(page.locator('.wk-folded')).toHaveCount(0);
         await expect(btn(page, '全部展開')).toHaveCount(0);
+      });
+
+      test('next week: one line per card, however many of its subtasks are in it', async ({ page }) => {
+        await open(page, BUSY);
+        await expect(page.locator('.wk-sec', { hasText: '下週預計' })).toHaveText('下週預計12/21 – 12/27　另有 3 項延續，上面已列出');      // one of them counted in 新的盤點
+        const next = (await rows(page)).slice(5);
+        expect(next.slice(0, -1)).toEqual([
+          '機房整理 | 下週開始 1 項、下週到期 1 項 | 展開',
+          '辦公室網路 | 下週到期 | 進行中 | 12/10–12/24', '備份演練 | 下週開始 | 新建 | 12/22–12/23',
+          '防火牆汰換 | 下週到期；子任務：下週開始 2 項、排程跨過下週 1 項 | 展開',
+          '排程跨過下週 4 項 | 長期甲、長期乙、長期丙、長期丁 | 展開']);
+        await btn(page, /防火牆汰換/).click();
+        await expect(page.locator('.wk-theme')).toHaveText(['移轉', '上線']);
+        expect(await page.locator('.wk-folded .wk-row').evaluateAll(l => l.map(x => [...x.children].map(c => c.textContent).join(' | ')))).toEqual([
+          '防火牆汰換 | 下週到期 | 進行中 | 12/1–12/26', '政策匯出 | 下週開始 | 新建 | 12/21–12/28', '切換演練 | 下週開始 | 新建 | 12/22–12/29', '舊機下架 | 排程跨過下週 | 進行中 | 12/1–1/15']);
+        await btn(page, /防火牆汰換.*收合/).click();
+        await btn(page, /機房整理.*下週開始/).click();
+        await expect(page.locator('.wk-theme')).toHaveCount(0);                                            // nothing to tell apart
+        await expect(page.locator('.wk-folded .wk-t > b')).toHaveText(['門禁測試', '消防檢查']);
+        await row(page, '門禁測試').click();
+        await btn(page.locator('.wk-more'), '開啟任務').click();
+        expect(await page.evaluate(() => window.did.opened)).toEqual([[10, 8]]);
+      });
+
+      test('what is only written down so far: one line at the very end, counted nowhere else', async ({ page }) => {
+        await open(page, BUSY);
+        const list = page.locator('.wk-main .wk-row');
+        await expect(page.locator('.wk-who small').first()).toHaveText('異動 7・完成 4・新建 1・下週 15');
+        await expect(page.locator('.wk-sec').last()).toHaveText('規劃中還沒開始、也沒排日期，或是暫緩；不算進新建與下週');
+        expect((await rows(page)).at(-1)).toBe('規劃中 6 項 | 無線基地台離線、考慮換監控系統、備援線路評估、帶載測試、教育訓練 等 6 項 | 展開');
+        await list.last().click();
+        expect((await rows(page)).slice(-6, -1)).toEqual([
+          '無線基地台離線 | 12/15 建立 | 新建 | 未排', '考慮換監控系統 | 12/15 建立/含 1 項子任務 | 新建 | 未排', '備援線路評估 | 12/15 建立 | 暫緩 | 12/20–3/31',
+          '帶載測試/機房整理 › 第二期 | 12/15 建立 | 暫緩 | 12/20–3/31', '教育訓練 | 12/15 建立 | 暫緩 | 12/20–3/31']);
+        await btn(page, '全部展開').click();
+        await expect(page.locator('.wk-folded')).toHaveCount(5);
+        await btn(page, '全部收合').click();
+        await expect(page.locator('.wk-folded')).toHaveCount(0);
+        await btn(page, '只看要討論的').click();
+        await expect(page.locator('.wk-sec')).toHaveText(['要討論的過期、卡住或一再延期']);
+        await btn(page, '只看要討論的').click();
+        await page.locator('.wk-who', { hasText: '未指派' }).click();
+        await expect(page.locator('.wk-sec').last()).toContainText('規劃中');
+        expect((await rows(page)).at(-1)).toBe('考慮換監控系統 | 12/15 建立/含 1 項子任務 | 新建 | 未排');                      // one alone needs no line for many
       });
 
       test('only carried over: said in one line', async ({ page }) => {
@@ -581,6 +640,15 @@ for (const vue of [true, false]) {
         await expect(page.locator('.wk-mail a').first()).toHaveAttribute('href', 'https://jira.example.com/browse/NET-1');
       });
 
+      test('is as short as the page: one line per card next week, and what is only planned in one', async ({ page }) => {
+        await mail(page, BUSY);
+        const t = await text(page);
+        expect(t).toContain('異動 7 項，完成 4 項，新建 1 項；W52 預計 15 項。');
+        for (const x of ['機房整理　完成 62%\n下週開始 1 項、下週到期 1 項', '防火牆汰換\n下週到期；子任務：下週開始 2 項、排程跨過下週 1 項', '另有 2 項延續，上面已列出。',
+          '規劃中\n還沒開始、也沒排日期，或是暫緩；不算進新建與下週\n規劃中 6 項：' + PLANS.join('、')]) expect(t).toContain(x);
+        for (const x of ['政策匯出', '門禁測試', '盤點倉庫']) expect(t).not.toContain(x);
+      });
+
       test('the greeting, a note and the last comments are in it as they are typed', async ({ page }) => {
         await mail(page);
         await field(page, '稱呼').fill('小明 <i>');
@@ -778,7 +846,7 @@ for (const vue of [true, false]) {
       test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
       test('nothing sticks out, and the one shown is in view', async ({ page }) => {
-        const many = clone(DATA);
+        const many = clone(BUSY);
         many.people.push(...Array.from({ length: 8 }, (_, i) => group(100 + i, `測試同事${i}`, { changed: ['t60'] })));
         await open(page, many);
         await fits(page);
@@ -811,8 +879,8 @@ for (const vue of [true, false]) {
     });
 
     test('in English', async ({ page }) => {
-      const s = await open(page, DATA, { lang: 'en' });
-      const data = JSON.stringify(DATA);
+      const s = await open(page, BUSY, { lang: 'en' });
+      const data = JSON.stringify(BUSY);
       /** Chinese that did not come from the server, text by text. */
       const chinese = async at => (await at.evaluate(x => {
         const out = [...x.querySelectorAll('[title], [aria-label], [placeholder]')].flatMap(e => [e.title, e.getAttribute('aria-label'), e.getAttribute('placeholder')]);

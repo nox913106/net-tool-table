@@ -3,7 +3,7 @@
 (frontend/assets/js/weekly.js), the mail text copied from it and the Excel file always say the same.
 
 A week is Monday to Sunday in the browser's time zone, named by its ISO number (W51). For every person, and for
-every project, three lists of items (a card, or a subtask at any depth):
+every project, these lists of items (a card, or a subtask at any depth):
 
   changed  existed before the week and a person changed it in the week: status, dates, assignee, blocked, hours
            logged, or it is a subtask added to a card that existed before (「新」). Net change over the week: changed
@@ -13,7 +13,10 @@ every project, three lists of items (a card, or a subtask at any depth):
            The next occurrence of a recurring card is made by the system: not 新建. 轉成卡片 is old work: changed.
   next     not closed and planned for the week after (starts, is due, or runs across it), plus 延續: unfinished work
            of this week and before (late, started without an end, or 進行中 / 待確認 without dates). Summary items
-           (dates worked out from the items below) are left out: the items below are listed.
+           (dates worked out from the items below) are left out: the items below are listed. Never 暫緩.
+  plan     規劃中, only written down so far: made in the week, still 新建, without dates and without any progress; or
+           暫緩 (and nothing below it goes on) where it would be new or next. Taken out of those two lists, so neither
+           counts it. What is late, blocked, put off again and again or changed in the week stays where that is said.
   hot      要討論的, by state and not by change: late, blocked, or the due date moved later twice or more.
 
 Whose item: a subtask is its assignee's (nobody: the card lead's); a card is its lead's, and its co-assignees' and
@@ -30,6 +33,7 @@ from .period import CLOSED, Range, Zone, card_derived, day_of, done_day, summary
 from .xlsx_export import STATUS_ZH, lead_and_collaborators
 
 DELAYS = 2                       # due date moved later this many times: 一再延期
+LISTS = ("changed", "new", "next", "plan", "hot")
 _NONE = "none"                   # the group of items nobody has (未指派)
 # a link to an issue (…/browse/ABC-123): shown by its key
 _ISSUE = re.compile(r"https?://[^\s<>()\[\]\"'`]*?/([A-Z][A-Z0-9]{1,14}-\d{1,8})(?![A-Za-z0-9])[^\s<>()\[\]\"'`]*")
@@ -272,7 +276,7 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
                 text.append(tr("工時 {0} 小時", _hours(spent)))
             # ---- the week after
             why = None
-            if not closed and not derived:
+            if not closed and (not derived or e["status"] == "onhold"):
                 a, b = e["start"], e["due"]
                 if nxt.has(a):
                     why = "start"
@@ -284,6 +288,8 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
                     why = "carry"
                 elif e["status"] in ("ongoing", "pending") and not a and k not in open_kids:
                     why = "carry"                                     # under way without dates (its open subtasks say it otherwise)
+            under = below(k)
+            held = e["status"] == "onhold" and all(q["status"] in (*CLOSED, "onhold") for q in under)     # a summary's status is 暫緩 as soon as one below it is
             # ---- worth talking about
             delays = 0
             for r in lg:
@@ -304,7 +310,18 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
             brief = [h for h in hot if not (e["blocked"] is not None and said and h.startswith(tr("卡住")))]
             changed = bool(text) and not (added and card_new)
             fresh = (x is None and card_new) or (added and card_new)
-            if not (changed or fresh or why or hot):
+            # ---- 規劃中
+            plan = None
+            if held and not changed and not hot and (fresh or why):
+                plan = "hold"
+            elif fresh and not hot and e["status"] == "new" and not e["start"] and not e["due"] and not any(minutes.get(q) for q in (k, *(z["id"] for z in under))) \
+                    and all(q["status"] == "new" and not day_of(q["start_at"]) and not day_of(q["due_at"]) for q in under):
+                plan = "new"
+            if held or derived:
+                why = None                                            # 暫緩: not for next week; a summary: the items below are listed
+            if plan:
+                fresh = False
+            if not (changed or fresh or why or plan or hot):
                 continue
             up, p, n = [], by_id.get(x["task_parent_id"]) if x is not None else None, 0
             while p is not None and n < 1000:
@@ -314,7 +331,6 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
             m = note_of.get(k)
             u = users.get(m["user_id"]) if m else None
             owner = users.get(c["owner_id"]) if x is None else users.get(x["user_id"])
-            total = below(k)
             items[f"t{c['id']}" if x is None else f"s{k}"] = {
                 "card": c["id"], "sub": k, "title": (c["title"] if x is None else x["title"]) or tr("子任務"), "trail": " › ".join(trail),
                 "card_title": c["title"], "theme": up[0] if up else None,          # the page folds finished work by card, told by theme
@@ -326,9 +342,9 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
                 "changed": changed, "new": fresh, "added": added, "changes": text,
                 "created": {"day": done_day(s["born"], zone), "on": tr("{0} 建立", _md(done_day(s["born"], zone), year)),
                             "by": seeded_name(owner["name"]) if owner else None, "by_id": c["owner_id"] if x is None else x["user_id"]},
-                "subs": len(total), "subs_done": sum(q["status"] == "complete" for q in total),
+                "subs": len(under), "subs_done": sum(q["status"] == "complete" for q in under),
                 "next": why, "next_text": {"start": tr("下週開始"), "due": tr("下週到期"), "span": tr("排程跨過下週"), "carry": tr("延續")}.get(why, ""),
-                "hot": hot, "brief": brief, "stuck": next((h for h in hot if h.startswith(tr("卡住"))), None), "links": issues(cur["title"], c.get("description") if x is None else x["body"], m["body"] if m else None),
+                "plan": plan, "hot": hot, "brief": brief, "stuck": next((h for h in hot if h.startswith(tr("卡住"))), None), "links": issues(cur["title"], c.get("description") if x is None else x["body"], m["body"] if m else None),
                 "parent": f"s{x['task_parent_id']}" if x is not None and x["task_parent_id"] else (f"t{c['id']}" if x is not None else None),
                 "note": {"body": sys_mark(richtext.excerpt(m["body"], 200)), "by": seeded_name(u["name"]) if u else None,
                          "day": _md(done_day(m["created_at"], zone), year)} if m else None,
@@ -340,16 +356,16 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
         rank = {k: i for i, k in enumerate(items)}
         place = lambda k: (items[k]["project"] is None, (items[k]["project_title"] or ""), items[k]["due"] or "9999", rank[k])   # noqa: E731
 
-        def folded(k, flag):                 # under another new item of this list: counted there (含 N 項子任務)
+        def folded(k, *flags):               # under another such item of this list: counted there (含 N 項子任務)
             q, n = items[k]["parent"], 0
             while q and n < 1000:
-                if q in have and items[q][flag]:
+                if q in have and any(items[q][f] for f in flags):
                     return True
                 q, n = items[q]["parent"] if q in items else None, n + 1
             return False
-        fresh = [k for k in keys if items[k]["new"] and not folded(k, "new")]
-        out = {"changed": [k for k in keys if items[k]["changed"] and not (items[k]["added"] and folded(k, "added"))], "new": fresh, "next": [k for k in keys if items[k]["next"]],
-               "hot": [k for k in keys if items[k]["hot"]]}
+        out = {"changed": [k for k in keys if items[k]["changed"] and not (items[k]["added"] and folded(k, "added"))],
+               "new": [k for k in keys if items[k]["new"] and not folded(k, "new", "plan")], "next": [k for k in keys if items[k]["next"]],
+               "plan": [k for k in keys if items[k]["plan"] and not folded(k, "new", "plan")], "hot": [k for k in keys if items[k]["hot"]]}
         out = {n: sorted(v, key=place) for n, v in out.items()}
         out["done"] = sum(1 for k in keys if items[k]["done"] and (items[k]["changed"] or items[k]["new"])
                           and w["from"] <= (items[k]["done_on"] or "") <= w["to"])
@@ -363,14 +379,14 @@ def build(cards: List[dict], subtasks: Dict[int, list], logs: Dict[int, list], m
     for p, keys in people.items():
         u = users.get(p)
         g = group(keys)
-        if g["changed"] or g["new"] or g["next"] or g["hot"]:
+        if any(g[n] for n in LISTS):
             plist.append({"id": None if p == _NONE else p, "name": seeded_name(u["name"]) if u else tr("未指派"),
                           "department": (u or {}).get("department") or "", **g})
     plist.sort(key=lambda g: (g["id"] is None, g["department"], g["name"]))
     jlist = []
     for p, keys in projects.items():
         g = group(keys)
-        if g["changed"] or g["new"] or g["next"] or g["hot"]:
+        if any(g[n] for n in LISTS):
             jlist.append({"id": p, "name": next((items[k]["project_title"] for k in keys if p), None) or tr("一般工作"), "pct": pct.get(p), **g})
     jlist.sort(key=lambda g: (g["id"] is None, g["name"]))
     return {"week": w, "items": items, "people": plist, "projects": jlist}

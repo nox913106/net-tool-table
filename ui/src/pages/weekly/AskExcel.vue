@@ -20,7 +20,7 @@ function get(all) {
 
 <template>
   <Dialog :title="_t('下載 Excel')" icon="download" box="wk-modal" card="wk-ask" refocus @close="emit('close')">
-    <p class="wk-p">{{ _t('第一頁是這一週的異動、新建與下週預計，第二頁是同樣項目的工作報告。') }}</p>
+    <p class="wk-p">{{ _t('第一頁是這一週的異動、新建、下週預計與規劃中，第二頁是同樣項目的工作報告。') }}</p>
     <template #foot>
       <Btn kind="ghost" @click="emit('close')">{{ _t('取消') }}</Btn>
       <Btn icon="download" @click="get(true)">{{ by === 'people' ? _t('全部 {0} 人', d.people.length) : _t('全部 {0} 個專案', d.projects.length) }}</Btn>

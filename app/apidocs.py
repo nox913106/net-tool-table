@@ -159,7 +159,7 @@ SUMMARY = {
     "POST /api/tasks/export.xlsx": "匯出工作進度報告",
     "POST /api/tasks/import.xlsx": "匯入報告（先預覽，再套用）",
     # 每週回顧
-    "GET /api/weekly": "每週回顧：一週內每個人、每個專案的異動、新建、下週預計與要討論的項目（week 為該週任一天）",
+    "GET /api/weekly": "每週回顧：一週內每個人、每個專案的異動、新建、下週預計、規劃中與要討論的項目（week 為該週任一天）",
     "GET /api/weekly/mailbook": "週報收件人搜尋：姓名、帳號或信箱（系統帳號＋AD／Entra 的人員與群組、AD 聯絡人，只讀）",
     "POST /api/weekly/export.xlsx": "每週回顧匯出 Excel（一個人、一個專案或全部）",
     # 通知

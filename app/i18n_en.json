@@ -1056,6 +1056,7 @@
  "移除負責人 {0}": "Removed owner {0}",
  "解除卡住": "Unblocked",
  "這一週沒有可以匯出的項目": "Nothing to export for this week",
+ "規劃中": "Planning",
  "過期": "Overdue",
  "過期 {0} 天": "{0} {0|day|days} overdue",
  "開始日": "Start",

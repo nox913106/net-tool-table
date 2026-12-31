@@ -33,29 +33,54 @@
     });
     return [...out.values()].flatMap(p => [...p.rows, ...p.folds]);
   }
-  /** 下週預計: what starts or is due next week by itself; what only runs on (span, carry) as one line each.
-   *  `above`: keys the reader has seen already: 延續 does not list them again. Late or blocked ones not seen above stay rows. */
+  /** 下週預計: one line per card: many items of one card are { id, keys, why: 'card' }, one alone is its own row (its key). Cards with only
+   *  one item that runs on (span, carry) are one line each when there are more than FOLD of them, below the others.
+   *  `above`: keys the reader has seen already: 延續 does not list them again, nor what is counted in a new card there.
+   *  Late or blocked ones not seen above stay rows. → { list, again: how many are not listed again } */
   function foldNext(d, keys, above) {
-    const items = d.items, rows = [], folds = [], again = keys.filter(k => items[k].next === 'carry' && above.has(k));
-    const rest = keys.filter(k => !again.includes(k));
-    const lone = k => items[k].next === 'start' || items[k].next === 'due' || (items[k].hot.length > 0 && !above.has(k));
-    rows.push(...rest.filter(lone));
-    for (const why of ['span', 'carry']) {
-      const some = rest.filter(k => items[k].next === why && !lone(k));
-      if (some.length > FOLD) folds.push({ id: 'next:' + why, keys: some, why }); else rows.push(...some);
+    const items = d.items, card = k => 't' + items[k].card, alone = k => items[k].hot.length > 0 && !above.has(k);
+    const again = keys.filter(k => items[k].next === 'carry' && (above.has(k) || (above.has(card(k)) && items[card(k)].new && !alone(k))));
+    const rest = keys.filter(k => !again.includes(k)), by = new Map();
+    rest.forEach(k => { if (!alone(k)) by.set(card(k), [...(by.get(card(k)) || []), k]); });
+    const list = [], on = { span: [], carry: [] };
+    for (const k of rest) {
+      const all = alone(k) ? [k] : by.get(card(k));
+      if (all.length > 1) { if (all[0] === k) list.push({ id: 'next:' + card(k), keys: all, why: 'card', card: items[k].card_title, project: items[k].project }); }
+      else if (!alone(k) && on[items[k].next]) on[items[k].next].push(k); else list.push(k);
     }
-    return { rows, folds, again: again.length };
+    for (const why of ['span', 'carry']) list.push(...(on[why].length > FOLD ? [{ id: 'next:' + why, keys: on[why], why }] : on[why]));
+    return { list, again: again.length };
   }
-  const foldTitle = f => f.why === 'span' ? _t('排程跨過下週 {0} 項', f.keys.length) : f.why === 'carry' ? _t('延續 {0} 項', f.keys.length)
+  /** 規劃中: always one line */
+  const planSub = () => _t('還沒開始、也沒排日期，或是暫緩；不算進新建與下週');
+  const foldPlan = keys => keys.length > 1 ? [{ id: 'plan', keys, why: 'plan' }] : keys;
+  const foldTitle = f => f.why === 'card' ? f.card : f.why === 'plan' ? _t('規劃中 {0} 項', f.keys.length)
+    : f.why === 'span' ? _t('排程跨過下週 {0} 項', f.keys.length) : f.why === 'carry' ? _t('延續 {0} 項', f.keys.length)
     : f.status === 'canceled' ? _t('取消 {0} 項', f.keys.length) : _t('完成 {0} 項', f.keys.length);
-  /** What is in it: the themes (first level below the card) with their counts, else the titles */
+  /** The small text under it: the project, and the card when the title does not say it */
+  const foldPlace = (d, f, people) => [people && f.project && d.items[f.keys[0]].project_title !== f.card ? d.items[f.keys[0]].project_title : '', f.why ? '' : f.card].filter(Boolean).join(' › ');
+  /** What is in it: of a card next week how many start, are due …; the themes (first level below the card) with their counts; else the titles */
   function gist(d, f) {
     const list = f.keys.map(k => d.items[k]), n = new Map(), sep = _t('、');
+    if (f.why === 'card') {
+      const own = list.find(i => i.sub == null), many = why => list.filter(i => i.sub != null && i.next === why).length;
+      const text = [['start', _t('下週開始 {0} 項', many('start'))], ['due', _t('下週到期 {0} 項', many('due'))], ['span', _t('排程跨過下週 {0} 項', many('span'))], ['carry', _t('延續 {0} 項', many('carry'))]]
+        .filter(([why]) => many(why)).map(([, t]) => t).join(sep);
+      return own ? _t('{0}；子任務：{1}', own.next_text, text) : text;
+    }
     if (!f.why && list.some(i => i.theme)) {
       list.forEach(i => n.set(i.theme || _t('其他'), (n.get(i.theme || _t('其他')) || 0) + 1));
       return [...n].map(([t, c]) => n.size > 1 ? `${t} ${c}` : t).join(sep);
     }
     return list.slice(0, 5).map(i => i.title).join(sep) + (list.length > 5 ? ' ' + _t('等 {0} 項', list.length) : '');
+  }
+  /** Unfolded: [[theme, keys], …]; '' (no heading): the card itself, or all of them when there are no themes. null: not of one card, so each tells where it belongs. */
+  function foldParts(d, f) {
+    if (f.why && f.why !== 'card') return [[null, f.keys]];
+    const own = k => f.why && d.items[k].sub == null, first = f.keys.filter(own), rest = f.keys.filter(k => !own(k));
+    if (!rest.some(k => d.items[k].theme)) return [['', [...first, ...rest]]];                      // nothing to tell apart
+    const theme = k => d.items[k].theme || _t('其他');
+    return [...(first.length ? [['', first]] : []), ...[...new Set(rest.map(theme))].map(t => [t, rest.filter(k => theme(k) === t)])];
   }
 
   // what has been discussed: of one week, in my profile
@@ -100,7 +125,7 @@
     const one = el('button', { class: 'btn btn-primary', type: 'button', html: svg('download') + esc(_t('只有{0}', g.name)) });
     const every = el('button', { class: 'btn', type: 'button', html: svg('download') + esc(S.by === 'people' ? _t('全部 {0} 人', list.length) : _t('全部 {0} 個專案', list.length)) });
     const no = el('button', { class: 'btn btn-ghost', type: 'button', text: _t('取消') });
-    const close = dialog('wk-ask', _t('下載 Excel'), 'download', [el('p', { class: 'wk-p', text: _t('第一頁是這一週的異動、新建與下週預計，第二頁是同樣項目的工作報告。') })], [no, every, one]);
+    const close = dialog('wk-ask', _t('下載 Excel'), 'download', [el('p', { class: 'wk-p', text: _t('第一頁是這一週的異動、新建、下週預計與規劃中，第二頁是同樣項目的工作報告。') })], [no, every, one]);
     one.addEventListener('click', () => { close(); excel(d, g, false, by); });
     every.addEventListener('click', () => { close(); excel(d, null, true, by); });
     no.addEventListener('click', close);
@@ -138,12 +163,15 @@
           head = `<tr><td colspan="4" style="${TD}background:#e6ebe5;font-weight:bold">${esc(i.project ? i.project_title : _t('一般工作'))}${pct != null ? `　<span style="font-weight:normal;color:#5f6b64">${esc(_t('完成 {0}%', pct))}</span>` : ''}</td></tr>`;
           last = i.project;
         }
-        if (i.keys) return head + `<tr><td colspan="${wide}" style="${TD}"><b>${esc(foldTitle(i))}</b>${i.card !== i.project_title ? '　' + esc(i.card) : ''}<br>${mute(esc(gist(d, i)))}</td></tr>`;
+        if (i.why === 'card' && i.project && i.card === i.project_title) return head + `<tr><td colspan="${wide}" style="${TD}">${esc(gist(d, i))}</td></tr>`;    // the line above is its name
+        if (i.keys) return head + `<tr><td colspan="${wide}" style="${TD}"><b>${esc(foldTitle(i))}</b>${!i.why && i.card !== i.project_title ? '　' + esc(i.card) : ''}<br>${mute(esc(gist(d, i)))}</td></tr>`;
         return head + `<tr>${cells(i).map(v => `<td style="${TD}">${v}</td>`).join('')}</tr>`;
       }).join('');
       return `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;width:100%"><tr>${heads.map((h, n) => `<td width="${width[n]}" style="${TH}">${esc(h)}</td>`).join('')}</tr>${rows}</table>`;
     };
     const when = (i, t) => i.late ? red(esc(t)) : esc(t);
+    const lines = list => list.map(x => x.keys ? { ...x, project_title: d.items[x.keys[0]].project_title } : d.items[x]);
+    const names = f => P(`<b>${esc(foldTitle(f))}</b>${esc(_tc('sep', '：'))}${esc(f.keys.map(k => d.items[k].title).join(_t('、')))}`, 'font-size:13px;margin:8px 0 0;');
     const chg = items(g.changed), fresh = items(g.new), next = items(g.next);
     const late = items(g.hot).filter(i => i.late);
     const B = n => `<b>${n}</b>`;
@@ -151,16 +179,18 @@
     out += P(_t('W{0}（{1}）異動 {2} 項，完成 {3} 項，新建 {4} 項；W{5} 預計 {6} 項。', w.no, range(w.from, w.to), B(chg.length), B(g.done), B(fresh.length), w.next_no, B(next.length))
       + (late.length ? ' ' + red(esc(_t('{0} 項過期未結案', late.length))) + esc(_tc('sep', '：')) + late.map(i => esc(i.title)).join(esc(_t('、'))) + esc(_t('。')) : ''));
     if (chg.length) out += H(esc(_t('本週異動'))) + table([_tc('col', '項目'), _t('本週異動'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'],
-      foldDone(d, g.changed, i => notes && i.note).map(x => x.keys ? { ...x, project_title: d.items[x.keys[0]].project_title } : d.items[x]),
+      lines(foldDone(d, g.changed, i => notes && i.note)),
       i => [name(i), did(i).map(esc).join('<br>'), badge(i), when(i, i.due_text)]);
     if (fresh.length) out += H(esc(_t('本週新建'))) + table([_tc('col', '項目'), _tc('col', '建立'), _t('目前狀態'), _t('到期')], ['42%', '30%', '14%', '14%'], fresh,
       i => [name({ ...i, added: false }) + (i.subs ? '　' + mute(esc(subsText(i))) : ''), esc(madeText(i)), badge(i), when(i, i.due_text)]);
-    const plan = foldNext(d, g.next, new Set([...g.changed, ...g.new].filter(k => !d.items[k].hot.length))), soon = items(plan.rows);
+    const plan = foldNext(d, g.next, new Set([...g.changed, ...g.new].filter(k => !d.items[k].hot.length))), runs = f => f.why && f.why !== 'card';
+    const soon = lines(plan.list.filter(x => !runs(x)));
     if (next.length) out += H(esc(_t('下週預計（{0}）', range(w.next_from, w.next_to))));
     if (soon.length) out += table([_tc('col', '項目'), _t('原因'), _t('目前狀態'), _t('預計日期')], ['42%', '20%', '14%', '24%'], soon,
       i => [name({ ...i, note: null, added: false }), [i.next_text, i.stuck].filter(Boolean).map(esc).join('<br>'), badge(i), when(i, i.span)]);
-    out += plan.folds.map(f => P(`<b>${esc(foldTitle(f))}</b>${esc(_tc('sep', '：'))}${esc(f.keys.map(k => d.items[k].title).join(_t('、')))}`, 'font-size:13px;margin:8px 0 0;')).join('');
+    out += plan.list.filter(runs).map(names).join('');
     if (plan.again) out += P(mute(esc(_t('另有 {0} 項延續，上面已列出。', plan.again))), 'margin:8px 0 0;');
+    if (g.plan.length) out += H(esc(_t('規劃中'))) + P(mute(esc(planSub())), 'margin:0;') + names({ keys: g.plan, why: 'plan' });
     if (note.trim()) out += H(esc(_t('補充說明'))) + P(esc(note.trim()).replace(/\n/g, '<br>'));
     return out + P(mute(esc(_t('完整清單請見附件 Excel。'))), 'margin-top:18px;');
   }
@@ -373,7 +403,7 @@
 
   // ------------------------------------------------------------------ the page
   /** What the page made with Vue (ui/src/pages/Weekly.vue) uses too: the lists, the mail and the files are made in one place. */
-  const kit = { zone, range, shift, color, gid, did, foldDone, foldNext, foldTitle, gist, subsText, madeText, fetchFile, saveFile, excel, excelBody, mailHtml, mailFile, person, SPLIT };
+  const kit = { zone, range, shift, color, gid, did, foldDone, foldNext, foldPlan, planSub, foldTitle, foldPlace, foldParts, gist, subsText, madeText, fetchFile, saveFile, excel, excelBody, mailHtml, mailFile, person, SPLIT };
 
   async function render(view) {
     if (window.TTVue && TTProfile.vuePages && TTVue.show(view, 'weekly', { board: TTBoard, kit }) !== false) return;
@@ -450,7 +480,7 @@
       const i = S.data.items[k], id = key + ':' + k, on = S.open === id;
       const small = sub ? '' : [S.by === 'people' && i.project && !i.is_project ? i.project_title : '', i.trail].filter(Boolean).join(' › ');
       const names = S.by === 'projects' ? i.people.map(p => S.data.people.find(x => x.id === p)?.name).filter(Boolean).join(_t('、')) : (g.id != null && i.lead !== g.id ? _tc('role', '協作') : '');
-      const what = key === 'next' ? [i.next_text] : key === 'new' ? [madeText(i), ...(i.subs ? [subsText(i)] : [])]
+      const what = key === 'next' ? [i.next_text] : key === 'new' || key === 'plan' ? [madeText(i), ...(i.subs ? [subsText(i)] : [])]
         : i.changed ? did(i) : i.new ? [madeText(i)] : i.brief.length ? [] : [_t('本週沒有異動')];
       const warn = key === 'hot' ? i.brief : key === 'next' ? [] : i.hot.length ? i.brief : [];
       const b = el('button', { class: 'wk-row' + (sub ? ' is-sub' : ''), type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
@@ -458,14 +488,13 @@
           small || names ? el('small', { text: [small, names].filter(Boolean).join('　') }) : null),
         el('span', { class: 'wk-c' }, ...what.map(t => el('span', { text: t })), ...warn.map(t => el('span', { class: 'wk-late', text: t }))),
         el('span', { class: 'wk-s' }, el('span', { class: 'wk-st', style: { '--c': color(i.status) }, text: i.status_text }), i.now ? el('small', { text: _t('現在：{0}', i.now) }) : null),
-        el('span', { class: 'wk-d' + (i.late ? ' wk-late' : key !== 'next' && !i.due_text ? ' wk-nil' : ''), text: key === 'next' ? i.span : i.due_text || '—' }));
+        el('span', { class: 'wk-d' + (i.late ? ' wk-late' : key !== 'next' && !i.due_text ? ' wk-nil' : ''), text: key === 'next' || key === 'plan' ? i.span : i.due_text || '—' }));
       b.addEventListener('click', () => { S.open = on ? null : id; paint(id); });
       return on ? [b, more(i, id)] : [b];
     }
     /** One line for many items alike; a click shows them, finished ones under their theme */
     function fold(f, key, g) {
-      const id = gid(g) + '|' + f.id, on = S.folds.has(id), items = S.data.items, i = items[f.keys[0]];
-      const place = f.why ? '' : [S.by === 'people' && f.project && i.project_title !== f.card ? i.project_title : '', f.card].filter(Boolean).join(' › ');
+      const id = gid(g) + '|' + f.id, on = S.folds.has(id), place = foldPlace(S.data, f, S.by === 'people');
       const b = el('button', { class: 'wk-row wk-fold', type: 'button', 'aria-expanded': String(on), dataset: { key: id } },
         el('span', { class: 'wk-t' }, el('b', { text: foldTitle(f) }), place ? el('small', { text: place }) : null),
         el('span', { class: 'wk-c' }, el('span', { text: gist(S.data, f) })),
@@ -473,11 +502,7 @@
       b.addEventListener('click', () => { if (on) S.folds.delete(id); else S.folds.add(id); paint(id); });
       if (!on) return [b];
       const box = el('div', { class: 'wk-folded' });
-      if (f.why) box.append(...f.keys.flatMap(k => row(k, key, g)));
-      else {
-        const themes = [...new Set(f.keys.map(k => items[k].theme))];
-        themes.forEach(t => box.append(...(themes.length > 1 || t ? [el('p', { class: 'wk-theme', text: t || _t('其他') })] : []), ...f.keys.filter(k => items[k].theme === t).flatMap(k => row(k, key, g, true))));
-      }
+      foldParts(S.data, f).forEach(([t, keys]) => box.append(...(t ? [el('p', { class: 'wk-theme', text: t })] : []), ...keys.flatMap(k => row(k, key, g, t !== null))));
       return [b, box];
     }
     function more(i, id) {
@@ -528,14 +553,15 @@
       }));
       const hot = new Set(g.hot);
       const sec = (t, sub, key, list) => list.length ? [el('h3', { class: 'wk-sec' }, t, el('small', { text: sub })), ...list.flatMap(x => x.keys ? fold(x, key, g) : row(x, key, g))] : [];
-      const chg = foldDone(d, g.changed.filter(k => !hot.has(k))), plan = foldNext(d, g.next, new Set([...g.hot, ...g.changed, ...g.new]));
-      const ids = S.hot ? [] : [...chg, ...plan.folds].filter(x => x.keys).map(f => gid(g) + '|' + f.id), open = ids.length > 0 && ids.every(x => S.folds.has(x));
+      const chg = foldDone(d, g.changed.filter(k => !hot.has(k))), plan = foldNext(d, g.next, new Set([...g.hot, ...g.changed, ...g.new])), later = foldPlan(g.plan);
+      const ids = S.hot ? [] : [...chg, ...plan.list, ...later].filter(x => x.keys).map(f => gid(g) + '|' + f.id), open = ids.length > 0 && ids.every(x => S.folds.has(x));
       const again = plan.again ? _t('另有 {0} 項延續，上面已列出', plan.again) : '';
       const parts = [
         ...(g.hot.length ? sec(_t('要討論的'), _t('過期、卡住或一再延期'), 'hot', g.hot) : S.hot ? [el('p', { class: 'wk-none', text: _t('沒有過期、卡住或一再延期的項目。') })] : []),
         ...(S.hot ? [] : [...sec(_t('本週異動'), '', 'changed', chg), ...sec(_t('本週新建'), '', 'new', g.new.filter(k => !hot.has(k))),
-          ...sec(_t('下週預計'), [range(w.next_from, w.next_to), again].filter(Boolean).join('　'), 'next', [...plan.rows, ...plan.folds]),
-          ...(!plan.rows.length && !plan.folds.length && again ? [el('h3', { class: 'wk-sec' }, _t('下週預計'), el('small', { text: again }))] : [])])];
+          ...sec(_t('下週預計'), [range(w.next_from, w.next_to), again].filter(Boolean).join('　'), 'next', plan.list),
+          ...(!plan.list.length && again ? [el('h3', { class: 'wk-sec' }, _t('下週預計'), el('small', { text: again }))] : []),
+          ...sec(_t('規劃中'), planSub(), 'plan', later)])];
       const last = i === gs.length - 1;
       body.replaceChildren(list, el('section', { class: 'wk-main', 'aria-label': g.name }, warn,
         el('div', { class: 'wk-h' }, el('h2', { text: g.name }), g.pct != null ? el('span', { text: _t('完成 {0}%', g.pct) }) : null, el('span', { text: `${i + 1} / ${gs.length}` }),
